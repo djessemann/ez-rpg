@@ -2,7 +2,7 @@
 import { h, select, seg, num, split } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS, mapLooks } from "../core/export.js";
-import { blankMap, removeMap, resizeMap, switchName } from "../core/project.js";
+import { blankMap, removeMap, resizeMap, switchName, counterName } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 
 export function renderMapTab(root, app) {
@@ -312,16 +312,25 @@ function eventPanel(p, map, v, commit, rerender) {
     h("p", { class: "hint" }, "The game uses the last page whose condition is true. Use pages to change what someone says or does after something happens."));
 
   // condition
-  const condVal = !pg.cond ? "always" : pg.cond.on ? "on" : "off";
+  const condVal = !pg.cond ? "none" : pg.cond.on ? "on" : "off";
   box.append(h("h2", {}, "use this page"),
     h("div", { class: "row" },
-      select([["always", "always"], ["on", "when switch is on"], ["off", "when switch is off"]], condVal, (val) => {
-        if (val === "always") delete pg.cond;
+      select([["none", "no switch needed"], ["on", "when switch is on"], ["off", "when switch is off"]], condVal, (val) => {
+        if (val === "none") delete pg.cond;
         else pg.cond = { sw: pg.cond?.sw ?? 0, on: val === "on" };
         ensureSwitch(p, pg.cond?.sw ?? 0);
         commit();
       }),
-      pg.cond && switchSelect(p, pg.cond.sw, (n) => { pg.cond.sw = n; commit(); })));
+      pg.cond && switchSelect(p, pg.cond.sw, (n) => { pg.cond.sw = n; commit(); })),
+    h("div", { class: "row", style: "margin-top:6px" },
+      select([["none", "no counter needed"], ["min", "when counter is at least"]], pg.vcond ? "min" : "none", (val) => {
+        if (val === "none") delete pg.vcond;
+        else { pg.vcond = { v: 0, min: 1 }; ensureCounter(p, 0); }
+        commit();
+      }),
+      pg.vcond && counterSelect(p, pg.vcond.v, (n) => { pg.vcond.v = n; commit(); }),
+      pg.vcond && num(pg.vcond.min, 0, 255, (n) => { pg.vcond.min = n; commit(); })),
+    pg.cond && pg.vcond ? h("p", { class: "hint" }, "Both have to be true.") : "");
 
   // trigger + look
   box.append(h("h2", {}, "starts when"),
@@ -348,9 +357,11 @@ function eventPanel(p, map, v, commit, rerender) {
   script.forEach((c, i) => box.append(commandRow(p, script, c, i, commit, rerender)));
   if (!script.length) box.append(h("p", { class: "hint" }, "Nothing yet."));
   box.append(h("div", { class: "row", style: "margin-top:8px" },
-    h("button", { class: "btn sm", onClick: () => { script.push({ op: "text", text: "" }); commit(); } }, "+ show text"),
-    h("button", { class: "btn sm", onClick: () => { script.push({ op: "warp", map: 0, x: p.start.x, y: p.start.y }); commit(); } }, "+ go to map"),
-    h("button", { class: "btn sm", onClick: () => { ensureSwitch(p, 0); script.push({ op: "switch", sw: 0, on: true }); commit(); } }, "+ set switch")));
+    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { script.push({ op: "text", text: "" }); commit(); } }, "+ show text"),
+    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { script.push({ op: "warp", map: 0, x: p.start.x, y: p.start.y }); commit(); } }, "+ go to map"),
+    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { ensureSwitch(p, 0); script.push({ op: "switch", sw: 0, on: true }); commit(); } }, "+ set switch"),
+    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { ensureCounter(p, 0); script.push({ op: "var", v: 0, mode: "add", n: 1 }); commit(); } }, "+ change counter")),
+    script.length >= LIMITS.steps ? h("p", { class: "hint" }, `A page can have ${LIMITS.steps} steps.`) : "");
   return box;
 }
 
@@ -383,7 +394,32 @@ function commandRow(p, script, c, i, commit, rerender) {
         switchSelect(p, c.sw, (n) => { c.sw = n; commit(); }),
         seg([[true, "on"], [false, "off"]], c.on, (on) => { c.on = on; commit(); })));
   }
+  if (c.op === "var") {
+    return h("div", { class: "cmd" }, head("change counter"),
+      h("div", { class: "row" },
+        counterSelect(p, c.v, (n) => { c.v = n; commit(); }),
+        seg([["set", "set to"], ["add", "add"], ["sub", "subtract"]], c.mode, (m) => { c.mode = m; commit(); }),
+        num(c.n, 0, 255, (n) => { c.n = n; commit(); })));
+  }
   return h("div", { class: "cmd" }, head(c.op));
+}
+
+function ensureCounter(p, n) {
+  while (p.variables.length <= n) p.variables.push(`counter ${p.variables.length + 1}`);
+}
+
+// Counters are numbers from 0 to 255, like "times talked to the guard".
+function counterSelect(p, value, onChange) {
+  const opts = p.variables.map((_, i) => [i, counterName(p, i)]);
+  if (p.variables.length < LIMITS.variables) opts.push(["new", "+ new counter…"]);
+  return select(opts, value, (val) => {
+    if (val === "new") {
+      const name = prompt("Name the new counter (for example \"times talked to the guard\")", `counter ${p.variables.length + 1}`);
+      if (!name) return onChange(value);
+      p.variables.push(name.trim().slice(0, 32));
+      onChange(p.variables.length - 1);
+    } else onChange(+val);
+  });
 }
 
 function ensureSwitch(p, n) {

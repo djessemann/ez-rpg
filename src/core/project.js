@@ -83,18 +83,20 @@ export function removeMap(p, i) {
 }
 
 export function switchName(p, n) { return p.switches[n] || `switch ${n + 1}`; }
+export function counterName(p, n) { return p.variables[n] || `counter ${n + 1}`; }
 
 // Make sure older or hand-edited projects have every field the app expects.
 export function normalize(p) {
   if (p?.format !== "ez-rpg") throw new Error("This isn't an ez-rpg project file.");
   p.switches ??= [];
+  p.variables ??= [];           // counters (v3)
   p.start ??= { map: 0, x: 0, y: 0, dir: "down" };
   for (const m of p.maps) {
     m.events ??= [];
     m.w ??= LIMITS.mapW;          // v1 maps were always one screen
     m.h ??= LIMITS.mapH;
   }
-  p.version = 2;
+  p.version = 3;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

@@ -130,6 +130,8 @@ Every person or event has these settings:
   - **+ go to map**: moves the hero to a map and a spot (x across, y down).
     This is how doors work.
   - **+ set switch**: turns a switch on or off (see "Switches" below).
+  - **+ change counter**: sets a counter to a number, or adds or subtracts
+    (see "Counters" below).
   - Use **up**, **down** and **x** to reorder or remove steps.
 
 Tip: to find the x and y of a spot for "go to map," switch to that map and
@@ -149,8 +151,13 @@ Example: a guard blocks a bridge until you talk to the king.
   says nothing. Now the way is open.
 
 Use **+ page** to add one (it copies the current page so you can tweak it).
-Under **use this page**, pick *always*, *when switch is on*, or *when switch
-is off*.
+Under **use this page** there are two settings:
+
+- a switch: *no switch needed*, *when switch is on*, or *when switch is off*.
+- a counter: *no counter needed*, or *when counter is at least* a number.
+
+If you use both, both have to be true. A page with neither is always
+ready.
 
 ---
 
@@ -165,7 +172,21 @@ key," "talked to the king," "opened the chest."
 - Use it in a page's **use this page** setting to change what happens later.
 - Rename switches in the **game** tab.
 
-You can have up to 64 switches. All switches start off when the game starts.
+You can have up to 128 switches. All switches start off when the game starts.
+
+## Counters
+
+A counter is a number from 0 to 255 that remembers *how many*: "times
+talked to the guard," "monsters beaten," "steps on the bridge."
+
+- Make one from any event: pick **+ new counter…** in a counter menu.
+- Change it with the **+ change counter** step: *set to*, *add* or
+  *subtract*. It never goes below 0 or above 255.
+- Use it in a page's **use this page** setting: *when counter is at least*
+  3, for example.
+- Rename counters in the **game** tab.
+
+You can have up to 16 counters. They all start at 0.
 
 ---
 
@@ -248,7 +269,7 @@ of the game. It tells you what to fix.
 - **title**: your game's name. It's also used for the file names.
 - **export**: tap **download .nes rom** to get your game file. The meters
   show how much space you've used.
-- **switches**: rename your switches here.
+- **switches** and **counters**: rename them here.
 - **project file**:
   - **save to file** downloads your project as a `.ezrpg.json` file. Do this
     to back up your work or move it to another device.
@@ -291,7 +312,9 @@ The NES is small. These are the current limits:
 | different character looks on one map | 5 |
 | people + events per map | 32 |
 | pages per event | 8 |
-| switches | 64 |
+| switches | 128 |
+| counters | 16 |
+| steps per page | 32 |
 | text | 26 letters per line, 3 lines per box |
 
 If you hit the 8x8 quarters limit, make tiles share more of the same art,

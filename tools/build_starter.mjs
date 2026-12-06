@@ -153,7 +153,7 @@ for (let i = 0; i < field.length; i++) if (field[i] === T.tree && (
 
 const project = {
   format: "ez-rpg",
-  version: 2,
+  version: 3,
   title: "my rpg",
   palettes: {
     bg: [[0x0f, 0x00, 0x10, 0x30], [0x0f, 0x09, 0x1a, 0x29], [0x0f, 0x01, 0x11, 0x21], [0x0f, 0x07, 0x17, 0x37]],
@@ -162,6 +162,7 @@ const project = {
   tiles,
   chars,
   switches: ["talked to elder"],
+  variables: [],
   start: { map: 0, x: 8, y: 8, dir: "down" },
   maps: [
     {

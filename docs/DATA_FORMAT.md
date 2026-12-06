@@ -1,4 +1,4 @@
-# ROM data format (v3)
+# ROM data format (v4)
 
 What `src/core/export.js` writes into PRG banks 0-14 and what
 `engine/engine.asm` reads. Change all three together.
@@ -18,7 +18,7 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | offset | size | meaning |
 |---|---|---|
 | 0 | 4 | `"EZRP"` |
-| 4 | 1 | format version (3) |
+| 4 | 1 | format version (4) |
 | 5 | 1 | map count |
 | 6 | 1 | start map |
 | 7 | 1 | start x |
@@ -112,17 +112,19 @@ any map, are stored once and pointed to many times.
 - Camera = hero - 112 px horizontally and vertically, clamped to the map.
   The NMI only takes a new scroll together with the VRAM writes for it.
 
-**Event:** x, y, page count, then per page 7 bytes:
+**Event:** x, y, page count, then per page 9 bytes:
 
 | byte | meaning |
 |---|---|
-| 0 | condition switch, `$FF` = always |
+| 0 | condition switch (0-127), `$FF` = none |
 | 1 | value the switch must have (0 off, 1 on) |
-| 2 | trigger: 0 talk (press A facing it), 1 touch (step on it) |
-| 3 | sprite slot (3-7), `$FF` = invisible |
-| 4-6 | far ptr: script |
+| 2 | condition variable (0-15), `$FF` = none |
+| 3 | the variable must be at least this |
+| 4 | trigger: 0 talk (press A facing it), 1 touch (step on it) |
+| 5 | sprite slot (3-7), `$FF` = invisible |
+| 6-8 | far ptr: script |
 
-The active page is the **last** page whose condition holds. Visible events
+The active page is the **last** page whose conditions all hold. Visible events
 block movement; invisible ones don't.
 
 ## Scripts
@@ -134,6 +136,15 @@ block movement; invisible ones don't.
 | `$02` | 4 | go to map: map, x, y |
 | `$03` | 2 | switch on: number |
 | `$04` | 2 | switch off: number |
+| `$05` | 3 | set variable: number, value |
+| `$06` | 3 | add to variable: number, amount (stops at 255) |
+| `$07` | 3 | subtract from variable: number, amount (stops at 0) |
+
+The engine runs steps through `op_table`, one entry per opcode.
+
+**Switches and variables:** 128 switches (16 bytes of RAM, `switches`) and
+16 variables of one byte each (`vars`, 0-255). The editor calls variables
+"counters". All start at 0.
 
 ## Text
 

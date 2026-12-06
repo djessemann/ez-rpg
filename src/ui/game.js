@@ -1,7 +1,7 @@
 // Game tab: title, saving and loading, space used, switches, and export.
 import { h, split } from "./dom.js";
 import { buildRom, LIMITS } from "../core/export.js";
-import { newProject, switchName } from "../core/project.js";
+import { newProject, switchName, counterName } from "../core/project.js";
 import { loadEngine } from "./play.js";
 
 const slug = (s) => (s || "game").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game";
@@ -58,6 +58,14 @@ export function renderGameTab(root, app) {
       h("input", { type: "text", class: "grow", value: switchName(p, i), onChange: (e) => { p.switches[i] = e.target.value.slice(0, 32); commit(); } })))
       : h("p", { class: "hint" }, "No switches yet.")),
     h("p", { class: "hint" }, "Switches remember things that happened, like \"got the key\". Events can turn them on or off, and pages can depend on them. Add them from an event's commands."));
+
+  // counters
+  side.append(h("h2", {}, `counters (${p.variables.length} of ${LIMITS.variables})`),
+    h("div", {}, p.variables.length ? p.variables.map((_, i) => h("div", { class: "row", style: "margin-top:6px" },
+      h("span", { class: "hint", style: "width:28px" }, String(i + 1)),
+      h("input", { type: "text", class: "grow", value: counterName(p, i), onChange: (e) => { p.variables[i] = e.target.value.slice(0, 32); commit(); } })))
+      : h("p", { class: "hint" }, "No counters yet.")),
+    h("p", { class: "hint" }, "Counters are numbers from 0 to 255 that start at 0, like \"times talked to the guard\". Events can set them or add and subtract, and pages can wait until one is high enough."));
 
   // file
   const file = h("input", { type: "file", accept: ".json,application/json", style: "display:none", onChange: (e) => {

@@ -72,6 +72,11 @@ OP_TEXT   = 1
 OP_WARP   = 2
 OP_SWON   = 3
 OP_SWOFF  = 4
+OP_VSET   = 5
+OP_VADD   = 6
+OP_VSUB   = 7
+OP_COUNT  = 8
+PAGE_SIZE = 9           ; switch, value, variable, at least, trigger, slot, script ptr
 
 ; text control codes
 TC_END    = $00
@@ -212,7 +217,8 @@ ev_slo:    .res MAX_EV
 ev_shi:    .res MAX_EV
 ev_rlo:    .res MAX_EV  ; event record ptr (in map_bank)
 ev_rhi:    .res MAX_EV
-switches:  .res 8       ; 64 on/off switches
+switches:  .res 16      ; 128 on/off switches
+vars:      .res 16      ; 16 variables, 0-255
 char_pal:  .res 8
 
 .segment "CODE"
@@ -744,8 +750,8 @@ load_map:
   asl a
   asl a
   asl a
-  sec
-  sbc tmp1              ; x7
+  clc
+  adc tmp1              ; x9 (PAGE_SIZE)
   clc
   adc #3
   clc
@@ -1690,27 +1696,34 @@ eval_events:
 @p:
   lda tmp1
   beq @next
-  lda (ptr),y           ; condition switch, $FF = always
+  sty tmp2              ; start of this page
+  lda (ptr),y           ; condition switch, $FF = none
   cmp #$FF
-  beq @take
-  sty tmp2
+  beq @var
   jsr test_switch
   ldy tmp2
   iny
   cmp (ptr),y           ; wanted value
   bne @no
-  dey
-  jmp @take
-@no:
-  dey
-  tya
-  clc
-  adc #7
-  tay
-  jmp @cont
+@var:
+  ldy tmp2
+  iny
+  iny
+  lda (ptr),y           ; condition variable, $FF = none
+  cmp #$FF
+  beq @take
+  stx tmp3
+  tax
+  lda vars,x
+  ldx tmp3
+  iny
+  cmp (ptr),y           ; variable >= wanted?
+  bcc @no
 @take:
-  iny
-  iny
+  lda tmp2
+  clc
+  adc #4
+  tay
   lda (ptr),y
   sta ev_trig,x
   iny
@@ -1725,7 +1738,11 @@ eval_events:
   iny
   lda (ptr),y
   sta ev_shi,x
-  iny
+@no:
+  lda tmp2
+  clc
+  adc #PAGE_SIZE
+  tay
 @cont:
   dec tmp1
   jmp @p
@@ -2168,21 +2185,27 @@ sc_fetch:
 :
   rts
 
+; Runs the script at sc_bank:sc_ptr one step at a time. Each step's code
+; ends by jumping back to run_script.
 run_script:
-@loop:
   jsr sc_fetch
-  cmp #OP_TEXT
-  beq @text
-  cmp #OP_WARP
-  beq @warp
-  cmp #OP_SWON
-  beq @son
-  cmp #OP_SWOFF
-  beq @soff
-  ; OP_END or unknown
+  cmp #OP_COUNT
+  bcc :+
+  lda #OP_END
+:
+  asl a
+  tax
+  lda op_table+1,x
+  pha
+  lda op_table,x
+  pha
+  rts
+
+op_end:
   jsr close_box
   jmp eval_events
-@text:
+
+op_text:
   jsr sc_fetch
   sta tx_bank
   jsr sc_fetch
@@ -2190,8 +2213,9 @@ run_script:
   jsr sc_fetch
   sta tx_ptr+1
   jsr show_text
-  jmp @loop
-@warp:
+  jmp run_script
+
+op_warp:
   jsr sc_fetch
   sta w_map
   jsr sc_fetch
@@ -2200,15 +2224,53 @@ run_script:
   sta w_y
   jsr close_box
   jsr do_warp
-  jmp @loop
-@son:
+  jmp run_script
+
+op_swon:
   jsr sc_fetch
   jsr switch_on
-  jmp @loop
-@soff:
+  jmp run_script
+
+op_swoff:
   jsr sc_fetch
   jsr switch_off
-  jmp @loop
+  jmp run_script
+
+; variable steps: variable number, then a value 0-255
+op_vset:
+  jsr var_args
+  sta vars,x
+  jmp run_script
+
+op_vadd:                ; stops at 255
+  jsr var_args
+  clc
+  adc vars,x
+  bcc :+
+  lda #$FF
+:
+  sta vars,x
+  jmp run_script
+
+op_vsub:                ; stops at 0
+  jsr var_args
+  sta tmp4
+  lda vars,x
+  sec
+  sbc tmp4
+  bcs :+
+  lda #0
+:
+  sta vars,x
+  jmp run_script
+
+var_args:               ; -> X = variable (0-15), A = value
+  jsr sc_fetch
+  and #15
+  sta tmp3
+  jsr sc_fetch
+  ldx tmp3
+  rts
 
 do_warp:
   jsr ppu_off
@@ -2474,6 +2536,8 @@ close_box:
 
 ; ---------------------------------------------------------------------
 .segment "RODATA"
+op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
+          .word op_vset-1, op_vadd-1, op_vsub-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80

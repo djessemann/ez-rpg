@@ -20,14 +20,16 @@ export const LIMITS = {
   looksPerMap: 5,     // looks one map can use (3 more slots are kept for the party)
   events: 32,         // per map
   pages: 8,           // per event
-  switches: 64,
+  switches: 128,
+  variables: 16,      // numbers 0-255 ("counters" in the editor)
+  steps: 32,          // steps per page
   maps: 64,
   textCols: 26,
   textLines: 3,
 };
 
 export const DIRS = ["down", "up", "left", "right"];
-const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4 };
+const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7 };
 const BANKS = 15;
 const BANK_SIZE = 0x4000;
 const BANK_DATA = 0x3fe0;        // last 32 bytes hold the reset stub
@@ -305,8 +307,11 @@ export function buildRom(project, engine) {
       pages.forEach((pg, pi) => {
         const sw = pg.cond ? pg.cond.sw : 0xff;
         if (pg.cond && (sw < 0 || sw >= LIMITS.switches)) fail(`${ew}: switch ${sw} doesn't exist.`);
+        const vr = pg.vcond ? pg.vcond.v : 0xff;
+        if (pg.vcond && (vr < 0 || vr >= LIMITS.variables)) fail(`${ew}: counter ${vr + 1} doesn't exist.`);
+        const atLeast = pg.vcond ? Math.max(0, Math.min(255, pg.vcond.min | 0)) : 0;
         const slot = pg.char == null ? 0xff : LOOK_SLOT0 + looks.indexOf(pg.char);
-        bytes.push(sw, pg.cond?.on === false ? 0 : 1, pg.trigger === "touch" ? 1 : 0, slot);
+        bytes.push(sw, pg.cond?.on === false ? 0 : 1, vr, atLeast, pg.trigger === "touch" ? 1 : 0, slot);
         const script = compileScript(pg.script ?? [], p, `${ew}, page ${pi + 1}`, blobs, fail);
         refs.push({ offset: bytes.length, target: script });
         bytes.push(0, 0, 0);
@@ -324,7 +329,7 @@ export function buildRom(project, engine) {
   if (!p.maps[s.map]) fail("The start position is on a map that doesn't exist.");
   if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 3, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 4, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
   header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: heroBlob },
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable });
   for (let i = 0; i < 16; i++) h[22 + i] = sprPal[i];
@@ -359,6 +364,7 @@ export function buildRom(project, engine) {
 function compileScript(cmds, p, where, blobs, fail) {
   const bytes = [];
   const refs = [];
+  if (cmds.length > LIMITS.steps) fail(`${where} has ${cmds.length} steps; the limit is ${LIMITS.steps}.`);
   for (const c of cmds) {
     if (c.op === "text") {
       const t = blob(`${where} text`, encodeText(c.text));
@@ -374,6 +380,11 @@ function compileScript(cmds, p, where, blobs, fail) {
     } else if (c.op === "switch") {
       if (c.sw < 0 || c.sw >= LIMITS.switches) fail(`${where}: switch ${c.sw} doesn't exist.`);
       bytes.push(c.on ? OP.swon : OP.swoff, c.sw);
+    } else if (c.op === "var") {
+      if (c.v < 0 || c.v >= LIMITS.variables) fail(`${where}: counter ${c.v + 1} doesn't exist.`);
+      const op = { set: OP.vset, add: OP.vadd, sub: OP.vsub }[c.mode];
+      if (op == null) fail(`${where}: unknown counter change "${c.mode}".`);
+      bytes.push(op, c.v, Math.max(0, Math.min(255, c.n | 0)));
     } else {
       fail(`${where}: unknown command "${c.op}".`);
     }
