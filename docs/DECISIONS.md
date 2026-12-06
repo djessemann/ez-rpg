@@ -27,6 +27,9 @@ Build order and phase details: `docs/BUILD_PLAN.md`.
   side-view needs far more sprite budget and art. Don't add it.
 - **Party is always 3 members**, each one of up to 8 classes. One fixed set
   of stats, fixed menus. (Changed Dec 6 from "up to 4".)
+- **All 3 party members show on the map and follow the leader**, like DQ2-4.
+  This uses 3 of the 8 character looks per map and 3 of the 4 sprites the
+  NES can show side by side, so the engine needs sprite flicker.
 - **Battles show at most 2 big or 4 small enemies.**
 - Plan vehicles (ship, airship) early in the engine even if they ship late.
 
@@ -37,6 +40,11 @@ Build order and phase details: `docs/BUILD_PLAN.md`.
 - Everything else gets a firm, reasonable limit, to keep the tool simple and
   every game buildable. The full table is in `docs/BUILD_PLAN.md` under
   "Game size limits". Change limits there, and note why here.
+
+## Editor
+
+- **Undo covers drawing only** (map painting and pixel art), not settings,
+  adds or deletes. Simple and never confusing; deletes already confirm.
 
 ## Graphics
 

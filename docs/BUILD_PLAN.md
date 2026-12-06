@@ -27,7 +27,9 @@ From `DECISIONS.md`, in short:
 - Logic is **pages with conditions**, not nested if/else.
 - **One battle style:** Dragon Quest first-person. One fixed set of stats,
   fixed menus.
-- **Always 3 party members**, each one of up to 8 classes.
+- **Always 3 party members**, each one of up to 8 classes. All 3 show on
+  the map and follow the leader, like DQ2-4.
+- **Undo covers drawing only** (map painting and pixel art).
 - **Up to 2 big or 4 small enemies** on screen in a battle.
 - **Games can be as big as the original Dragon Quest** (world size and
   number of places). Everything else has a firm limit (below).
@@ -61,7 +63,7 @@ export because something is too big.
 | map tiles (16x16) | 64 | |
 | unique 8x8 pieces across map tiles | 128 | about the same |
 | characters (looks for people and the party) | 32 in the game | |
-| character looks on one map | 8, counting the party | |
+| character looks on one map | 8: the 3 party members + 5 others | |
 
 **Party and battles**
 
@@ -109,8 +111,14 @@ export because something is too big.
   The editor shows a meter for each group. Each enemy type in a group needs
   its own palette, so a group can mix up to 3 different enemy types.
 - **8 looks per map.** The NES has room in video memory for 8 walking
-  characters at once. The game stores up to 32, and loads the ones each map
-  needs when you enter it.
+  characters at once. The party walks in a line, so 3 of those are always
+  the party, leaving 5 for townspeople and others (several people can share
+  one look, like a row of guards). The game stores up to 32 looks, and loads
+  the ones each map needs when you enter it.
+- **Flicker.** The NES can only show 4 characters side by side on one line.
+  With the party in a line, walking past 2 townspeople in the same row hits
+  that limit. So sprite flicker (people blink instead of vanishing) moves
+  from phase 8 into phase 3.
 - **Palette swaps.** An enemy can reuse another enemy's picture with
   different colors (like DQ's slime, she-slime and metal slime). This saves
   lots of space and drawing time.
@@ -165,7 +173,7 @@ save.
 
 | # | phase | what you can make after it |
 |---|---|---|
-| 0 | Undo and redo | fix mistakes in the editor |
+| 0 | Undo and redo for drawing (done) | fix drawing mistakes |
 | 1 | Scrolling maps (+ vehicle groundwork) | big overworlds, towns bigger than one screen |
 | 2 | Menus, choices, and variables | yes/no questions, numbers, a pause menu |
 | 3 | Battles and the party | random fights, enemies, a party of 3, classes, levels |
@@ -175,8 +183,6 @@ save.
 | 7 | nesprite tools in the art tab | full drawing tools, PNG import |
 | 8 | Vehicles and polish | ships, airships, common events, asset library |
 
-**Before phase 1: undo and redo** in the editor. Approved to go first.
-
 Can be slipped in between any two phases:
 
 - **Playtest debug tools:** start on any map, flip switches while playing.
@@ -184,20 +190,21 @@ Can be slipped in between any two phases:
 
 ---
 
-## Phase 0: Undo and redo
+## Phase 0: Undo and redo for drawing (done)
 
-**Goal:** undo and redo for every change in the editor.
+**Goal:** undo and redo for drawing only: map painting and pixel art. Other
+changes (settings, adds, deletes) aren't undoable, to keep it simple and
+never confusing. Deletes already ask "are you sure?"
 
-- Undo and redo buttons in the header, always visible, big enough to tap.
-- Keyboard: Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z.
-- One undo step per finished action: a whole paint stroke, one pixel-editor
-  stroke, one setting change, one added or deleted thing.
-- Keeps the last 100 or so steps. Opening a file or starting a new project
-  clears the history.
-- No engine or ROM changes.
-
-Done when: you can paint a stroke, delete an event, change a palette, and
-undo and redo each one, at phone width.
+- Undo and redo buttons under every drawing canvas: map paint, map tiles,
+  characters.
+- Keyboard: Ctrl/Cmd+Z, and Shift+Ctrl/Cmd+Z or Ctrl+Y.
+- One step per stroke or fill, plus the mirror and copy buttons on
+  characters.
+- Undo jumps to where the change was made, so you always see what it did.
+- Keeps the last 100 steps. Opening a file, starting a new project, or
+  deleting a map tile clears the history.
+- No engine or ROM changes. Code: `src/core/history.js`.
 
 ---
 
@@ -293,6 +300,9 @@ Editor (a new **database** section):
 - Balance tools: XP curve graph and a damage preview.
 
 Engine:
+- The party walks in a line behind the leader, like DQ2-4.
+- Sprite flicker, so people blink instead of vanishing when more than 4
+  stand side by side (needed now that the party takes 3 of the 4).
 - Random encounters, by zone.
 - Battle screen: enemy pictures, a status box for the 3 party members, a
   message box, and a fixed menu (fight, spell, item, run) for each member.
@@ -417,8 +427,6 @@ Needs: the nesprite repo attached to the session, to read its tools.
 - **Battle simulator:** "how many fights to reach level 10?"
 - **Starter asset library:** ready-made tiles, characters, enemies and songs
   to start from.
-- Sprite flicker so more than 4 people in a row show up (blinking) instead
-  of vanishing.
 - Playtest debug tools, if they weren't slipped in earlier.
 
 ---
@@ -446,11 +454,7 @@ Needs: the nesprite repo attached to the session, to read its tools.
 2. Who picks the party's classes: you, when making the game (like DQ2), or
    the player, at "new game" (like DQ3)? Could be a setting. Decide before
    phase 3.
-3. On the map, does only the leader show, or do all 3 walk in a line?
-   Recommendation: only the leader, like DQ1. The NES shows at most 4
-   characters side by side before they flicker, so a line of 3 leaves room
-   for just 1 more. It also frees 2 of the 8 character looks per map for
-   townspeople. Decide before phase 3.
 
-Settled Dec 6: the order above is approved, undo goes first, the party is
-always 3, and the limits above are set.
+Settled Dec 6: the order above is approved; undo went first and covers
+drawing only; the party is always 3 and walks in a line behind the leader;
+the limits above are set.

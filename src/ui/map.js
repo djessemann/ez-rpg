@@ -3,6 +3,7 @@ import { h, select, seg, num } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS } from "../core/export.js";
 import { blankMap, removeMap, switchName } from "../core/project.js";
+import { undoButtons } from "./undo.js";
 
 const W = LIMITS.mapW, H = LIMITS.mapH;
 
@@ -48,7 +49,7 @@ export function renderMapTab(root, app) {
     const y = Math.floor(((e.clientY - r.top) / r.height) * H);
     return x >= 0 && x < W && y >= 0 && y < H ? { x, y } : null;
   };
-  let painting = false;
+  let painting = false, before = null;
   const paint = (e) => {
     const c = cellAt(e);
     if (!c) return;
@@ -60,6 +61,7 @@ export function renderMapTab(root, app) {
     if (!c) return;
     if (v.tool === "paint") {
       painting = true;
+      before = map.cells.slice();
       cv.setPointerCapture(e.pointerId);
       paint(e);
     } else if (v.tool === "event") {
@@ -73,12 +75,17 @@ export function renderMapTab(root, app) {
     }
   });
   cv.addEventListener("pointermove", (e) => { if (painting) paint(e); });
-  const end = () => { if (painting) { painting = false; app.save(); } };
+  // Save and record one undo step per stroke, then re-render (updates undo).
+  const end = () => {
+    if (!painting) return;
+    painting = false;
+    if (app.record({ list: "maps", owner: map, obj: map, key: "cells", before, after: map.cells, where: { tab: "map" } })) commit();
+  };
   cv.addEventListener("pointerup", end);
   cv.addEventListener("pointercancel", end);
 
   // ---- tool panels ----
-  if (v.tool === "paint") root.append(tilePicker(p, v, rerender));
+  if (v.tool === "paint") root.append(undoButtons(app), tilePicker(p, v, rerender));
   else if (v.tool === "event") root.append(eventPanel(p, map, v, commit, rerender));
   else root.append(h("p", { class: "hint" },
     "Tap the map to choose where the hero starts. Facing: ",

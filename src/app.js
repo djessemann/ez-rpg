@@ -1,6 +1,7 @@
 // app.js — shell: state, saving, header and tabs. Each tab lives in src/ui/.
 import { h } from "./ui/dom.js";
 import { newProject, normalize } from "./core/project.js";
+import { createHistory, clearHistory, record, undo, redo } from "./core/history.js";
 import { renderMapTab } from "./ui/map.js";
 import { renderArtTab } from "./ui/art.js";
 import { renderPlayTab, stopPlay } from "./ui/play.js";
@@ -27,8 +28,26 @@ export const app = {
       try { localStorage.setItem(LS_KEY, JSON.stringify(this.project)); } catch { /* storage full or blocked */ }
     }, 250);
   },
+  // Drawing undo (map painting, pixel art). See src/core/history.js.
+  history: createHistory(),
+  record(step) { return record(this.history, step); },
+  undo() { this._step(undo(this.history, this.project)); },
+  redo() { this._step(redo(this.history, this.project)); },
+  _step(s) {
+    if (!s) return;
+    // Jump to where the change happened, so you can see what undo did.
+    const p = this.project, v = this.view;
+    this.tab = s.where.tab;
+    if (s.list === "maps") { v.map = p.maps.indexOf(s.owner); v.tool = "paint"; v.event = null; }
+    else if (s.list === "tiles") { v.artKind = "tiles"; v.tileEdit = p.tiles.indexOf(s.owner); }
+    else { v.artKind = "chars"; v.charEdit = p.chars.indexOf(s.owner); v.dir = s.key; if (s.where.frame != null) v.frame = s.where.frame; }
+    this.save();
+    render();
+  },
+  clearHistory() { clearHistory(this.history); },
   replace(project) {
     this.project = normalize(project);
+    clearHistory(this.history);
     this.view.map = 0; this.view.event = null; this.view.page = 0;
     this.view.tileEdit = Math.min(1, this.project.tiles.length - 1); this.view.charEdit = 0;
     this.save();
@@ -52,5 +71,14 @@ function render() {
     body);
   ({ map: renderMapTab, art: renderArtTab, play: renderPlayTab, game: renderGameTab })[app.tab](body, app);
 }
+
+// Ctrl/Cmd+Z = undo, Shift+Ctrl/Cmd+Z or Ctrl+Y = redo. Text boxes keep their own undo.
+window.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  if (e.target.closest?.("input, textarea, select")) return;
+  const k = e.key.toLowerCase();
+  if (k === "z" && !e.shiftKey) { e.preventDefault(); app.undo(); }
+  else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); app.redo(); }
+});
 
 render();

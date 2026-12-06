@@ -53,6 +53,10 @@ true is the one that's active.
   (`npm test`), and a browser check clicks through every tab
   (`python3 tests/ui_check.py OUTDIR`).
 
+## Done since v0
+
+- Undo and redo for drawing (map painting, tiles, characters).
+
 ## Roadmap (in order)
 
 The working build plan, with a suggested new order and details per phase,

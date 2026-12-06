@@ -4,6 +4,7 @@ import { h, select, seg } from "./dom.js";
 import { NES_RGB, nesCss, artCanvas } from "../core/nes.js";
 import { LIMITS, DIRS } from "../core/export.js";
 import { EMPTY_ART, blankChar, removeTile, removeChar, mirrorArt, clone } from "../core/project.js";
+import { undoButtons } from "./undo.js";
 
 export function renderArtTab(root, app) {
   const v = app.view;
@@ -115,6 +116,7 @@ function tilesPanel(root, app) {
         if (!confirm(`Delete "${t.name}"? Map spots using it become "${p.tiles[0].name}".`)) return;
         const err = removeTile(p, v.tileEdit);
         if (err) return alert(err);
+        app.clearHistory();   // recorded map strokes hold the old tile numbers
         v.tileEdit = Math.max(0, v.tileEdit - 1); commit();
       } }, "delete")));
 
@@ -125,7 +127,9 @@ function tilesPanel(root, app) {
       "palette", palettePicker(p.palettes.bg, t.pal, (i) => { t.pal = i; commit(); }),
       seg([[false, "walkable"], [true, "solid"]], !!t.solid, (s) => { t.solid = s; commit(); })),
     colorBar(app, p.palettes.bg[t.pal], false),
-    pixelEditor({ px: t.px, pal: p.palettes.bg[t.pal], transparent: false, color: () => ({ color: v.color, tool: v.pixTool }), onChange: (px) => { t.px = px; commit(); } }),
+    pixelEditor({ px: t.px, pal: p.palettes.bg[t.pal], transparent: false, color: () => ({ color: v.color, tool: v.pixTool }),
+      onChange: (px) => { if (app.record({ list: "tiles", owner: t, obj: t, key: "px", before: t.px, after: px, where: { tab: "art" } })) { t.px = px; commit(); } } }),
+    undoButtons(app),
     h("p", { class: "hint" }, "Each tile is 16x16 and uses one palette. The four 8x8 quarters (marked by the center lines) are shared between tiles when they match, which saves space.")));
 }
 
@@ -163,6 +167,13 @@ function charsPanel(root, app) {
       } }, "delete")));
 
   const frames = ch.frames[v.dir];
+  // Every character drawing change goes through here, so it can be undone.
+  const setFrames = (dir, next, frame) => {
+    if (app.record({ list: "chars", owner: ch, obj: ch.frames, key: dir, before: ch.frames[dir], after: next, where: { tab: "art", frame } })) {
+      ch.frames[dir] = next; commit();
+    }
+  };
+  const withFrame = (i, px) => { const f = frames.slice(); f[i] = px; return f; };
   const preview = h("canvas", { class: "px", width: 16, height: 16, style: "width:64px;height:64px;border:1px solid var(--soft)" });
   animate(preview, frames, pal);
 
@@ -177,13 +188,13 @@ function charsPanel(root, app) {
       preview),
     colorBar(app, pal, true),
     pixelEditor({ px: frames[v.frame], pal, transparent: true, color: () => ({ color: v.color, tool: v.pixTool }),
-      onChange: (px) => { frames[v.frame] = px; commit(); } }),
+      onChange: (px) => setFrames(v.dir, withFrame(v.frame, px), v.frame) }),
+    undoButtons(app),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => { frames[1 - v.frame] = mirrorArt(frames[v.frame]); commit(); } }, `mirror into step ${2 - v.frame}`),
-      h("button", { class: "btn sm", onClick: () => { frames[1 - v.frame] = frames[v.frame]; commit(); } }, `copy to step ${2 - v.frame}`),
+      h("button", { class: "btn sm", onClick: () => setFrames(v.dir, withFrame(1 - v.frame, mirrorArt(frames[v.frame])), 1 - v.frame) }, `mirror into step ${2 - v.frame}`),
+      h("button", { class: "btn sm", onClick: () => setFrames(v.dir, withFrame(1 - v.frame, frames[v.frame]), 1 - v.frame) }, `copy to step ${2 - v.frame}`),
       (v.dir === "left" || v.dir === "right") && h("button", { class: "btn sm", onClick: () => {
-        const other = v.dir === "left" ? "right" : "left";
-        ch.frames[other] = ch.frames[v.dir].map(mirrorArt); commit();
+        setFrames(v.dir === "left" ? "right" : "left", frames.map(mirrorArt), null);
       } }, `mirror into ${v.dir === "left" ? "right" : "left"}`)),
     h("p", { class: "hint" }, "Characters are 16x16 with 3 colors plus transparent. Each direction has two steps that alternate as they walk. Tip: for down and up, \"mirror into step 2\" makes a walk cycle from one drawing.")));
 }

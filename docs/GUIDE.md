@@ -77,6 +77,16 @@ the **art** tab.
 **start** — Tap where the hero should start the game, and pick which way
 they face.
 
+### Undo
+
+Made a mistake while drawing? Tap **undo** under the map. **redo** puts it
+back. On a keyboard, Ctrl+Z (Cmd+Z on a Mac) undoes and Shift+Ctrl+Z redoes.
+
+Undo works for drawing only: painting the map and drawing tiles and
+characters. It doesn't undo settings, or adding and deleting things. (Those
+ask "are you sure?" first.) Undo remembers your last 100 strokes, and jumps
+to where each one happened so you can see what changed.
+
 ### Editing a person or event
 
 Every person or event has these settings:
@@ -155,6 +165,8 @@ Each map tile is 16x16 pixels.
   tile.
 - Pick its **palette**, and set it to **walkable** or **solid**.
 - Pick a color, then draw with **pencil** or **fill**.
+
+Tap **undo** or **redo** under the drawing to fix a mistake.
 
 The faint lines in the middle split the tile into four 8x8 quarters. When two
 tiles share an identical quarter, the game stores it once. Reusing quarters
