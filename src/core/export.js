@@ -29,7 +29,7 @@ export const LIMITS = {
 };
 
 export const DIRS = ["down", "up", "left", "right"];
-const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7 };
+const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8 };
 const BANKS = 15;
 const BANK_SIZE = 0x4000;
 const BANK_DATA = 0x3fe0;        // last 32 bytes hold the reset stub
@@ -80,6 +80,7 @@ const BOX = {
   6: ["...3....", "...3....", "...3....", "...3....", "....3...", ".....333", "........", "........"],
   7: ["........", "........", "........", "........", "........", "33333333", "........", "........"],
   8: ["....3...", "....3...", "....3...", "....3...", "...3....", "333.....", "........", "........"],
+  9: [".3......", ".33.....", ".333....", ".3333...", ".333....", ".33.....", ".3......", "........"],   // menu cursor
   0x7f: ["........", "........", ".333333.", "..3333..", "...33...", "........", "........", "........"],
 };
 
@@ -380,6 +381,13 @@ function compileScript(cmds, p, where, blobs, fail) {
     } else if (c.op === "switch") {
       if (c.sw < 0 || c.sw >= LIMITS.switches) fail(`${where}: switch ${c.sw} doesn't exist.`);
       bytes.push(c.on ? OP.swon : OP.swoff, c.sw);
+    } else if (c.op === "ask") {
+      if (c.sw < 0 || c.sw >= LIMITS.switches) fail(`${where}: switch ${c.sw} doesn't exist.`);
+      const t = blob(`${where} question`, encodeText(c.text ?? ""));
+      blobs.push(t);
+      bytes.push(OP.ask);
+      refs.push({ offset: bytes.length, target: t });
+      bytes.push(0, 0, 0, c.sw);
     } else if (c.op === "var") {
       if (c.v < 0 || c.v >= LIMITS.variables) fail(`${where}: counter ${c.v + 1} doesn't exist.`);
       const op = { set: OP.vset, add: OP.vadd, sub: OP.vsub }[c.mode];

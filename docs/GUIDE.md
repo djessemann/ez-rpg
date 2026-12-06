@@ -132,6 +132,9 @@ Every person or event has these settings:
   - **+ set switch**: turns a switch on or off (see "Switches" below).
   - **+ change counter**: sets a counter to a number, or adds or subtracts
     (see "Counters" below).
+  - **+ ask yes/no**: shows a question with YES and NO next to it. Yes turns
+    the switch you pick on; no (or B) turns it off. To react to the answer,
+    add a page that checks that switch.
   - Use **up**, **down** and **x** to reorder or remove steps.
 
 Tip: to find the x and y of a spot for "go to map," switch to that map and

@@ -360,7 +360,8 @@ function eventPanel(p, map, v, commit, rerender) {
     h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { script.push({ op: "text", text: "" }); commit(); } }, "+ show text"),
     h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { script.push({ op: "warp", map: 0, x: p.start.x, y: p.start.y }); commit(); } }, "+ go to map"),
     h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { ensureSwitch(p, 0); script.push({ op: "switch", sw: 0, on: true }); commit(); } }, "+ set switch"),
-    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { ensureCounter(p, 0); script.push({ op: "var", v: 0, mode: "add", n: 1 }); commit(); } }, "+ change counter")),
+    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { ensureCounter(p, 0); script.push({ op: "var", v: 0, mode: "add", n: 1 }); commit(); } }, "+ change counter"),
+    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { ensureSwitch(p, 0); script.push({ op: "ask", text: "", sw: 0 }); commit(); } }, "+ ask yes/no")),
     script.length >= LIMITS.steps ? h("p", { class: "hint" }, `A page can have ${LIMITS.steps} steps.`) : "");
   return box;
 }
@@ -393,6 +394,15 @@ function commandRow(p, script, c, i, commit, rerender) {
       h("div", { class: "row" },
         switchSelect(p, c.sw, (n) => { c.sw = n; commit(); }),
         seg([[true, "on"], [false, "off"]], c.on, (on) => { c.on = on; commit(); })));
+  }
+  if (c.op === "ask") {
+    return h("div", { class: "cmd" }, head("ask yes/no"),
+      h("textarea", { value: c.text, placeholder: "The question. YES and NO show up next to it.",
+        onInput: (e) => { c.text = e.target.value; }, onChange: () => commit() }),
+      h("div", { class: "row", style: "margin-top:6px" },
+        h("span", { class: "hint" }, "yes turns on"),
+        switchSelect(p, c.sw, (n) => { c.sw = n; commit(); })),
+      h("p", { class: "hint" }, "No (or B) turns it off. Add a page that checks this switch to react to the answer."));
   }
   if (c.op === "var") {
     return h("div", { class: "cmd" }, head("change counter"),

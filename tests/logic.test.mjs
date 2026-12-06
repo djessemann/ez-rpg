@@ -71,3 +71,40 @@ test("export checks counters and step counts", () => {
   const long = withPerson([{ trigger: "talk", char: 1, script: Array.from({ length: 33 }, () => ({ op: "switch", sw: 0, on: true })) }]);
   assert.throws(() => buildRom(long, engineBytes()), /33 steps; the limit is 32/);
 });
+
+// yes/no: the question stays up, a menu opens, the answer sets the switch.
+// An invisible sign, so nobody turns to face the hero and the screen can be
+// compared exactly.
+function asker() {
+  const p = withPerson([{ trigger: "talk", char: null, script: [{ op: "ask", text: "Will you help us?", sw: 3 }] }]);
+  while (p.switches.length < 4) p.switches.push("");
+  return p;
+}
+const sw4 = (e) => e.ram("switches", 0) & 0x08;
+
+test("ask yes/no: yes turns the switch on and the window puts the map back", () => {
+  const e = boot(asker());
+  e.frames(10);
+  const before = e.fb.slice();
+  e.press("a", 2, 160);                 // talk: the question types out, the menu opens
+  assert.equal(e.ram("mn_n"), 2, "a two-choice menu is open");
+  e.press("a", 2, 40);                  // the cursor starts on yes
+  e.frames(30);
+  assert.equal(sw4(e), 0x08, "yes turned switch 4 on");
+  let diff = 0;
+  for (let i = 0; i < before.length; i++) if (before[i] !== e.fb[i]) diff++;
+  assert.equal(diff, 0, `${diff} pixels differ after the question closed`);
+});
+
+test("ask yes/no: no turns the switch off, and so does B", () => {
+  const e = boot(asker());
+  e.nes.cpu.mem[e.lbl.switches] = 0x08;
+  e.press("a", 2, 160);
+  e.press("down", 2, 10);
+  e.press("a", 2, 40);
+  assert.equal(sw4(e), 0, "no turned it off");
+  e.nes.cpu.mem[e.lbl.switches] = 0x08;
+  e.press("a", 2, 160);
+  e.press("b", 2, 40);
+  assert.equal(sw4(e), 0, "B turned it off");
+});

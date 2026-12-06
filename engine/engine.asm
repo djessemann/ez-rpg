@@ -75,7 +75,8 @@ OP_SWOFF  = 4
 OP_VSET   = 5
 OP_VADD   = 6
 OP_VSUB   = 7
-OP_COUNT  = 8
+OP_ASK    = 8
+OP_COUNT  = 9
 PAGE_SIZE = 9           ; switch, value, variable, at least, trigger, slot, script ptr
 
 ; text control codes
@@ -83,6 +84,7 @@ TC_END    = $00
 TC_LINE   = $0A
 TC_PAGE   = $0C
 T_ARROW   = $7F
+T_CURSOR  = $09         ; menu cursor (pointing right)
 T_SPACE   = $20
 
 .segment "HEADER"
@@ -194,6 +196,26 @@ lk_n:      .res 1
 lk_i:      .res 1
 lk_bank:   .res 1
 move_mode: .res 1       ; how the hero moves: 0 on foot (ship, airship later)
+t_nowait:  .res 1       ; 1: show_text doesn't wait for a button at the end
+wn_r0:     .res 1       ; window: screen tile rows and columns, inclusive
+wn_r1:     .res 1
+wn_c0:     .res 1
+wn_c1:     .res 1
+wn_r:      .res 1
+wn_mode:   .res 1
+wa_my:     .res 1
+wa_my1:    .res 1
+wa_mx1:    .res 1
+qs_c:      .res 1
+qs_n:      .res 1
+qs_k:      .res 1
+pt_r:      .res 1
+pt_c:      .res 1
+wp_i:      .res 1
+mn_n:      .res 1       ; menu: number of choices, current choice, B cancels?
+mn_sel:    .res 1
+mn_cancel: .res 1
+ask_sw:    .res 1
 
 .segment "OAM"
 oam:       .res 256
@@ -2264,6 +2286,49 @@ op_vsub:                ; stops at 0
   sta vars,x
   jmp run_script
 
+; ask yes/no: text far ptr, switch. Yes turns the switch on; no (or B)
+; turns it off.
+op_ask:
+  jsr sc_fetch
+  sta tx_bank
+  jsr sc_fetch
+  sta tx_ptr
+  jsr sc_fetch
+  sta tx_ptr+1
+  jsr sc_fetch
+  sta ask_sw
+  lda #1
+  sta t_nowait
+  jsr show_text
+  lda #0
+  sta t_nowait
+  ldx #WIN_YESNO
+  jsr win_open
+  lda #<str_yes
+  ldx #>str_yes
+  ldy #0
+  jsr win_item
+  lda #<str_no
+  ldx #>str_no
+  ldy #1
+  jsr win_item
+  lda #2
+  sta mn_n
+  lda #1
+  sta mn_cancel
+  jsr menu_run
+  pha
+  jsr win_close
+  pla
+  beq @yes
+  lda ask_sw
+  jsr switch_off
+  jmp run_script
+@yes:
+  lda ask_sw
+  jsr switch_on
+  jmp run_script
+
 var_args:               ; -> X = variable (0-15), A = value
   jsr sc_fetch
   and #15
@@ -2333,7 +2398,11 @@ show_text:
   sta t_col
   jmp @loop
 @done:
+  lda t_nowait
+  bne :+
   jmp wait_button
+:
+  rts
 ; A = character
 put_char:
   ldx t_col
@@ -2535,9 +2604,298 @@ close_box:
   rts
 
 ; ---------------------------------------------------------------------
+; windows and menus
+; A window is a bordered box over part of the screen. Opening it remembers
+; nothing: closing it rebuilds those tiles and palettes from the map. Its
+; corners must sit on 16-pixel boundaries (r0, c0 even; r1, c1 odd) so the
+; palette change under it covers exactly the box. Battles, shops, inns and
+; the pause menu all use these.
+; ---------------------------------------------------------------------
+; X = window id (WIN_* * 4) -> wn_r0..wn_c1, then draw it
+win_open:
+  lda win_tbl,x
+  sta wn_r0
+  lda win_tbl+1,x
+  sta wn_r1
+  lda win_tbl+2,x
+  sta wn_c0
+  lda win_tbl+3,x
+  sta wn_c1
+  lda #1
+  bne win_draw
+win_close:
+  lda #0
+; A = 1: draw the box, 0: put the map back
+win_draw:
+  sta wn_mode
+  lda wn_r0
+  sta wn_r
+@row:
+  lda wn_r
+  clc
+  adc cam_ty
+  jsr build_row
+  lda wn_mode
+  beq @q
+  ldx #2                ; middle
+  lda wn_r
+  cmp wn_r0
+  bne :+
+  ldx #1                ; top
+:
+  cmp wn_r1
+  bne :+
+  ldx #3                ; bottom
+:
+  stx bx_style
+  lda box_l-1,x
+  ldy wn_c0
+  jsr bx_put
+  ldy wn_c0
+  iny
+@m:
+  sty bx_n
+  cpy wn_c1
+  beq @rb
+  ldx bx_style
+  lda box_m-1,x
+  jsr bx_put
+  ldy bx_n
+  iny
+  bne @m
+@rb:
+  ldx bx_style
+  lda box_r-1,x
+  ldy wn_c1
+  jsr bx_put
+@q:
+  jsr queue_seg
+  jsr wait_frame
+  lda wn_r
+  inc wn_r
+  cmp wn_r1
+  bne @row
+  lda wn_mode
+  eor #1
+  jmp win_attr
+
+; rowbuf columns under the window (screen columns wn_c0..wn_c1) -> VRAM,
+; for screen row wn_r. Splits in two where the nametable wraps.
+queue_seg:
+  lda cam_tx
+  clc
+  adc wn_c0
+  and #31
+  sta qs_c
+  lda wn_c1
+  sec
+  sbc wn_c0
+  clc
+  adc #1
+  sta qs_n
+@part:
+  lda #32
+  sec
+  sbc qs_c              ; room before the wrap
+  cmp qs_n
+  bcc :+
+  lda qs_n
+:
+  sta qs_k
+  lda qs_n
+  sec
+  sbc qs_k
+  sta qs_n
+  lda wn_r
+  clc
+  adc cam_ty
+  ldy qs_c
+  jsr nt_addr
+  lda qs_k
+  jsr vb_header
+  ldx qs_c
+@b:
+  lda rowbuf,x
+  jsr vb_byte
+  inx
+  dec qs_k
+  bne @b
+  lda #0
+  sta qs_c
+  lda qs_n
+  bne @part
+  rts
+
+; A = 0: palette 0 under the window, 1: the map's palettes again
+win_attr:
+  sta bx_mode
+  lda cam_ty
+  clc
+  adc wn_r0
+  lsr a
+  sta wa_my
+  lda cam_ty
+  clc
+  adc wn_r1
+  lsr a
+  sta wa_my1
+@r:
+  lda cam_tx
+  clc
+  adc wn_c0
+  lsr a
+  sta q_mx
+  lda cam_tx
+  clc
+  adc wn_c1
+  lsr a
+  sta wa_mx1
+@c:
+  lda wa_my
+  sta q_my
+  lda bx_mode
+  beq :+
+  ldx q_mx
+  ldy q_my
+  jsr get_cell
+  tay
+  lda mt_prop,y
+  and #3
+:
+  sta q_pal
+  jsr set_quad
+  lda q_mx
+  cmp wa_mx1
+  beq :+
+  inc q_mx
+  bne @c
+:
+  ldx q_idx
+  jsr queue_attr_row
+  lda wa_my
+  cmp wa_my1
+  beq :+
+  inc wa_my
+  bne @r
+:
+  jmp wait_frame
+
+; A = tile, pt_r / pt_c = screen row / column
+put_tile:
+  pha
+  lda pt_r
+  ldy pt_c
+  jsr scr_addr
+  lda #1
+  jsr vb_header
+  pla
+  jmp vb_byte
+
+; A/X = address of a 0-ended string (fixed bank), Y = choice number:
+; prints it on that choice's row of the open window.
+win_item:
+  sta src
+  stx src+1
+  tya
+  clc
+  adc wn_r0
+  adc #1
+  sta pt_r
+  lda wn_c0
+  clc
+  adc #2
+  sta pt_c
+  lda #0
+  sta wp_i
+@l:
+  ldy wp_i
+  lda (src),y
+  beq @d
+  jsr put_tile
+  inc pt_c
+  inc wp_i
+  bne @l
+@d:
+  jmp wait_frame
+
+; The choices are on the window's rows, starting one below the top border.
+; mn_n = how many, mn_cancel = 1 if B backs out.
+; Returns A = choice (0..mn_n-1), or $FF if backed out.
+menu_run:
+  lda #0
+  sta mn_sel
+  jsr mn_on
+@wait:
+  jsr wait_frame
+  jsr read_pad
+  lda pad_new
+  and #$80              ; A
+  bne @pick
+  lda pad_new
+  and #$40              ; B
+  beq :+
+  lda mn_cancel
+  bne @back
+:
+  lda pad_new
+  and #$04              ; down
+  bne @down
+  lda pad_new
+  and #$08              ; up
+  beq @wait
+  jsr mn_off
+  dec mn_sel
+  bpl @moved
+  ldx mn_n
+  dex
+  stx mn_sel
+  jmp @moved
+@down:
+  jsr mn_off
+  inc mn_sel
+  lda mn_sel
+  cmp mn_n
+  bcc @moved
+  lda #0
+  sta mn_sel
+@moved:
+  jsr mn_on
+  jmp @wait
+@pick:
+  lda mn_sel
+  rts
+@back:
+  lda #$FF
+  rts
+
+mn_on:
+  lda #T_CURSOR
+  bne mn_put
+mn_off:
+  lda #T_SPACE
+mn_put:
+  pha
+  lda wn_r0
+  clc
+  adc #1
+  adc mn_sel
+  sta pt_r
+  lda wn_c0
+  clc
+  adc #1
+  sta pt_c
+  pla
+  jmp put_tile
+
+; ---------------------------------------------------------------------
 .segment "RODATA"
+; windows: top row, bottom row, left column, right column (screen tiles)
+WIN_YESNO = 0
+win_tbl:  .byte 14, 17, 22, 29    ; yes/no, just above the text box
+str_yes:  .byte "YES", 0
+str_no:   .byte "NO", 0
 op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
-          .word op_vset-1, op_vadd-1, op_vsub-1
+          .word op_vset-1, op_vadd-1, op_vsub-1, op_ask-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80

@@ -123,3 +123,21 @@ test("resizing keeps the top-left, fills new space, and protects the start", () 
   assert.equal(m.events.length, 4);
   assert.ok(resizeMap(p, 0, 8, 15).error);         // too small
 });
+
+test("a yes/no window that crosses the screen's wrap point puts the map back exactly", () => {
+  const p = bigProject();
+  // camera x = 10*16 - 112 = 48 px = tile 6, so the window (screen columns
+  // 22-29) sits on nametable columns 28-35: it wraps.
+  p.maps[p.maps.length - 1].events.push({ x: 11, y: 20, pages: [{ trigger: "talk", char: null, script: [{ op: "ask", text: "Sure?", sw: 0 }] }] });
+  const e = boot(startAt(p, 10, 20, "right"));
+  assert.equal(e.ram("cam_tx"), 6);
+  e.frames(10);
+  const before = e.fb.slice();
+  e.press("a", 2, 120);
+  assert.equal(e.ram("mn_n"), 2);
+  e.press("a", 2, 60);
+  e.frames(10);
+  let diff = 0;
+  for (let i = 0; i < before.length; i++) if (before[i] !== e.fb[i]) diff++;
+  assert.equal(diff, 0, `${diff} pixels differ after the window closed`);
+});

@@ -37,6 +37,7 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 |---|---|
 | `$00` | blank |
 | `$01-$08` | text box border: TL, top, TR, left, right, BL, bottom, BR |
+| `$09` | menu cursor (points right) |
 | `$20-$7E` | font, ASCII (color 3) |
 | `$7F` | "more text" arrow |
 | `$80-$FF` | map art: 8x8 pieces, deduplicated across map tiles |
@@ -139,6 +140,7 @@ block movement; invisible ones don't.
 | `$05` | 3 | set variable: number, value |
 | `$06` | 3 | add to variable: number, amount (stops at 255) |
 | `$07` | 3 | subtract from variable: number, amount (stops at 0) |
+| `$08` | 5 | ask yes/no: far ptr to the question text, switch. Yes turns the switch on; no or B turns it off |
 
 The engine runs steps through `op_table`, one entry per opcode.
 
@@ -151,3 +153,20 @@ The engine runs steps through `op_table`, one entry per opcode.
 ASCII `$20-$7E`. `$0A` new line, `$0C` new page (waits for A/B, clears the
 box), `$00` end (waits for A/B). Lines are 26 characters, 3 lines per page.
 The exporter does the word wrapping.
+
+## Windows and menus
+
+A window is a bordered box over part of the screen, given in screen tiles
+(top row, bottom row, left column, right column, inclusive) in `win_tbl`.
+Corners sit on 16-pixel boundaries so the palette change under the box
+covers exactly the box. Closing a window rebuilds those tiles and palettes
+from the map, so nothing has to be saved while it's open. Window rows that
+cross the nametable's wrap point are written in two parts.
+
+A menu is a window whose rows (from one below the top border) are choices,
+with the cursor (`$09`) in the first column inside the border. `menu_run`
+returns the choice, or `$FF` if B backs out.
+
+| window | rows | columns | used for |
+|---|---|---|---|
+| 0 | 14-17 | 22-29 | yes/no, just above the text box |
