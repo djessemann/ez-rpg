@@ -1,4 +1,4 @@
-# ROM data format (v2)
+# ROM data format (v3)
 
 What `src/core/export.js` writes into PRG banks 0-14 and what
 `engine/engine.asm` reads. Change all three together.
@@ -18,18 +18,18 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | offset | size | meaning |
 |---|---|---|
 | 0 | 4 | `"EZRP"` |
-| 4 | 1 | format version (2) |
+| 4 | 1 | format version (3) |
 | 5 | 1 | map count |
 | 6 | 1 | start map |
 | 7 | 1 | start x |
 | 8 | 1 | start y |
 | 9 | 1 | start direction (0 down, 1 up, 2 left, 3 right) |
 | 10 | 3 | far ptr: background tiles (4096 bytes, CHR $0000) |
-| 13 | 3 | far ptr: character tiles (4096 bytes, CHR $1000) |
+| 13 | 3 | far ptr: the hero's tiles (512 bytes) |
 | 16 | 3 | far ptr: tile table |
 | 19 | 3 | far ptr: map table |
 | 22 | 16 | character palettes (4 x 4 NES colors) |
-| 38 | 8 | palette number (0-3) for characters 0-7 |
+| 38 | 8 | byte 38: the hero's palette number (0-3); the rest are 0 |
 
 ## Background tiles (pattern table 0)
 
@@ -43,15 +43,28 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 
 ## Character tiles (pattern table 1)
 
-Character `c` starts at tile `c * 32`. Then direction (down, up, left, right)
-`* 8`, step (0, 1) `* 4`, then the four 8x8 quarters TL, TR, BL, BR.
-Character 0 is the hero.
+Each character used anywhere in the game is stored once as 512 bytes: 32
+tiles, direction (down, up, left, right) `* 8`, step (0, 1) `* 4`, then the
+four 8x8 quarters TL, TR, BL, BR. Up to 32 characters; character 0 is the
+hero.
+
+Pattern table 1 holds 8 **slots** of 32 tiles (slot `s` at `$1000 + s *
+$200`):
+
+| slot | holds |
+|---|---|
+| 0 | the hero, loaded at power-on |
+| 1-2 | kept for the other two party members (phase 3) |
+| 3-7 | the current map's looks, loaded when the map loads |
+
+`char_pal` (8 bytes of RAM) holds each slot's palette number.
 
 ## Tile table
 
 `count`, then per map tile 5 bytes: pieces TL, TR, BL, BR, and props
 (bits 0-1 palette, bit 7 solid; bits 5-6 reserved for ship and airship
-crossing). Max 64 map tiles.
+crossing). The engine checks tile props against `move_block[move_mode]`;
+on foot (mode 0) that's bit 7. Max 64 map tiles.
 
 ## Map table
 
@@ -66,7 +79,9 @@ crossing). Max 64 map tiles.
 | 2 | 16 | background palettes (4 x 4 colors) |
 | 18 | 1 | flags (0 for now; reserved for map type: town, world, dungeon) |
 | 19 | 1 | event count (max 32) |
-| 20 | height x 3 | far pointer to each row |
+| 20 | 1 | look count (0-5) |
+| 21 | 20 | 5 looks x 4 bytes: far ptr to a character's 512 bytes, palette number. Unused entries are 0. Look `i` goes in slot `3 + i`. |
+| 41 | height x 3 | far pointer to each row |
 | ... | ... | events |
 
 ## Map rows
@@ -104,7 +119,7 @@ any map, are stored once and pointed to many times.
 | 0 | condition switch, `$FF` = always |
 | 1 | value the switch must have (0 off, 1 on) |
 | 2 | trigger: 0 talk (press A facing it), 1 touch (step on it) |
-| 3 | character id, `$FF` = invisible |
+| 3 | sprite slot (3-7), `$FF` = invisible |
 | 4-6 | far ptr: script |
 
 The active page is the **last** page whose condition holds. Visible events

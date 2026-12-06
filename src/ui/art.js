@@ -2,7 +2,7 @@
 // NES rules are built in: every tile and character uses one 4-color palette.
 import { h, select, seg, split } from "./dom.js";
 import { NES_RGB, nesCss, artCanvas } from "../core/nes.js";
-import { LIMITS, DIRS } from "../core/export.js";
+import { LIMITS, DIRS, mapLooks } from "../core/export.js";
 import { EMPTY_ART, blankChar, removeTile, removeChar, mirrorArt, clone } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 
@@ -137,6 +137,12 @@ function tilesPanel(stage, side, app) {
 }
 
 // ---------- characters ----------
+// Which maps a character appears on. Each map can use 5 different looks.
+function usedOn(p, c) {
+  const names = p.maps.filter((m) => mapLooks(m).includes(c)).map((m) => m.name);
+  return names.length ? `used on: ${names.join(", ")}` : "not used on any map yet";
+}
+
 function charsPanel(stage, side, app) {
   const p = app.project, v = app.view;
   v.charEdit = Math.min(v.charEdit, p.chars.length - 1);
@@ -184,6 +190,7 @@ function charsPanel(stage, side, app) {
     h("div", { class: "row" },
       h("input", { type: "text", class: "grow", value: ch.name, onChange: (e) => { ch.name = e.target.value.slice(0, 24) || ch.name; commit(); } }),
       v.charEdit === 0 && h("span", { class: "hint" }, "(the hero)")),
+    v.charEdit > 0 && h("p", { class: "hint" }, usedOn(p, v.charEdit)),
     h("div", { class: "row", style: "margin-top:8px" }, "palette", palettePicker(p.palettes.spr, ch.pal, (i) => { ch.pal = i; commit(); }, true)),
     h("div", { class: "row", style: "margin-top:8px" },
       seg(DIRS.map((d) => [d, d]), v.dir, (d) => { v.dir = d; app.render(); }),

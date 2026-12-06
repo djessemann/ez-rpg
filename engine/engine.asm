@@ -42,11 +42,11 @@ H_STARTX   = HDR+7
 H_STARTY   = HDR+8
 H_STARTDIR = HDR+9
 H_BGCHR    = HDR+10     ; far ptr: bank, lo, hi
-H_SPRCHR   = HDR+13
+H_SPRCHR   = HDR+13     ; far ptr: the hero's tiles (512 bytes)
 H_METATILE = HDR+16
 H_MAPTABLE = HDR+19
 H_SPRPAL   = HDR+22     ; 16 bytes
-H_CHARPAL  = HDR+38     ; 8 bytes
+H_CHARPAL  = HDR+38     ; 8 bytes: byte 0 = hero palette, rest 0
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0
@@ -54,7 +54,13 @@ M_H       = 1
 M_PAL     = 2           ; 16 bytes
 M_FLAGS   = 18
 M_EVCOUNT = 19
-M_ROWS    = 20          ; h far pointers to compressed rows, then events
+M_LOOKS   = 20          ; look count, then 5 x (far ptr to 512 bytes of tiles, palette)
+M_ROWS    = 41          ; h far pointers to compressed rows, then events
+
+; Character slots in sprite pattern table $1000: 8 slots of 32 tiles.
+; 0 = hero (1-2 kept for the party), 3-7 = the current map's looks.
+LOOK_SLOT0 = 3
+MAX_LOOKS  = 5
 
 MAX_EV    = 32
 BOX_TOP   = 20          ; text box: screen tile rows 20-27
@@ -179,6 +185,10 @@ sw_x:      .res 1
 w_map:     .res 1
 w_x:       .res 1
 w_y:       .res 1
+lk_n:      .res 1
+lk_i:      .res 1
+lk_bank:   .res 1
+move_mode: .res 1       ; how the hero moves: 0 on foot (ship, airship later)
 
 .segment "OAM"
 oam:       .res 256
@@ -538,13 +548,16 @@ load_chr:
   sta ptr
   lda H_SPRCHR+2
   sta ptr+1
-  lda H_SPRCHR          ; PPU address continues at $1000
-  jmp copy_chr4k
+  lda H_SPRCHR          ; PPU address continues at $1000: hero in slot 0
+  ldx #2
+  jmp copy_pages
 
 ; A = bank, ptr = source. Copies 4KB to PPUDATA.
 copy_chr4k:
-  jsr bankswitch
   ldx #16
+; A = bank, ptr = source, X = number of 256-byte pages to copy to PPUDATA.
+copy_pages:
+  jsr bankswitch
   ldy #0
 @l:
   lda (ptr),y
@@ -645,6 +658,7 @@ load_map:
   ldy #M_H
   lda (map_ptr),y
   sta map_h
+  jsr load_looks
 
   ; max camera = (size - screen) * 16
   lda map_w
@@ -747,6 +761,59 @@ load_map:
   jsr load_palettes
   jsr update_camera
   jmp draw_full
+
+; The map's character looks -> sprite slots 3-7 (tiles and palette).
+; PPU must be off. Map bank is selected on entry and on exit.
+load_looks:
+  ldy #M_LOOKS
+  lda (map_ptr),y
+  cmp #MAX_LOOKS+1
+  bcc :+
+  lda #MAX_LOOKS
+:
+  sta lk_n
+  lda #0
+  sta lk_i
+@l:
+  lda lk_i
+  cmp lk_n
+  beq @done
+  asl a
+  asl a
+  clc
+  adc #M_LOOKS+1
+  tay
+  lda (map_ptr),y
+  sta lk_bank
+  iny
+  lda (map_ptr),y
+  sta ptr
+  iny
+  lda (map_ptr),y
+  sta ptr+1
+  iny
+  lda (map_ptr),y
+  ldx lk_i
+  sta char_pal+LOOK_SLOT0,x
+  txa                   ; PPU $1000 + slot * $200
+  clc
+  adc #LOOK_SLOT0
+  asl a
+  clc
+  adc #$10
+  bit PPUSTATUS
+  sta PPUADDR
+  lda #0
+  sta PPUADDR
+  lda lk_bank
+  ldx #2
+  jsr copy_pages
+  lda map_bank
+  jsr bankswitch
+  inc lk_i
+  bne @l
+@done:
+  rts
 
 ; ---------------------------------------------------------------------
 ; camera
@@ -1993,7 +2060,9 @@ passable:
   jsr get_cell
   tay
   lda mt_prop,y
-  bmi @no
+  ldx move_mode
+  and move_block,x      ; tile props that stop this way of moving
+  bne @no
   ldx #0
 @e:
   cpx ev_count
@@ -2408,6 +2477,7 @@ close_box:
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80
+move_block: .byte $80             ; on foot: solid tiles (bit 7)
 quad_clear: .byte $FC, $F3, $CF, $3F
 pal_quad: .byte 0, 1, 2, 3, 0, 4, 8, 12, 0, 16, 32, 48, 0, 64, 128, 192
 box_l:    .byte 1, 4, 6           ; top, middle, bottom

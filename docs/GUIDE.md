@@ -119,7 +119,10 @@ Every person or event has these settings:
 - **starts when**: *you talk to it* (face it and press A) or *you step on it*.
 - **looks like**: pick a character, or *nothing (invisible)*. People you can
   see block the way, so you can't step on them. Use "you talk to it" for
-  them.
+  them. Each map can use 5 different looks (3 more are kept for your party
+  of 3). Lots of people can share one look, like a row of guards. The panel
+  shows how many looks the map uses, and the art tab shows which maps use
+  each character.
 - **then do this**: a list of things that happen, in order. Add them with
   the buttons:
   - **+ show text**: a message box. Text wraps on its own. Leave a blank
@@ -284,7 +287,8 @@ The NES is small. These are the current limits:
 | map size | 16 x 15 up to 128 x 128 tiles |
 | map tiles | 64 |
 | unique 8x8 quarters across all map tiles | 128 |
-| characters (including the hero) | 8 |
+| characters (including the hero) | 32 |
+| different character looks on one map | 5 |
 | people + events per map | 32 |
 | pages per event | 8 |
 | switches | 64 |

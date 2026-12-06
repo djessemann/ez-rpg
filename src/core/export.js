@@ -16,7 +16,8 @@ export const LIMITS = {
   maxMapH: 128,
   tiles: 64,          // map tiles (16x16) per project
   pieces: 128,        // unique 8x8 pieces across all map tiles
-  chars: 8,           // characters (hero is #0)
+  chars: 32,          // character looks (hero is #0)
+  looksPerMap: 5,     // looks one map can use (3 more slots are kept for the party)
   events: 32,         // per map
   pages: 8,           // per event
   switches: 64,
@@ -32,6 +33,16 @@ const BANK_SIZE = 0x4000;
 const BANK_DATA = 0x3fe0;        // last 32 bytes hold the reset stub
 const PIECE_BASE = 0x80;          // first BG tile slot for map art
 const ROW_CHUNK = 4096;           // map rows are packed into chunks this big
+const LOOK_SLOT0 = 3;             // sprite slots 0-2: party, 3-7: the map's looks
+
+// The characters people on a map look like, in order of first use (any page).
+export function mapLooks(m) {
+  const looks = [];
+  for (const ev of m.events ?? [])
+    for (const pg of ev.pages ?? [])
+      if (pg.char != null && !looks.includes(pg.char)) looks.push(pg.char);
+  return looks;
+}
 
 // ---------- tile helpers ----------
 
@@ -204,29 +215,36 @@ export function buildRom(project, engine) {
     mt.push(...q.map(slotFor), (t.pal & 3) | (t.solid ? 0x80 : 0));
   }
 
-  // sprite pattern table: character c at tile c*32, dir*8 + frame*4 + quadrant
-  const spr = new Uint8Array(4096);
-  p.chars.forEach((ch, c) => {
+  const blobs = [];
+  const header = blob("header", new Array(46).fill(0));
+  blobs.push(header);
+  const bgBlob = blob("background tiles", Array.from(bg));
+  const mtBlob = blob("tile table", mt);
+  blobs.push(bgBlob, mtBlob);
+
+  // Each character used anywhere: 32 tiles (512 bytes), dir*8 + step*4 +
+  // quarter. The engine copies them into a sprite slot when a map loads.
+  const charBlobs = new Map();
+  const charBlob = (c) => {
+    if (charBlobs.has(c)) return charBlobs.get(c);
+    const ch = p.chars[c], spr = new Uint8Array(512);
     DIRS.forEach((d, di) => {
       for (let f = 0; f < 2; f++) {
         const px = ch.frames?.[d]?.[f] ?? ch.frames?.[d]?.[0];
         if (!px) fail(`Character "${ch.name}" is missing its ${d} frame.`);
-        const base = c * 32 + di * 8 + f * 4;
+        const base = di * 8 + f * 4;
         put(spr, base, piece(px, 16, 0, 0));
         put(spr, base + 1, piece(px, 16, 8, 0));
         put(spr, base + 2, piece(px, 16, 0, 8));
         put(spr, base + 3, piece(px, 16, 8, 8));
       }
     });
-  });
-
-  const blobs = [];
-  const header = blob("header", new Array(46).fill(0));
-  blobs.push(header);
-  const bgBlob = blob("background tiles", Array.from(bg));
-  const sprBlob = blob("character tiles", Array.from(spr));
-  const mtBlob = blob("tile table", mt);
-  blobs.push(bgBlob, sprBlob, mtBlob);
+    const b = blob(`character "${ch.name}"`, Array.from(spr));
+    blobs.push(b);
+    charBlobs.set(c, b);
+    return b;
+  };
+  const heroBlob = charBlob(0);
 
   const bgPal = (p.palettes?.bg ?? []).flat();
   const sprPal = (p.palettes?.spr ?? []).flat();
@@ -261,6 +279,16 @@ export function buildRom(project, engine) {
     if (events.length > LIMITS.events) fail(`${where} has ${events.length} people and events; the limit is ${LIMITS.events}.`);
     const bytes = [w, h, ...(m.palettes ?? p.palettes.bg).flat(), 0, events.length];
     const refs = [];
+    // character looks this map uses -> sprite slots 3-7
+    const looks = mapLooks(m);
+    for (const c of looks) if (c < 1 || c >= p.chars.length) fail(`${where}: someone there uses a character that doesn't exist.`);
+    if (looks.length > LIMITS.looksPerMap)
+      fail(`${where} uses ${looks.length} different character looks; the limit is ${LIMITS.looksPerMap} per map. Let some people share a look.`);
+    bytes.push(looks.length);
+    for (let i = 0; i < LIMITS.looksPerMap; i++) {
+      if (i < looks.length) refs.push({ offset: bytes.length, target: charBlob(looks[i]) });
+      bytes.push(0, 0, 0, i < looks.length ? p.chars[looks[i]].pal & 3 : 0);
+    }
     for (const c of m.cells) if (c < 0 || c >= p.tiles.length) fail(`${where} uses a tile that doesn't exist.`);
     for (let y = 0; y < h; y++) {
       const at = placeRow(encodeRow(m.cells.slice(y * w, y * w + w)));
@@ -277,9 +305,8 @@ export function buildRom(project, engine) {
       pages.forEach((pg, pi) => {
         const sw = pg.cond ? pg.cond.sw : 0xff;
         if (pg.cond && (sw < 0 || sw >= LIMITS.switches)) fail(`${ew}: switch ${sw} doesn't exist.`);
-        const charId = pg.char ?? 0xff;
-        if (charId !== 0xff && (charId < 1 || charId >= p.chars.length)) fail(`${ew}: unknown character.`);
-        bytes.push(sw, pg.cond?.on === false ? 0 : 1, pg.trigger === "touch" ? 1 : 0, charId);
+        const slot = pg.char == null ? 0xff : LOOK_SLOT0 + looks.indexOf(pg.char);
+        bytes.push(sw, pg.cond?.on === false ? 0 : 1, pg.trigger === "touch" ? 1 : 0, slot);
         const script = compileScript(pg.script ?? [], p, `${ew}, page ${pi + 1}`, blobs, fail);
         refs.push({ offset: bytes.length, target: script });
         bytes.push(0, 0, 0);
@@ -297,11 +324,11 @@ export function buildRom(project, engine) {
   if (!p.maps[s.map]) fail("The start position is on a map that doesn't exist.");
   if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 2, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
-  header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: sprBlob },
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 3, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: heroBlob },
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable });
   for (let i = 0; i < 16; i++) h[22 + i] = sprPal[i];
-  for (let i = 0; i < 8; i++) h[38 + i] = (p.chars[i]?.pal ?? 0) & 3;
+  h[38] = p.chars[0].pal & 3;
 
   const used = pack(blobs);
 

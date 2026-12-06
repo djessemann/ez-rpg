@@ -1,7 +1,7 @@
 // Map tab: paint tiles, place people and events, set the start position.
 import { h, select, seg, num, split } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
-import { LIMITS } from "../core/export.js";
+import { LIMITS, mapLooks } from "../core/export.js";
 import { blankMap, removeMap, resizeMap, switchName } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 
@@ -276,7 +276,11 @@ function eventPanel(p, map, v, commit, rerender) {
     box.append(
       h("div", {}, `empty spot ${v.cell.x}, ${v.cell.y}`),
       h("div", { class: "row", style: "margin-top:8px" },
-        h("button", { class: "btn sm", onClick: () => add({ trigger: "talk", char: p.chars.length > 1 ? 1 : null, script: [{ op: "text", text: "Hello!" }] }) }, "+ person"),
+        h("button", { class: "btn sm", onClick: () => {
+          const used = mapLooks(map);
+          const char = used[0] ?? (p.chars.length > 1 ? 1 : null);
+          add({ trigger: "talk", char, script: [{ op: "text", text: "Hello!" }] });
+        } }, "+ person"),
         h("button", { class: "btn sm", onClick: () => add({ trigger: "touch", char: null, script: [] }) }, "+ step-on trigger"),
         h("button", { class: "btn sm", onClick: () => add({ trigger: "talk", char: null, script: [{ op: "text", text: "A sign." }] }) }, "+ sign")),
       h("p", { class: "hint" }, "A person talks when you face them and press A. A step-on trigger runs when you walk onto it, like a doorway. A sign is invisible and talks when you press A facing it."));
@@ -325,9 +329,17 @@ function eventPanel(p, map, v, commit, rerender) {
     h("h2", {}, "looks like"),
     h("div", { class: "row" },
       select([["", "nothing (invisible)"], ...p.chars.slice(1).map((c, i) => [i + 1, c.name])], pg.char ?? "", (val) => {
-        pg.char = val === "" ? null : +val; commit();
+        const old = pg.char;
+        pg.char = val === "" ? null : +val;
+        if (mapLooks(map).length > LIMITS.looksPerMap) {
+          pg.char = old;
+          alert(`A map can use ${LIMITS.looksPerMap} different looks. People can share a look, like a row of guards.`);
+          return rerender();
+        }
+        commit();
       }),
       pg.char != null && p.chars[pg.char] && Object.assign(artCanvas(p.chars[pg.char].frames.down[0], p.palettes.spr[p.chars[pg.char].pal], "px", 0x0f), { style: "width:32px;height:32px" })),
+    h("p", { class: "hint" }, `looks used on this map: ${mapLooks(map).length} of ${LIMITS.looksPerMap}`),
     pg.char != null && pg.trigger === "touch" ? h("p", { class: "hint" }, "People block the way, so you can't step on them. Use \"you talk to it\" for people.") : "");
 
   // commands

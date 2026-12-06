@@ -232,18 +232,21 @@ tiles. Lay the groundwork for vehicles now so they're easy later.
 - Tests walk a 128x128 map and compare every pixel against a fresh start at
   the same spot, plus a long random walk.
 
-### 1b: Still to do
+### 1b: Character looks (done)
 
-- The game holds up to 32 character looks. Each map uses up to 8 of them
-  (counting the party), loaded when you enter it. The editor shows which.
-- A map type setting: **town/inside** or **overworld** (overworlds get
-  random battles and vehicles later). The format has a flags byte for it.
-- Tile setting grows from "walkable / solid" to who can cross it: walk,
-  ship, airship can land. Two bits are reserved in the tile props. No
-  editor setting until something uses it (phase 8), so nobody sees a
-  switch that does nothing.
-- Movement code checks "how is the player moving" (on foot today), so ships
-  and airships slot in later without a rewrite.
+- The game holds up to 32 characters. Each map can use 5 different looks;
+  3 more slots are kept for the party. The engine loads a map's looks when
+  you enter it.
+- The editor counts the looks a map uses and won't let you pick a 6th. The
+  art tab shows which maps use each character.
+- Movement asks "how is the hero moving" (on foot today), so ships and
+  airships slot in later.
+
+Moved out of phase 1, so nobody sees a setting that does nothing yet:
+- **Map type** (town/inside or overworld) arrives in phase 3 with random
+  battles. The map record has a flags byte saved for it.
+- **Who can cross a tile** (walk, ship, airship can land) arrives in phase 8
+  with vehicles. Two bits are saved for it in the tile data.
 
 Done when: a 128x128 overworld scrolls smoothly in the emulator, doors
 still work, and old one-screen projects still load and play. (Met by 1a.)
@@ -282,6 +285,8 @@ a pause menu that opens and closes.
 **Goal:** Dragon Quest-style first-person battles with a party of 3.
 
 Editor (a new **database** section):
+- **Map type** per map: town/inside or overworld. Overworlds (and
+  dungeons) get random battles.
 - **Classes** (up to 8): name, map look, starting stats, stat growth per
   level (to level 30), spells learned by level, and which equipment they
   can use. Stats are one fixed set (HP, MP, strength, agility, defense, and
@@ -422,6 +427,8 @@ Needs: the nesprite repo attached to the session, to read its tools.
 
 - **Ship and airship** (one of each): board, sail or fly, land. The groundwork from phase 1
   makes this mostly editor work plus a few engine additions.
+- Tile setting grows from "walkable / solid" to who can cross it: walk,
+  ship, airship can land.
 - **Common events** (up to 32): one list of steps you can run from many
   places.
 - **Battle simulator:** "how many fights to reach level 10?"

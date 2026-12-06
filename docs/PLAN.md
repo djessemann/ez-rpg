@@ -64,8 +64,8 @@ The working build plan, with a suggested new order and details per phase,
 is in `docs/BUILD_PLAN.md`. Settled choices and why: `docs/DECISIONS.md`.
 The user guide is `docs/GUIDE.md`.
 
-1. **Scrolling maps.** Done: maps up to 128x128 with smooth scrolling.
-   Still to do: per-map character looks, overworld vs. town flag.
+1. **Scrolling maps.** Done: maps up to 128x128 with smooth scrolling, 32
+   characters with 5 looks per map.
 2. **Battles.** Dragon Quest-style first-person battles: random encounters
    per map zone, enemy groups, fight/spell/item/run, XP, gold, level ups.
    Database editors: party member, stat growth, enemies, spells.
@@ -88,7 +88,7 @@ The user guide is `docs/GUIDE.md`.
 ## Known limits in v0
 
 - Maps up to 128x128 tiles, 64 maps.
-- Up to 32 events per map, 8 characters, 64 map tiles, 128 unique 8x8
+- Up to 32 events per map, 32 characters (5 looks per map), 64 map tiles, 128 unique 8x8
   pieces across all map tiles.
 - Text box always uses map palette 1 (backdrop color + its last color).
 - More than 4 characters on one horizontal line will make sprites drop out.
