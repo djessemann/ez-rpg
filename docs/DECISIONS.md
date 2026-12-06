@@ -25,8 +25,18 @@ Build order and phase details: `docs/BUILD_PLAN.md`.
 
 - **One battle style only: Dragon Quest first-person.** Final Fantasy
   side-view needs far more sprite budget and art. Don't add it.
-- Fixed party size (up to 4), one fixed set of stats, fixed menus.
+- **Party is always 3 members**, each one of up to 8 classes. One fixed set
+  of stats, fixed menus. (Changed Dec 6 from "up to 4".)
+- **Battles show at most 2 big or 4 small enemies.**
 - Plan vehicles (ship, airship) early in the engine even if they ship late.
+
+## Size and limits (Dec 6, later the same day)
+
+- A game must be able to be **as big as the original Dragon Quest** in world
+  size and number of places: overworld up to 128x128 tiles, up to 64 maps.
+- Everything else gets a firm, reasonable limit, to keep the tool simple and
+  every game buildable. The full table is in `docs/BUILD_PLAN.md` under
+  "Game size limits". Change limits there, and note why here.
 
 ## Graphics
 

@@ -25,14 +25,118 @@ From `DECISIONS.md`, in short:
 - iPhone and iPad first. Every screen must work by touch at 375px.
 - No AI in the tool. PNG import and similar use plain math.
 - Logic is **pages with conditions**, not nested if/else.
-- **One battle style:** Dragon Quest first-person. Party of up to 4, one
-  fixed set of stats, fixed menus.
+- **One battle style:** Dragon Quest first-person. One fixed set of stats,
+  fixed menus.
+- **Always 3 party members**, each one of up to 8 classes.
+- **Up to 2 big or 4 small enemies** on screen in a battle.
+- **Games can be as big as the original Dragon Quest** (world size and
+  number of places). Everything else has a firm limit (below).
 - **Vehicles** (ship, airship) are designed into the engine early, even
   though they ship late.
 - **Graphics live in the app.** nesprite's look and tools get rebuilt here
   as tabs, not imported. NES rules and budgets are enforced while you draw.
 - **Music lives outside the app.** Songs are made in nes-tracker and imported
   as-is from its save file. The engine uses nes-tracker's own driver.
+
+## Game size limits
+
+These limits keep the tool simple and every game buildable, while leaving
+room for a game the size of the original Dragon Quest. For comparison, DQ1
+has a world of about 120x120 tiles, about 30 maps counting every town,
+castle floor and cave level, 40 monsters, 10 spells, and level 30 as the top.
+
+The editor enforces every limit as you work, so a game can never fail to
+export because something is too big.
+
+**World**
+
+| thing | limit | DQ1 for comparison |
+|---|---|---|
+| maps | 64 | about 30 |
+| overworld size | up to 128 x 128 tiles | about 120 x 120 |
+| town, castle, dungeon size | up to 64 x 64 tiles | most are under 32 x 32 |
+| people + events per map | 32 | |
+| pages per event | 8 | |
+| steps per page | 32 | |
+| map tiles (16x16) | 64 | |
+| unique 8x8 pieces across map tiles | 128 | about the same |
+| characters (looks for people and the party) | 32 in the game | |
+| character looks on one map | 8, counting the party | |
+
+**Party and battles**
+
+| thing | limit |
+|---|---|
+| party members | always 3 |
+| classes | 8 |
+| top level | 30 |
+| HP and MP | 999 |
+| other stats | 255 |
+| gold and XP | 65,535 |
+| spells | 32 in the game |
+| enemy types | 64 |
+| enemy groups | 64 |
+| enemies in one battle | 2 big or 4 small |
+| enemy picture size | small up to 48 x 48 pixels, big up to 80 x 80 |
+| battle zones on an overworld | 16 kinds, each listing up to 8 enemy groups |
+
+**Items and logic**
+
+| thing | limit |
+|---|---|
+| items, including weapons and armor | 64 |
+| items each party member carries | 8 |
+| equipment slots | 4: weapon, armor, shield, helmet |
+| items one shop sells | 8 |
+| switches | 128 (each chest uses one automatically) |
+| variables (numbers) | 16 |
+| common events | 32 |
+
+**Sound and saving**
+
+| thing | limit |
+|---|---|
+| songs | 16 |
+| sound effects | built-in set of about 16 |
+| save slots | 3 |
+
+### Why some limits are what they are
+
+- **Enemies on screen.** During a battle, the enemy pictures replace the map
+  art in video memory, which has room for 128 8x8 pieces. One big enemy
+  (80x80) uses up to 100. So a group's pictures must fit that budget.
+  Copies of the same enemy cost nothing extra, and blank areas are free.
+  The editor shows a meter for each group. Each enemy type in a group needs
+  its own palette, so a group can mix up to 3 different enemy types.
+- **8 looks per map.** The NES has room in video memory for 8 walking
+  characters at once. The game stores up to 32, and loads the ones each map
+  needs when you enter it.
+- **Palette swaps.** An enemy can reuse another enemy's picture with
+  different colors (like DQ's slime, she-slime and metal slime). This saves
+  lots of space and drawing time.
+
+### Will it all fit in the ROM?
+
+A rough budget for a full DQ1-sized game, out of 240KB of data space:
+
+| part | about |
+|---|---|
+| overworld (compressed) | 8KB |
+| 40 other maps | 60KB |
+| 64 enemy pictures (with some palette swaps) | 45KB |
+| 32 characters | 16KB |
+| map art, font, tables | 10KB |
+| all the text | 40KB |
+| 16 songs | 24KB |
+| battle and music code moved out of the fixed bank | 32KB |
+| **total** | **about 235KB** |
+
+That's tight. Two ways to get room, in order:
+
+1. **Compress text** with a word dictionary (DQ1 did this). This roughly
+   halves text size. Plain math, done by the exporter.
+2. **Double the ROM to 512KB** (the same MMC1 board family as DQ3 and DQ4).
+   Only if we need it, and only with your OK, since it changes a decision.
 
 ## How each phase ships
 
@@ -64,7 +168,7 @@ save.
 | 0 | Undo and redo | fix mistakes in the editor |
 | 1 | Scrolling maps (+ vehicle groundwork) | big overworlds, towns bigger than one screen |
 | 2 | Menus, choices, and variables | yes/no questions, numbers, a pause menu |
-| 3 | Battles and the party | random fights, enemies, a party of 4, XP, levels |
+| 3 | Battles and the party | random fights, enemies, a party of 3, classes, levels |
 | 4 | Items and money | shops, inns, chests, equipment, keys |
 | 5 | Saving, title, and endings | a full game you can start, save, lose, and win |
 | 6 | Music import | nes-tracker songs, fanfares, sound effects |
@@ -99,8 +203,9 @@ undo and redo each one, at phone width.
 
 ## Phase 1: Scrolling maps (+ vehicle groundwork)
 
-**Goal:** maps bigger than one screen, up to 64x64 tiles, with smooth
-scrolling. Lay the groundwork for vehicles now so they're easy later.
+**Goal:** maps bigger than one screen, with smooth scrolling. Overworlds up
+to 128x128 tiles, other maps up to 64x64. Lay the groundwork for vehicles
+now so they're easy later.
 
 Editor:
 - Map size setting when making or editing a map.
@@ -109,22 +214,29 @@ Editor:
   random battles and vehicles later).
 - Tile setting grows from "walkable / solid" to a short list of who can
   cross it: walk, ship, airship can land. Only "walk" does anything yet.
+- The game holds up to 32 character looks. Each map uses up to 8 of them
+  (counting the party), and the editor shows which ones.
 
 Engine:
 - Scroll the screen as the hero walks, drawing new rows and columns just
   before they come into view.
 - Hide NES color-grid glitches at the screen edge (the usual 8-pixel mask).
 - People and events work anywhere on a big map.
+- Big maps are stored compressed and unpacked a row at a time as you walk
+  (DQ1 did the same). A 128x128 map would fill a whole bank otherwise.
+- Load each map's character looks when you enter it.
 - Movement code checks "how is the player moving" (on foot today), so ships
   and airships slot in later without a rewrite.
 
 Data format:
 - Real map width and height (today always 16 x 15).
-- More events per map (big maps need more than 15).
+- Up to 32 events per map (today 15), and up to 64 maps.
+- Compressed map rows.
+- A list of character looks per map.
 - Tile crossing flags (walk, ship, airship land).
 
-Done when: a 64x64 overworld scrolls smoothly in the emulator, doors still
-work, and old one-screen projects still load and play.
+Done when: a 128x128 overworld scrolls smoothly in the emulator, doors
+still work, and old one-screen projects still load and play.
 
 Biggest risk: scrolling is the hardest single piece of NES code in this
 plan. Do it first, while the engine is small and easy to test.
@@ -137,11 +249,12 @@ plan. Do it first, while the engine is small and easy to test.
 giving up the "pages, not if/else" rule.
 
 Editor:
+- Switches go from 64 to 128.
 - New step: **ask yes/no**. The answer turns a switch on or off. What
   happens next is handled by pages, the same way as everything else.
   (Shops and inns in phase 4 have their own built-in yes/no.)
-- **Variables** (numbers): steps to set, add and subtract. Pages can use
-  them as conditions: "when variable is at least N."
+- **Variables** (up to 16 numbers): steps to set, add and subtract. Pages
+  can use them as conditions: "when variable is at least N."
 - A page can check a switch and a variable at the same time.
 - New steps: **move person** (walk a set path), **wait**, **fade out / fade
   in**.
@@ -159,38 +272,44 @@ a pause menu that opens and closes.
 
 ## Phase 3: Battles and the party
 
-**Goal:** Dragon Quest-style first-person battles with a party of up to 4.
+**Goal:** Dragon Quest-style first-person battles with a party of 3.
 
 Editor (a new **database** section):
-- **Party members** (up to 4): name, sprite, starting stats, stat growth per
-  level, spells learned by level. Stats are one fixed set (HP, MP, strength,
-  agility, defense, and so on). Nobody picks their own stats.
-- **Enemies:** picture, stats, XP and gold given.
-- **Enemy groups:** which enemies show up together.
-- **Spells:** name, MP cost, effect (damage, heal), target.
-- Map setting: which groups appear and how often (zones on overworlds).
-- Event steps: **start battle** (for bosses), **add / remove party member**.
+- **Classes** (up to 8): name, map look, starting stats, stat growth per
+  level (to level 30), spells learned by level, and which equipment they
+  can use. Stats are one fixed set (HP, MP, strength, agility, defense, and
+  so on).
+- **Party** (always 3): each member's name, class and starting level.
+- **Enemies** (up to 64): picture (small or big), palette, stats, XP and
+  gold given, and which spells they use. An enemy can reuse another's
+  picture with new colors.
+- **Enemy groups** (up to 64): up to 4 small or 2 big enemies, with a live
+  meter for the battle art budget.
+- **Spells** (up to 32): name, MP cost, effect (damage, heal, and a few
+  others), target (one enemy, all enemies, one ally, the whole party).
+- Battle zones: paint zones on the overworld (up to 16 kinds), each with up
+  to 8 enemy groups and how often fights happen. Other maps pick one zone.
+- Event step: **start battle** (for bosses).
 - Balance tools: XP curve graph and a damage preview.
 
 Engine:
-- Random encounters on overworlds and in dungeons.
-- Battle screen: enemy picture, message box, fixed menu (fight, spell, item,
-  run) per party member.
-- Damage math, turn order, enemy turns, win/lose, XP, gold, level-up
-  messages.
-- Party follows the leader on the map (or only the leader shows, like DQ;
-  decide at the start of this phase).
+- Random encounters, by zone.
+- Battle screen: enemy pictures, a status box for the 3 party members, a
+  message box, and a fixed menu (fight, spell, item, run) for each member.
+- Damage math, turn order by agility, enemy turns, win/lose, XP, gold,
+  level-up messages.
 - Losing goes to a game-over screen (finished in phase 5).
 
 Data format:
-- Enemy art gets its own space (enemy pictures are bigger than people).
-- Tables for party members, growth, enemies, groups, and spells.
+- Enemy pictures get their own space and load into video memory for battle,
+  then the map art loads back after.
+- Tables for classes, growth, party, enemies, groups, zones, and spells.
 
-Done when: you can walk the starter overworld, fight, win, level up, add a
-second party member, and lose.
+Done when: you can walk the starter overworld, fight a group of small
+enemies and a big one, win, level up all 3 members, cast a spell, and lose.
 
-This is the biggest phase. Split it: (a) one hero fights one enemy and wins,
-(b) the party, spells, groups, zones, level ups, running away.
+This is the biggest phase. Split it: (a) the party fights one enemy and
+wins, (b) groups, spells, zones, level ups, running away.
 
 Also add the playtest debug tool **max stats** here.
 
@@ -199,12 +318,15 @@ Also add the playtest debug tool **max stats** here.
 ## Phase 4: Items and money
 
 Editor:
-- Database: **items** (healing, key items) and **equipment** (weapon, armor,
-  shield, helmet, with stat boosts and who can wear it).
+- Database: up to 64 **items** (healing, key items) and **equipment**
+  (weapon, armor, shield, helmet, with stat boosts and which classes can use
+  it).
+- Each party member carries up to 8 items. A shop sells up to 8.
 - Event steps: **give item**, **take item**, **give gold**, **open shop**
   (pick what it sells), **inn** (pick the price).
 - Pages can use "when the party has item X" as a condition.
-- **Chest:** a quick event type that gives an item once and stays open.
+- **Chest:** a quick event type that gives an item or gold once and stays
+  open. It uses a switch automatically, so you don't have to set one up.
 
 Engine:
 - Inventory, gold, equipment slots per party member.
@@ -243,7 +365,7 @@ save file as-is. Nothing changes in nes-tracker.
 
 Editor:
 - **Import song** button that takes a nes-tracker save file (`.json`,
-  format "nestracker-v2").
+  format "nestracker-v2"). Up to 16 songs per game.
 - **Song slots:** pick a song for title, town, overworld, dungeon, battle,
   victory, level up, inn, and so on. Each map can pick its own song.
 - **Preview:** play a song or sound effect right in the editor.
@@ -288,9 +410,10 @@ Needs: the nesprite repo attached to the session, to read its tools.
 
 ## Phase 8: Vehicles and polish
 
-- **Ship and airship:** board, sail or fly, land. The groundwork from phase 1
+- **Ship and airship** (one of each): board, sail or fly, land. The groundwork from phase 1
   makes this mostly editor work plus a few engine additions.
-- **Common events:** one list of steps you can run from many places.
+- **Common events** (up to 32): one list of steps you can run from many
+  places.
 - **Battle simulator:** "how many fights to reach level 10?"
 - **Starter asset library:** ready-made tiles, characters, enemies and songs
   to start from.
@@ -302,6 +425,9 @@ Needs: the nesprite repo attached to the session, to read its tools.
 
 ## Risks and how we handle them
 
+- **ROM space.** A full DQ1-sized game is close to the 240KB limit. See
+  "Will it all fit in the ROM?" above: text compression first, a bigger ROM
+  only if needed.
 - **Engine space.** Battles, menus and the music driver could fill the 16KB
   code bank. Plan: move big, self-contained parts (battle code, music
   driver) into their own swappable banks and keep always-needed code in the
@@ -317,7 +443,14 @@ Needs: the nesprite repo attached to the session, to read its tools.
 ## Open questions
 
 1. Playtest debug tools: slip them in early, or leave them for the end?
-2. On the map, does the whole party walk in a line behind the leader (DQ2-4),
-   or does only the leader show? Decide at the start of phase 3.
+2. Who picks the party's classes: you, when making the game (like DQ2), or
+   the player, at "new game" (like DQ3)? Could be a setting. Decide before
+   phase 3.
+3. On the map, does only the leader show, or do all 3 walk in a line?
+   Recommendation: only the leader, like DQ1. The NES shows at most 4
+   characters side by side before they flicker, so a line of 3 leaves room
+   for just 1 more. It also frees 2 of the 8 character looks per map for
+   townspeople. Decide before phase 3.
 
-Settled Dec 6: the order above is approved, and undo goes first.
+Settled Dec 6: the order above is approved, undo goes first, the party is
+always 3, and the limits above are set.
