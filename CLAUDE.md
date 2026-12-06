@@ -6,8 +6,10 @@ ez-rpg: a mobile-friendly web app for making Dragon Quest-style NES RPGs
 without code. Exports real `.nes` ROMs. No AI inside the tool. Single page,
 no backend. Sibling of nesprite and nes-tracker (same design system).
 
-Read `docs/PLAN.md` (architecture, roadmap) and `docs/DATA_FORMAT.md` (ROM
-data layout) before changing the engine or exporter.
+Read `docs/PLAN.md` (architecture, roadmap), `docs/DECISIONS.md` (settled
+choices and why: battles, graphics, music import from nes-tracker) and
+`docs/DATA_FORMAT.md` (ROM data layout) before changing the engine or
+exporter.
 
 ## Owner
 
