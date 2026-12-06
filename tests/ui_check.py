@@ -1,5 +1,6 @@
 # Opens the editor in headless Chrome, serving repo files straight from disk
-# (no web server), clicks through every tab and saves screenshots.
+# (no web server), clicks through every tab at landscape iPad size, tries
+# undo, and saves screenshots.
 # Usage: python3 tests/ui_check.py OUTDIR
 import asyncio, mimetypes, pathlib, sys
 from playwright.async_api import async_playwright
@@ -19,7 +20,7 @@ async def serve(route):
 async def main():
     async with async_playwright() as pw:
         b = await pw.chromium.launch(executable_path="/usr/bin/google-chrome")
-        pg = await b.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        pg = await b.new_page(viewport={"width": 1180, "height": 820}, device_scale_factor=2)
         errs = []
         pg.on("console", lambda m: errs.append(f"{m.type}: {m.text}") if m.type in ("error", "warning") else None)
         pg.on("pageerror", lambda e: errs.append(f"pageerror: {e}"))

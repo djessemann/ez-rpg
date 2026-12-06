@@ -1,5 +1,5 @@
 // Game tab: title, saving and loading, space used, switches, and export.
-import { h } from "./dom.js";
+import { h, split } from "./dom.js";
 import { buildRom, LIMITS } from "../core/export.js";
 import { newProject, switchName } from "../core/project.js";
 import { loadEngine } from "./play.js";
@@ -18,13 +18,14 @@ function download(data, name, type) {
 export function renderGameTab(root, app) {
   const p = app.project;
   const commit = () => { app.save(); app.render(); };
+  const [stage, side] = split(root, false);
 
-  root.append(h("h2", {}, "title"),
+  stage.append(h("h2", { style: "margin-top:0" }, "title"),
     h("input", { type: "text", value: p.title, onChange: (e) => { p.title = e.target.value.slice(0, 40) || p.title; commit(); } }));
 
   // export + budget
   const status = h("div");
-  root.append(h("h2", {}, "export"), status,
+  stage.append(h("h2", {}, "export"), status,
     h("div", { class: "row" },
       h("button", { class: "btn", onClick: async () => {
         try {
@@ -51,7 +52,7 @@ export function renderGameTab(root, app) {
   }).catch((e) => status.replaceChildren(h("div", { class: "err" }, e.message)));
 
   // switches
-  root.append(h("h2", {}, "switches"),
+  side.append(h("h2", {}, "switches"),
     h("div", {}, p.switches.length ? p.switches.map((_, i) => h("div", { class: "row", style: "margin-top:6px" },
       h("span", { class: "hint", style: "width:28px" }, String(i + 1)),
       h("input", { type: "text", class: "grow", value: switchName(p, i), onChange: (e) => { p.switches[i] = e.target.value.slice(0, 32); commit(); } })))
@@ -69,7 +70,7 @@ export function renderGameTab(root, app) {
     };
     r.readAsText(f);
   } });
-  root.append(h("h2", {}, "project file"),
+  side.append(h("h2", {}, "project file"),
     h("div", { class: "row" },
       h("button", { class: "btn sm", onClick: () => download(JSON.stringify(p), slug(p.title) + ".ezrpg.json", "application/json") }, "save to file"),
       h("button", { class: "btn sm", onClick: () => file.click() }, "open file"),

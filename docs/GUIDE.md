@@ -4,8 +4,9 @@ How to make a game with ez-rpg. No code needed.
 
 Open it here: https://djessemann.github.io/ez-rpg/
 
-It works on a phone or a computer. Your work saves itself in the browser as
-you go.
+It works best on an iPad turned sideways or on a laptop: the map or drawing
+is on the left and the controls are on the right. It also works on a phone,
+in one column. Your work saves itself in the browser as you go.
 
 ---
 

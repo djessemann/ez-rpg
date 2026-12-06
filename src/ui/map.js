@@ -1,5 +1,5 @@
 // Map tab: paint tiles, place people and events, set the start position.
-import { h, select, seg, num } from "./dom.js";
+import { h, select, seg, num, split } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS } from "../core/export.js";
 import { blankMap, removeMap, switchName } from "../core/project.js";
@@ -14,8 +14,10 @@ export function renderMapTab(root, app) {
   const rerender = () => app.render();
   const commit = () => { app.save(); rerender(); };
 
+  const [stage, side] = split(root);
+
   // ---- map picker ----
-  root.append(h("div", { class: "row" },
+  side.append(h("div", { class: "row" },
     select(p.maps.map((m, i) => [i, m.name]), v.map, (val) => { v.map = +val; v.event = null; rerender(); }, { class: "grow" }),
     h("button", { class: "btn sm", onClick: () => {
       if (p.maps.length >= LIMITS.maps) return alert(`The limit is ${LIMITS.maps} maps.`);
@@ -33,14 +35,14 @@ export function renderMapTab(root, app) {
       v.map = Math.max(0, v.map - 1); v.event = null; commit();
     } }, "delete")));
 
-  root.append(h("div", { class: "row", style: "margin-top:10px" },
+  side.append(h("div", { class: "row", style: "margin-top:10px" },
     seg([["paint", "paint"], ["event", "people + events"], ["start", "start"]], v.tool, (t) => { v.tool = t; rerender(); })));
 
   // ---- canvas ----
-  const cv = h("canvas", { class: "px mapcv", width: 256, height: 240, style: "margin-top:10px" });
+  const cv = h("canvas", { class: "px mapcv", width: 256, height: 240 });
   const ctx = cv.getContext("2d", { willReadFrequently: true });
   const draw = () => drawMap(ctx, p, map, v);
-  root.append(cv);
+  stage.append(cv);
   draw();
 
   const cellAt = (e) => {
@@ -85,9 +87,9 @@ export function renderMapTab(root, app) {
   cv.addEventListener("pointercancel", end);
 
   // ---- tool panels ----
-  if (v.tool === "paint") root.append(undoButtons(app), tilePicker(p, v, rerender));
-  else if (v.tool === "event") root.append(eventPanel(p, map, v, commit, rerender));
-  else root.append(h("p", { class: "hint" },
+  if (v.tool === "paint") { stage.append(undoButtons(app)); side.append(tilePicker(p, v, rerender)); }
+  else if (v.tool === "event") side.append(eventPanel(p, map, v, commit, rerender));
+  else side.append(h("p", { class: "hint" },
     "Tap the map to choose where the hero starts. Facing: ",
     seg([["down", "down"], ["up", "up"], ["left", "left"], ["right", "right"]], p.start.dir, (d) => { p.start.dir = d; commit(); })));
 }
@@ -202,7 +204,7 @@ function eventPanel(p, map, v, commit, rerender) {
       select([["", "nothing (invisible)"], ...p.chars.slice(1).map((c, i) => [i + 1, c.name])], pg.char ?? "", (val) => {
         pg.char = val === "" ? null : +val; commit();
       }),
-      pg.char != null && p.chars[pg.char] && artCanvas(p.chars[pg.char].frames.down[0], p.palettes.spr[p.chars[pg.char].pal], "px", 0x0f)),
+      pg.char != null && p.chars[pg.char] && Object.assign(artCanvas(p.chars[pg.char].frames.down[0], p.palettes.spr[p.chars[pg.char].pal], "px", 0x0f), { style: "width:32px;height:32px" })),
     pg.char != null && pg.trigger === "touch" ? h("p", { class: "hint" }, "People block the way, so you can't step on them. Use \"you talk to it\" for people.") : "");
 
   // commands

@@ -35,3 +35,14 @@ export function num(value, min, max, onChange) {
     },
   });
 }
+
+// Two-column layout for wide screens (landscape iPad, laptop): the thing you
+// look at or draw on goes in `stage` (left), controls go in `side` (right).
+// Under 900px wide it stacks into one column (phones). `sticky` keeps the
+// stage in view while the controls scroll; use it only for canvases that fit
+// the screen height.
+export function split(root, sticky = true) {
+  const stage = h("div", { class: sticky ? "stage sticky" : "stage" }), side = h("div", { class: "side" });
+  root.append(h("div", { class: "split" }, stage, side));
+  return [stage, side];
+}

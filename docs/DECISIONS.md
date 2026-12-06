@@ -10,7 +10,10 @@ Build order and phase details: `docs/BUILD_PLAN.md`.
   NES RPGs. Covers graphics, maps, events and logic, and needs no coding.
 - Web app that outputs `.nes` ROMs. **No AI inside the tool, ever.** Things
   like PNG import use plain algorithms, not models.
-- Owner works mostly on iPhone and iPad, so touch and narrow screens come first.
+- ~~Owner works mostly on iPhone and iPad, so touch and narrow screens come
+  first.~~ Changed Dec 6: the UI focuses on **landscape iPad and laptop**.
+  Two columns on wide screens (canvas left, controls right). Phones still
+  work in one column, but aren't the focus. Touch and mouse both matter.
 
 ## Engine approach
 

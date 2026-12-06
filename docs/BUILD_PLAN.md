@@ -22,7 +22,8 @@ Room to grow:
 
 From `DECISIONS.md`, in short:
 
-- iPhone and iPad first. Every screen must work by touch at 375px.
+- Landscape iPad and laptop first: two columns, canvas left, controls
+  right. Touch and mouse both work. Phones still work, but aren't the focus.
 - No AI in the tool. PNG import and similar use plain math.
 - Logic is **pages with conditions**, not nested if/else.
 - **One battle style:** Dragon Quest first-person. One fixed set of stats,
@@ -158,7 +159,8 @@ Every phase follows the same loop, so the live site always works:
    see it.
 4. Add tests: export the starter, play it in the emulator, check the new
    behavior.
-5. Click through the editor at phone width (375px) and look at screenshots.
+5. Click through the editor at landscape iPad and laptop sizes (and check
+   a phone still works), and look at screenshots.
 6. Update `GUIDE.md` (how to use it) and `PLAN.md` (what's done).
 7. Merge to main. The site updates by itself.
 
@@ -241,6 +243,9 @@ Data format:
 - Compressed map rows.
 - A list of character looks per map.
 - Tile crossing flags (walk, ship, airship land).
+
+The wide layout matters most here: the map editor gets the whole left
+column, with pan and zoom by touch, trackpad and mouse wheel.
 
 Done when: a 128x128 overworld scrolls smoothly in the emulator, doors
 still work, and old one-screen projects still load and play.
@@ -443,8 +448,8 @@ Needs: the nesprite repo attached to the session, to read its tools.
 - **Breaking saved projects.** Every format change gets a version bump and
   an upgrade step in `normalize()`. Tests load an old v0 project file to
   make sure it still works.
-- **Phone and tablet use.** Big maps and database screens are harder by
-  touch. Every phase gets checked at 375px wide.
+- **Touch on iPad.** Big maps and database screens need finger-sized
+  controls. Every phase gets checked at landscape iPad and laptop sizes.
 - **Sibling repos.** Music (phase 6) and art tools (phase 7) need nes-tracker
   and nesprite attached to the session. Add them before those phases.
 

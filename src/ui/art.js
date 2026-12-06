@@ -1,6 +1,6 @@
 // Art tab: draw map tiles and characters, and pick palettes.
 // NES rules are built in: every tile and character uses one 4-color palette.
-import { h, select, seg } from "./dom.js";
+import { h, select, seg, split } from "./dom.js";
 import { NES_RGB, nesCss, artCanvas } from "../core/nes.js";
 import { LIMITS, DIRS } from "../core/export.js";
 import { EMPTY_ART, blankChar, removeTile, removeChar, mirrorArt, clone } from "../core/project.js";
@@ -8,16 +8,18 @@ import { undoButtons } from "./undo.js";
 
 export function renderArtTab(root, app) {
   const v = app.view;
-  root.append(seg([["tiles", "map tiles"], ["chars", "characters"], ["pals", "palettes"]], v.artKind, (k) => { v.artKind = k; app.render(); }));
-  if (v.artKind === "tiles") tilesPanel(root, app);
-  else if (v.artKind === "chars") charsPanel(root, app);
-  else palettesPanel(root, app);
+  root.append(h("div", { style: "margin-bottom:14px" },
+    seg([["tiles", "map tiles"], ["chars", "characters"], ["pals", "palettes"]], v.artKind, (k) => { v.artKind = k; app.render(); })));
+  const [stage, side] = split(root, v.artKind !== "pals");
+  if (v.artKind === "tiles") tilesPanel(stage, side, app);
+  else if (v.artKind === "chars") charsPanel(stage, side, app);
+  else palettesPanel(stage, side, app);
 }
 
 // ---------- shared pixel editor ----------
 function pixelEditor({ px, pal, transparent, color, onChange }) {
   const S = 16;
-  const cv = h("canvas", { class: "px pixcv", width: 16 * S, height: 16 * S, style: "margin-top:10px" });
+  const cv = h("canvas", { class: "px pixcv", width: 16 * S, height: 16 * S });
   const ctx = cv.getContext("2d", { willReadFrequently: true });
   let cur = px.split("");
   const draw = () => {
@@ -88,13 +90,13 @@ function colorBar(app, pal, transparent) {
 }
 
 // ---------- tiles ----------
-function tilesPanel(root, app) {
+function tilesPanel(stage, side, app) {
   const p = app.project, v = app.view;
   v.tileEdit = Math.min(v.tileEdit, p.tiles.length - 1);
   const t = p.tiles[v.tileEdit];
   const commit = () => { app.save(); app.render(); };
 
-  root.append(h("h2", {}, `map tiles (${p.tiles.length} of ${LIMITS.tiles})`),
+  side.append(h("h2", {}, `map tiles (${p.tiles.length} of ${LIMITS.tiles})`),
     h("div", { class: "picker" }, p.tiles.map((tt, i) => {
       const c = artCanvas(tt.px, p.palettes.bg[tt.pal], "px" + (i === v.tileEdit ? " on" : ""));
       c.title = tt.name;
@@ -120,28 +122,29 @@ function tilesPanel(root, app) {
         v.tileEdit = Math.max(0, v.tileEdit - 1); commit();
       } }, "delete")));
 
-  root.append(h("div", { class: "box" },
+  side.append(h("div", { class: "box" },
     h("div", { class: "row" },
       h("input", { type: "text", class: "grow", value: t.name, onChange: (e) => { t.name = e.target.value.slice(0, 24) || t.name; commit(); } })),
     h("div", { class: "row", style: "margin-top:8px" },
       "palette", palettePicker(p.palettes.bg, t.pal, (i) => { t.pal = i; commit(); }),
       seg([[false, "walkable"], [true, "solid"]], !!t.solid, (s) => { t.solid = s; commit(); })),
     colorBar(app, p.palettes.bg[t.pal], false),
+    h("p", { class: "hint" }, "Each tile is 16x16 and uses one palette. The four 8x8 quarters (marked by the center lines) are shared between tiles when they match, which saves space.")));
+  stage.append(
     pixelEditor({ px: t.px, pal: p.palettes.bg[t.pal], transparent: false, color: () => ({ color: v.color, tool: v.pixTool }),
       onChange: (px) => { if (app.record({ list: "tiles", owner: t, obj: t, key: "px", before: t.px, after: px, where: { tab: "art" } })) { t.px = px; commit(); } } }),
-    undoButtons(app),
-    h("p", { class: "hint" }, "Each tile is 16x16 and uses one palette. The four 8x8 quarters (marked by the center lines) are shared between tiles when they match, which saves space.")));
+    undoButtons(app));
 }
 
 // ---------- characters ----------
-function charsPanel(root, app) {
+function charsPanel(stage, side, app) {
   const p = app.project, v = app.view;
   v.charEdit = Math.min(v.charEdit, p.chars.length - 1);
   const ch = p.chars[v.charEdit];
   const commit = () => { app.save(); app.render(); };
   const pal = p.palettes.spr[ch.pal];
 
-  root.append(h("h2", {}, `characters (${p.chars.length} of ${LIMITS.chars})`),
+  side.append(h("h2", {}, `characters (${p.chars.length} of ${LIMITS.chars})`),
     h("div", { class: "picker" }, p.chars.map((c, i) => {
       const cv = artCanvas(c.frames.down[0], p.palettes.spr[c.pal], "px" + (i === v.charEdit ? " on" : ""), 0x0f);
       cv.title = c.name;
@@ -177,7 +180,7 @@ function charsPanel(root, app) {
   const preview = h("canvas", { class: "px", width: 16, height: 16, style: "width:64px;height:64px;border:1px solid var(--soft)" });
   animate(preview, frames, pal);
 
-  root.append(h("div", { class: "box" },
+  side.append(h("div", { class: "box" },
     h("div", { class: "row" },
       h("input", { type: "text", class: "grow", value: ch.name, onChange: (e) => { ch.name = e.target.value.slice(0, 24) || ch.name; commit(); } }),
       v.charEdit === 0 && h("span", { class: "hint" }, "(the hero)")),
@@ -187,16 +190,17 @@ function charsPanel(root, app) {
       seg([[0, "step 1"], [1, "step 2"]], v.frame, (f) => { v.frame = f; app.render(); }),
       preview),
     colorBar(app, pal, true),
-    pixelEditor({ px: frames[v.frame], pal, transparent: true, color: () => ({ color: v.color, tool: v.pixTool }),
-      onChange: (px) => setFrames(v.dir, withFrame(v.frame, px), v.frame) }),
-    undoButtons(app),
-    h("div", { class: "row", style: "margin-top:8px" },
+    h("div", { class: "row", style: "margin-top:10px" },
       h("button", { class: "btn sm", onClick: () => setFrames(v.dir, withFrame(1 - v.frame, mirrorArt(frames[v.frame])), 1 - v.frame) }, `mirror into step ${2 - v.frame}`),
       h("button", { class: "btn sm", onClick: () => setFrames(v.dir, withFrame(1 - v.frame, frames[v.frame]), 1 - v.frame) }, `copy to step ${2 - v.frame}`),
       (v.dir === "left" || v.dir === "right") && h("button", { class: "btn sm", onClick: () => {
         setFrames(v.dir === "left" ? "right" : "left", frames.map(mirrorArt), null);
       } }, `mirror into ${v.dir === "left" ? "right" : "left"}`)),
     h("p", { class: "hint" }, "Characters are 16x16 with 3 colors plus transparent. Each direction has two steps that alternate as they walk. Tip: for down and up, \"mirror into step 2\" makes a walk cycle from one drawing.")));
+  stage.append(
+    pixelEditor({ px: frames[v.frame], pal, transparent: true, color: () => ({ color: v.color, tool: v.pixTool }),
+      onChange: (px) => setFrames(v.dir, withFrame(v.frame, px), v.frame) }),
+    undoButtons(app));
 }
 
 let animTimer = null;
@@ -230,7 +234,7 @@ function palettePicker(pals, value, onChange, sprite = false) {
 }
 
 // ---------- palettes ----------
-function palettesPanel(root, app) {
+function palettesPanel(stage, side, app) {
   const p = app.project, v = app.view;
   v.palSel ??= { kind: "bg", pal: 0, color: 1 };
   const sel = v.palSel;
@@ -246,9 +250,10 @@ function palettesPanel(root, app) {
         onClick: () => { if (!locked) { v.palSel = { kind, pal: i, color: c }; app.render(); } },
       });
     })));
-  root.append(h("h2", {}, "map palettes"), ...[0, 1, 2, 3].map((i) => row("bg", i)),
+  stage.append(h("h2", { style: "margin-top:0" }, "map palettes"), ...[0, 1, 2, 3].map((i) => row("bg", i)),
     h("p", { class: "hint" }, "Color 1 (the first box) is shared by all four map palettes: it's the backdrop color. Text boxes use map palette 1: its backdrop for the box and its last color for the letters."),
-    h("h2", {}, "character palettes"), ...[0, 1, 2, 3].map((i) => row("spr", i)),
+    h("h2", {}, "character palettes"), ...[0, 1, 2, 3].map((i) => row("spr", i)));
+  side.append(
     h("h2", {}, `pick a color for ${sel.kind === "bg" ? "map" : "character"} palette ${sel.pal + 1}, box ${sel.color + 1}`),
     h("div", { class: "nespal" }, NES_RGB.map((_, idx) => {
       if ([0x0d, 0x0e, 0x1e, 0x1f, 0x2e, 0x2f, 0x3e, 0x3f].includes(idx)) return h("div", { style: "visibility:hidden" });

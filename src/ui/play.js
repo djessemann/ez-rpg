@@ -1,5 +1,5 @@
 // Play tab: builds the ROM and runs it in an NES emulator right on the page.
-import { h } from "./dom.js";
+import { h, split } from "./dom.js";
 import { buildRom } from "../core/export.js";
 import { NES, Controller } from "../../vendor/jsnes/index.js";
 
@@ -29,7 +29,9 @@ export function renderPlayTab(root, app) {
   stopPlay();
   const screen = h("canvas", { class: "px screen", width: 256, height: 240 });
   const msg = h("div");
-  root.append(msg, screen,
+  const [stage, side] = split(root);
+  stage.append(msg, screen);
+  side.append(
     h("div", { class: "pad" },
       h("div", { class: "dpad" },
         h("span"), padBtn("▲", Controller.BUTTON_UP), h("span"),

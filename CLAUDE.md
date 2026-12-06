@@ -16,20 +16,24 @@ when the editor changes.
 
 - Content designer, not an engineer. Explain changes plainly. Do the
   technical work; don't hand him steps to run.
-- Works mostly on iPhone and iPad.
+- Builds games mostly on a landscape iPad and a laptop.
 - ROM files delivered to him directly are named starting with `6502`.
 
 ## Design rules
 
 - nesprite's design system: css vars --bg/--ink/--line/--muted/--soft,
   ui-monospace font stack, lowercase labels, square 1px-bordered buttons,
-  inverted (white) active states, segmented toggles, sticky header, 640px
-  column.
+  inverted (white) active states, segmented toggles, sticky header.
+- Layout targets landscape iPad (about 1180x820) and laptop first: two
+  columns via `split()` in `src/ui/dom.js`, canvas or game screen left
+  (sticky), controls right, up to 1280px wide. Under 900px it stacks into
+  one 640px column, which must still work on a phone.
 - No border-radius, shadows, animation, frameworks, Tailwind, or new fonts.
   Color only comes from the game art.
 - UI copy is non-technical: "people + events", "step-on trigger",
   "solid/walkable". Technical terms go in code comments and docs only.
-- Must work at 375px wide and with touch.
+- Must work with touch (finger-sized targets on iPad) and with a mouse and
+  keyboard. Phones (375px) must still work, but aren't the focus.
 
 ## Files
 

@@ -56,6 +56,7 @@ true is the one that's active.
 ## Done since v0
 
 - Undo and redo for drawing (map painting, tiles, characters).
+- Wide layout for landscape iPad and laptop: canvas left, controls right.
 
 ## Roadmap (in order)
 
