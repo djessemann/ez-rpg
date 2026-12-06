@@ -8,9 +8,33 @@ export const EMPTY_ART = "0".repeat(256);
 
 export function newProject() { return clone(STARTER); }
 
-export function blankMap(p, name) {
-  const fill = p.tiles.findIndex((t) => !t.solid);
-  return { name, cells: new Array(LIMITS.mapW * LIMITS.mapH).fill(Math.max(0, fill)), events: [] };
+const fillTile = (p) => Math.max(0, p.tiles.findIndex((t) => !t.solid));
+
+export function blankMap(p, name, w = LIMITS.mapW, h = LIMITS.mapH) {
+  return { name, w, h, cells: new Array(w * h).fill(fillTile(p)), events: [] };
+}
+
+// Change a map's size, keeping the top-left corner where it is. New space
+// gets the first walkable tile. Returns an error message, or null.
+// `dryRun` only checks and reports what would be lost.
+export function resizeMap(p, mi, w, h, dryRun = false) {
+  const m = p.maps[mi];
+  if (w < LIMITS.mapW || h < LIMITS.mapH || w > LIMITS.maxMapW || h > LIMITS.maxMapH)
+    return { error: `Maps can be ${LIMITS.mapW}x${LIMITS.mapH} up to ${LIMITS.maxMapW}x${LIMITS.maxMapH}.` };
+  const off = (x, y) => x >= w || y >= h;
+  if (p.start.map === mi && off(p.start.x, p.start.y))
+    return { error: "The hero starts in the part you'd cut off. Move the start first." };
+  let doorInto = false;
+  eachCommand(p, (c) => { if (c.op === "warp" && c.map === mi && off(c.x, c.y)) doorInto = true; });
+  if (doorInto) return { error: "A \"go to map\" command leads into the part you'd cut off. Change it first." };
+  const lost = m.events.filter((ev) => off(ev.x, ev.y)).length;
+  if (dryRun) return { lost };
+  const fill = fillTile(p), cells = new Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) cells[y * w + x] = x < m.w && y < m.h ? m.cells[y * m.w + x] : fill;
+  m.cells = cells; m.w = w; m.h = h;
+  m.events = m.events.filter((ev) => !off(ev.x, ev.y));
+  return { lost };
 }
 
 export function blankChar(name) {
@@ -65,7 +89,12 @@ export function normalize(p) {
   if (p?.format !== "ez-rpg") throw new Error("This isn't an ez-rpg project file.");
   p.switches ??= [];
   p.start ??= { map: 0, x: 0, y: 0, dir: "down" };
-  for (const m of p.maps) m.events ??= [];
+  for (const m of p.maps) {
+    m.events ??= [];
+    m.w ??= LIMITS.mapW;          // v1 maps were always one screen
+    m.h ??= LIMITS.mapH;
+  }
+  p.version = 2;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

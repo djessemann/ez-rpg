@@ -10,15 +10,17 @@
 import { FONT_HEX } from "./font.js";
 
 export const LIMITS = {
-  mapW: 16,
+  mapW: 16,           // smallest map: one screen
   mapH: 15,
+  maxMapW: 128,       // biggest map (the original Dragon Quest world is about 120x120)
+  maxMapH: 128,
   tiles: 64,          // map tiles (16x16) per project
   pieces: 128,        // unique 8x8 pieces across all map tiles
   chars: 8,           // characters (hero is #0)
-  events: 15,         // per map
+  events: 32,         // per map
   pages: 8,           // per event
   switches: 64,
-  maps: 80,
+  maps: 64,
   textCols: 26,
   textLines: 3,
 };
@@ -29,6 +31,7 @@ const BANKS = 15;
 const BANK_SIZE = 0x4000;
 const BANK_DATA = 0x3fe0;        // last 32 bytes hold the reset stub
 const PIECE_BASE = 0x80;          // first BG tile slot for map art
+const ROW_CHUNK = 4096;           // map rows are packed into chunks this big
 
 // ---------- tile helpers ----------
 
@@ -122,9 +125,25 @@ export function encodeText(str) {
   return out;
 }
 
+// ---------- map rows ----------
+
+// One map row -> bytes: 0 then the cells (raw), or 1 then (count, cell)
+// runs, whichever is shorter.
+export function encodeRow(cells) {
+  const runs = [1];
+  for (let i = 0; i < cells.length;) {
+    let n = 1;
+    while (i + n < cells.length && cells[i + n] === cells[i] && n < 255) n++;
+    runs.push(n, cells[i]);
+    i += n;
+  }
+  return runs.length < cells.length + 1 ? runs : [0, ...cells];
+}
+
 // ---------- packing ----------
 // A blob is a run of bytes placed in one bank. refs patch 3-byte far
-// pointers (bank, lo, hi) to other blobs once everything is placed.
+// pointers (bank, lo, hi) to other blobs once everything is placed; `add`
+// points that many bytes into the target.
 
 function blob(name, bytes, refs = []) { return { name, bytes, refs }; }
 
@@ -140,10 +159,10 @@ function pack(blobs) {
   }
   for (const b of blobs)
     for (const r of b.refs) {
-      const t = r.target;
+      const t = r.target, addr = t.addr + (r.add ?? 0);
       b.bytes[r.offset] = t.bank;
-      b.bytes[r.offset + 1] = t.addr & 0xff;
-      b.bytes[r.offset + 2] = t.addr >> 8;
+      b.bytes[r.offset + 1] = addr & 0xff;
+      b.bytes[r.offset + 2] = addr >> 8;
     }
   return used;
 }
@@ -214,19 +233,43 @@ export function buildRom(project, engine) {
   if (bgPal.length !== 16 || sprPal.length !== 16) fail("Palettes must be 4 background + 4 character palettes of 4 colors.");
 
   // maps, events, scripts, text
+  // Map rows are compressed and stored in shared chunks (identical rows are
+  // stored once). The map record holds a far pointer to each row.
+  const rowChunks = [];
+  const rowSeen = new Map();
+  const placeRow = (enc) => {
+    const key = enc.join(",");
+    if (rowSeen.has(key)) return rowSeen.get(key);
+    let chunk = rowChunks[rowChunks.length - 1];
+    if (!chunk || chunk.bytes.length + enc.length > ROW_CHUNK) {
+      chunk = blob(`map rows ${rowChunks.length + 1}`, []);
+      rowChunks.push(chunk);
+    }
+    const at = { chunk, add: chunk.bytes.length };
+    chunk.bytes.push(...enc);
+    rowSeen.set(key, at);
+    return at;
+  };
+
   const mapBlobs = p.maps.map((m, mi) => {
     const where = `Map "${m.name}"`;
-    if (m.cells.length !== LIMITS.mapW * LIMITS.mapH) fail(`${where} has the wrong size.`);
+    const w = m.w ?? LIMITS.mapW, h = m.h ?? LIMITS.mapH;
+    if (w < LIMITS.mapW || h < LIMITS.mapH || w > LIMITS.maxMapW || h > LIMITS.maxMapH)
+      fail(`${where} is ${w}x${h}. Maps can be ${LIMITS.mapW}x${LIMITS.mapH} up to ${LIMITS.maxMapW}x${LIMITS.maxMapH}.`);
+    if (m.cells.length !== w * h) fail(`${where} has the wrong size.`);
     const events = m.events ?? [];
-    if (events.length > LIMITS.events) fail(`${where} has ${events.length} events; the limit is ${LIMITS.events}.`);
-    const bytes = [LIMITS.mapW, LIMITS.mapH, ...(m.palettes ?? p.palettes.bg).flat(), events.length];
-    for (const c of m.cells) {
-      if (c < 0 || c >= p.tiles.length) fail(`${where} uses a tile that doesn't exist.`);
-      bytes.push(c);
-    }
+    if (events.length > LIMITS.events) fail(`${where} has ${events.length} people and events; the limit is ${LIMITS.events}.`);
+    const bytes = [w, h, ...(m.palettes ?? p.palettes.bg).flat(), 0, events.length];
     const refs = [];
-    events.forEach((ev, ei) => {
+    for (const c of m.cells) if (c < 0 || c >= p.tiles.length) fail(`${where} uses a tile that doesn't exist.`);
+    for (let y = 0; y < h; y++) {
+      const at = placeRow(encodeRow(m.cells.slice(y * w, y * w + w)));
+      refs.push({ offset: bytes.length, target: at.chunk, add: at.add });
+      bytes.push(0, 0, 0);
+    }
+    events.forEach((ev) => {
       const ew = `${where}, event at ${ev.x},${ev.y}`;
+      if (ev.x < 0 || ev.x >= w || ev.y < 0 || ev.y >= h) fail(`${ew} is off the map.`);
       const pages = ev.pages ?? [];
       if (!pages.length) fail(`${ew} has no pages.`);
       if (pages.length > LIMITS.pages) fail(`${ew} has more than ${LIMITS.pages} pages.`);
@@ -244,6 +287,7 @@ export function buildRom(project, engine) {
     });
     return blob(`map ${mi}`, bytes, refs);
   });
+  blobs.push(...rowChunks);
   blobs.push(...mapBlobs);
   const mapTable = blob("map table", new Array(p.maps.length * 3).fill(0),
     mapBlobs.map((b, i) => ({ offset: i * 3, target: b })));
@@ -251,8 +295,9 @@ export function buildRom(project, engine) {
 
   const s = p.start ?? { map: 0, x: 0, y: 0, dir: "down" };
   if (!p.maps[s.map]) fail("The start position is on a map that doesn't exist.");
+  if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 1, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 2, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
   header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: sprBlob },
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable });
   for (let i = 0; i < 16; i++) h[22 + i] = sprPal[i];
@@ -295,8 +340,9 @@ function compileScript(cmds, p, where, blobs, fail) {
       refs.push({ offset: bytes.length, target: t });
       bytes.push(0, 0, 0);
     } else if (c.op === "warp") {
-      if (!p.maps[c.map]) fail(`${where}: "go to map" points at a map that doesn't exist.`);
-      if (c.x < 0 || c.x >= LIMITS.mapW || c.y < 0 || c.y >= LIMITS.mapH) fail(`${where}: "go to map" position is off the map.`);
+      const to = p.maps[c.map];
+      if (!to) fail(`${where}: "go to map" points at a map that doesn't exist.`);
+      if (c.x < 0 || c.x >= (to.w ?? LIMITS.mapW) || c.y < 0 || c.y >= (to.h ?? LIMITS.mapH)) fail(`${where}: "go to map" position is off the map.`);
       bytes.push(OP.warp, c.map, c.x, c.y);
     } else if (c.op === "switch") {
       if (c.sw < 0 || c.sw >= LIMITS.switches) fail(`${where}: switch ${c.sw} doesn't exist.`);

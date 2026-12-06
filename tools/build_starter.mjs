@@ -94,7 +94,7 @@ const village = grid([
   "T.......=......T",
   "T..T....=......T",
   "T.......=......T",
-  "TTTTTTTTTTTTTTTT",
+  "TTTTTTTT=TTTTTTT",
 ]);
 const house = grid([
   "################",
@@ -114,9 +114,46 @@ const house = grid([
   "################",
 ]);
 
+// field: a bigger map that scrolls. 48 x 40, drawn with code.
+const FW = 48, FH = 40;
+const field = new Array(FW * FH).fill(T.grass);
+const fset = (x, y, t) => { if (x >= 0 && y >= 0 && x < FW && y < FH) field[y * FW + x] = t; };
+const fget = (x, y) => field[y * FW + x];
+let seed = 7;
+const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+for (let x = 0; x < FW; x++) { fset(x, 0, T.tree); fset(x, FH - 1, T.tree); }
+for (let y = 0; y < FH; y++) { fset(0, y, T.tree); fset(FW - 1, y, T.tree); }
+// lake and a pond
+for (let y = 0; y < FH; y++)
+  for (let x = 0; x < FW; x++) {
+    if (((x - 12) / 7) ** 2 + ((y - 29) / 4.5) ** 2 < 1) fset(x, y, T.water);
+    if (((x - 38) / 3) ** 2 + ((y - 9) / 2) ** 2 < 1) fset(x, y, T.water);
+  }
+// woods: clumps of trees
+for (const [cx, cy, r] of [[8, 8, 4], [34, 26, 5], [42, 34, 4], [17, 14, 2.5], [40, 18, 3]])
+  for (let y = Math.floor(cy - r); y <= cy + r; y++)
+    for (let x = Math.floor(cx - r); x <= cx + r; x++)
+      if (((x - cx) ** 2 + (y - cy) ** 2) < r * r * (0.6 + rand() * 0.5) && fget(x, y) === T.grass) fset(x, y, T.tree);
+// a few lone trees
+for (let i = 0; i < 40; i++) {
+  const x = 2 + Math.floor(rand() * (FW - 4)), y = 2 + Math.floor(rand() * (FH - 4));
+  if (fget(x, y) === T.grass) fset(x, y, T.tree);
+}
+// the village, seen from outside: a hut with a door
+fset(23, 17, T.roof); fset(24, 17, T.roof); fset(25, 17, T.roof);
+fset(23, 18, T.wall); fset(24, 18, T.door); fset(25, 18, T.wall);
+// paths: south from the door, then east and west
+for (let y = 19; y <= 33; y++) fset(24, y, T.path);
+for (let x = 5; x <= 44; x++) fset(x, 23, T.path);
+for (let y = 3; y <= 23; y++) fset(44, y, T.path);
+// keep the paths walkable
+for (let i = 0; i < field.length; i++) if (field[i] === T.tree && (
+  [[24, 19, 33], [44, 3, 23]].some(([x, a, b]) => i % FW === x && i / FW >= a && i / FW <= b + 1) ||
+  (Math.floor(i / FW) === 23 && i % FW >= 5 && i % FW <= 44))) field[i] = T.path;
+
 const project = {
   format: "ez-rpg",
-  version: 1,
+  version: 2,
   title: "my rpg",
   palettes: {
     bg: [[0x0f, 0x00, 0x10, 0x30], [0x0f, 0x09, 0x1a, 0x29], [0x0f, 0x01, 0x11, 0x21], [0x0f, 0x07, 0x17, 0x37]],
@@ -129,9 +166,11 @@ const project = {
   maps: [
     {
       name: "village",
+      w: 16, h: 15,
       cells: village,
       events: [
         { x: 8, y: 4, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 1, x: 7, y: 7 }] }] },
+        { x: 8, y: 14, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 2, x: 24, y: 19 }] }] },
         {
           x: 4, y: 6,
           pages: [{ trigger: "talk", char: 1, script: [{ op: "text", text: "The house up north belongs to my sister. She loves visitors!" }] }],
@@ -156,10 +195,21 @@ const project = {
     },
     {
       name: "house",
+      w: 16, h: 15,
       cells: house,
       events: [
         { x: 7, y: 8, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 0, x: 8, y: 5 }] }] },
         { x: 9, y: 4, pages: [{ trigger: "talk", char: 3, script: [{ op: "text", text: "Oh, hello! Make yourself at home." }] }] },
+      ],
+    },
+    {
+      name: "field",
+      w: FW, h: FH,
+      cells: field,
+      events: [
+        { x: 24, y: 18, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 0, x: 8, y: 13 }] }] },
+        { x: 25, y: 22, pages: [{ trigger: "talk", char: null, script: [{ op: "text", text: "North: the village.\nEast and west: the wide world. Bigger maps scroll as you walk." }] }] },
+        { x: 30, y: 24, pages: [{ trigger: "talk", char: 1, script: [{ op: "text", text: "This field is bigger than the screen. Go explore!" }] }] },
       ],
     },
   ],

@@ -1,11 +1,22 @@
 ; =====================================================================
-; ez-rpg engine v0 — ca65
+; ez-rpg engine v1 — ca65
 ;
 ; One prebuilt engine for every game. All game content is DATA that the
 ; web app packs into PRG banks 0-14. This file only ever reads that data.
 ; The data format is documented in docs/DATA_FORMAT.md — keep them in sync.
 ;
 ; Mapper: MMC1 (SNROM). 16KB switchable bank at $8000, engine fixed at $C000.
+;
+; Scrolling: maps are up to 128x128 metatiles (16x16 px). Nametables use
+; horizontal mirroring, so the two screens are stacked: 256 x 480 px.
+; - Vertically there's room for 60 tile rows and only 31 are ever visible,
+;   so new rows are written off-screen. Clean.
+; - Horizontally the 32 tile columns wrap. The one column shared by the left
+;   and right edge is hidden by masking the left 8 px (only on maps wider
+;   than one screen).
+; Map rows are stored compressed in ROM. Rows in view are unpacked into a
+; ring of 32 rows x 128 cells in cartridge RAM ($6000), so any visible cell
+; can be read directly.
 ; =====================================================================
 
 PPUCTRL   = $2000
@@ -19,7 +30,10 @@ OAMDMA    = $4014
 JOY1      = $4016
 
 CTRL_VAL  = %10001000   ; NMI on, BG tiles $0000, sprite tiles $1000
-MASK_ON   = %00011110   ; show BG + sprites, incl. left column
+MASK_ON   = %00011110   ; show BG + sprites, incl. left column (one-screen-wide maps)
+MASK_CLIP = %00011000   ; hide the left 8 px (scrolling maps: hides the seam)
+
+RING      = $6000       ; cartridge RAM: 32 unpacked map rows x 128 cells
 
 HDR       = $8000       ; game header, at the start of data bank 0
 H_MAPCOUNT = HDR+5
@@ -34,8 +48,16 @@ H_MAPTABLE = HDR+19
 H_SPRPAL   = HDR+22     ; 16 bytes
 H_CHARPAL  = HDR+38     ; 8 bytes
 
-MAX_EV    = 15
-BOX_TOP   = 20          ; text box: tile rows 20-27
+; map record (see docs/DATA_FORMAT.md)
+M_W       = 0
+M_H       = 1
+M_PAL     = 2           ; 16 bytes
+M_FLAGS   = 18
+M_EVCOUNT = 19
+M_ROWS    = 20          ; h far pointers to compressed rows, then events
+
+MAX_EV    = 32
+BOX_TOP   = 20          ; text box: screen tile rows 20-27
 BOX_BOT   = 27
 
 ; script opcodes (see docs/DATA_FORMAT.md)
@@ -65,16 +87,21 @@ tmp0:      .res 1
 tmp1:      .res 1
 tmp2:      .res 1
 tmp3:      .res 1
+tmp4:      .res 1
+tmp5:      .res 1
 ptr:       .res 2
+src:       .res 2
+rp:        .res 2       ; pointer into the row ring
 nmi_ready: .res 1
 mask_val:  .res 1
+map_mask:  .res 1
 frame:     .res 1
 pad:       .res 1
 pad_prev:  .res 1
 pad_new:   .res 1
 cur_bank:  .res 1
 vb_idx:    .res 1
-px:        .res 1
+px:        .res 1       ; hero, in metatiles
 py:        .res 1
 pdir:      .res 1
 moving:    .res 1
@@ -91,13 +118,62 @@ ev_count:  .res 1
 map_id:    .res 1
 map_bank:  .res 1
 map_ptr:   .res 2
+map_w:     .res 1       ; metatiles
+map_h:     .res 1
+max_cx:    .res 2       ; largest camera position, px
+max_cy:    .res 2
+hx:        .res 2       ; hero position in the world, px
+hy:        .res 2
+cam_x:     .res 2       ; camera (top-left of the screen), px
+cam_y:     .res 2
+cam_tx:    .res 1       ; camera in tiles (8 px)
+cam_ty:    .res 1
+col_lo:    .res 1       ; world tile columns in the nametable
+col_hi:    .res 1
+row_lo:    .res 1       ; world tile rows in the nametable
+row_hi:    .res 1
+sc_x:      .res 1       ; scroll for the next frame
+sc_y:      .res 1
+sc_ctrl:   .res 1
+nsc_x:     .res 1       ; scroll the NMI applies
+nsc_y:     .res 1
+nsc_ctrl:  .res 1
+sx:        .res 2       ; sprite screen position (signed)
+sy:        .res 2
+spr_tile:  .res 1
+spr_attr:  .res 1
+t_ntr:     .res 1       ; nt_addr results
+t_base:    .res 1
+gc_y:      .res 1
+d_my:      .res 1
+d_bank:    .res 1
+d_n:       .res 1
+d_t:       .res 1
+br_r:      .res 1
+br_my:     .res 1
+br_rh:     .res 1
+br_c:      .res 1
+qc_c:      .res 1
+qc_mx:     .res 1
+qc_my:     .res 1
+qc_ch:     .res 1
+qc_r:      .res 1
+qc_n:      .res 1
+q_mx:      .res 1
+q_my:      .res 1
+q_pal:     .res 1
+q_idx:     .res 1
+q_tmp:     .res 1
+q_end:     .res 1
+bx_r:      .res 1
+bx_style:  .res 1
+bx_my:     .res 1
+bx_mode:   .res 1
+bx_n:      .res 1
+bot_r:     .res 1
 rr:        .res 1
-at_x:      .res 1
-at_y:      .res 1
-a_mx:      .res 1
-a_my:      .res 1
-a_acc:     .res 1
-a_tmp:     .res 1
+dm_x:      .res 1
+dm_q:      .res 1
 sw_mask:   .res 1
 sw_x:      .res 1
 w_map:     .res 1
@@ -108,14 +184,14 @@ w_y:       .res 1
 oam:       .res 256
 
 .segment "BSS"
-vram_buf:  .res 128
-rowbuf:    .res 32
-map_cells: .res 240     ; 16 x 15 metatile ids, index = y*16 + x
-mt_tl:     .res 64
+vram_buf:  .res 160
+rowbuf:    .res 32      ; one tile row, in nametable column order
+mt_tl:     .res 64      ; keep these four together: mt_tl + quarter*64
 mt_tr:     .res 64
 mt_bl:     .res 64
 mt_br:     .res 64
-mt_prop:   .res 64      ; bits 0-1 palette, bit 7 solid
+mt_prop:   .res 64      ; bits 0-1 palette, bit 7 solid (bits 5-6 reserved: ship, airship)
+attr_shadow: .res 128   ; both attribute tables, as written to the PPU
 ev_x:      .res MAX_EV
 ev_y:      .res MAX_EV
 ev_trig:   .res MAX_EV  ; 0 talk, 1 touch, $FF inactive
@@ -205,11 +281,15 @@ main_loop:
   jsr wait_frame
   jsr read_pad
   jsr update_player
+  jsr update_camera
+  jsr update_scroll
   jsr build_oam
   jmp main_loop
 
 ; ---------------------------------------------------------------------
 ; NMI: OAM DMA, VRAM buffer flush, scroll. No game logic here.
+; The scroll set by the main loop is only picked up together with the
+; VRAM writes that go with it, so a late frame never shows a half seam.
 ; ---------------------------------------------------------------------
 NMI:
   pha
@@ -228,14 +308,22 @@ NMI:
   jsr flush_vram
   lda mask_val
   sta PPUMASK
+  lda sc_x
+  sta nsc_x
+  lda sc_y
+  sta nsc_y
+  lda sc_ctrl
+  sta nsc_ctrl
   lda #0
   sta nmi_ready
 @skip:
-  lda #0
-  sta PPUSCROLL
-  sta PPUSCROLL
-  lda #CTRL_VAL
+  bit PPUSTATUS
+  lda nsc_ctrl
   sta PPUCTRL
+  lda nsc_x
+  sta PPUSCROLL
+  lda nsc_y
+  sta PPUSCROLL
   inc frame
 
   pla
@@ -264,9 +352,14 @@ ppu_off:
   rts
 
 ppu_on:
-  lda #CTRL_VAL
+  lda sc_x
+  sta nsc_x
+  lda sc_y
+  sta nsc_y
+  lda sc_ctrl
+  sta nsc_ctrl
   sta PPUCTRL
-  lda #MASK_ON
+  lda map_mask
   sta mask_val
   jmp wait_frame
 
@@ -276,7 +369,7 @@ ppu_on:
 mmc1_init:
   lda #$80
   sta $8000             ; reset shift register, PRG mode 3
-  lda #$0E              ; vertical mirroring, fix last bank, 8KB CHR
+  lda #$0F              ; horizontal mirroring, fix last bank, 8KB CHR
   jsr mmc1_ctrl
   lda #0                ; CHR bank regs = 0 (also keeps PRG-RAM enabled on SNROM)
   jsr mmc1_chr0
@@ -336,7 +429,8 @@ bankswitch:
   rts
 
 ; ---------------------------------------------------------------------
-; VRAM buffer: [len, hi, lo, data...] ... 0
+; VRAM buffer: [len, hi, lo, data...] ... 0. len bit 7 = write down a
+; column (+32) instead of across a row (+1).
 ; ---------------------------------------------------------------------
 flush_vram:
   bit PPUSTATUS
@@ -344,7 +438,16 @@ flush_vram:
 @next:
   lda vram_buf,x
   beq @done
+  bmi @down
   tay
+  lda #(CTRL_VAL & $7F)  ; +1 per byte (NMI bit off while flushing)
+  bne @addr
+@down:
+  and #$7F
+  tay
+  lda #((CTRL_VAL & $7F) | 4)  ; +32 per byte: a column
+@addr:
+  sta PPUCTRL
   inx
   lda vram_buf,x
   sta PPUADDR
@@ -365,7 +468,7 @@ flush_vram:
   sta vb_idx
   rts
 
-; A = length, X = addr hi, Y = addr lo. Clobbers Y, tmp3.
+; A = length (bit 7: column), X = addr hi, Y = addr lo. Clobbers Y, tmp3.
 vb_header:
   sty tmp3
   ldy vb_idx
@@ -499,8 +602,9 @@ load_metatiles:
   bne @l
 @done:
   rts
-
 ; A = map id. PPU must be off (ppu_off) or not yet on.
+; Reads the map record, sets up events, then draws the screen around the hero
+; (px, py must already be set).
 load_map:
   sta map_id
   lda #0
@@ -535,7 +639,45 @@ load_map:
 
   lda map_bank
   jsr bankswitch
-  ldy #18
+  ldy #M_W
+  lda (map_ptr),y
+  sta map_w
+  ldy #M_H
+  lda (map_ptr),y
+  sta map_h
+
+  ; max camera = (size - screen) * 16
+  lda map_w
+  sec
+  sbc #16
+  sta max_cx
+  lda #0
+  sta max_cx+1
+  lda map_h
+  sec
+  sbc #15
+  sta max_cy
+  lda #0
+  sta max_cy+1
+  ldx #4
+:
+  asl max_cx
+  rol max_cx+1
+  asl max_cy
+  rol max_cy+1
+  dex
+  bne :-
+
+  ; one screen wide: show the left column; wider: hide the seam
+  lda #MASK_ON
+  ldx map_w
+  cpx #17
+  bcc :+
+  lda #MASK_CLIP
+:
+  sta map_mask
+
+  ldy #M_EVCOUNT
   lda (map_ptr),y
   cmp #MAX_EV+1
   bcc :+
@@ -543,28 +685,35 @@ load_map:
 :
   sta ev_count
 
+  ; events start after the row table: map_ptr + M_ROWS + h*3
+  lda map_h
+  sta tmp0
+  lda #0
+  sta tmp1
+  asl tmp0
+  rol tmp1
+  lda tmp0
+  clc
+  adc map_h
+  sta tmp0
+  lda tmp1
+  adc #0
+  sta tmp1
   lda map_ptr
   clc
-  adc #19
+  adc #M_ROWS
   sta ptr
   lda map_ptr+1
   adc #0
   sta ptr+1
-  ldy #0
-@c:
-  lda (ptr),y
-  sta map_cells,y
-  iny
-  cpy #240
-  bne @c
-
   lda ptr
   clc
-  adc #240
+  adc tmp0
   sta ptr
-  bcc :+
-  inc ptr+1
-:
+  lda ptr+1
+  adc tmp1
+  sta ptr+1
+
   ldx #0
 @e:
   cpx ev_count
@@ -596,7 +745,824 @@ load_map:
 @edone:
   jsr eval_events
   jsr load_palettes
+  jsr update_camera
   jmp draw_full
+
+; ---------------------------------------------------------------------
+; camera
+; ---------------------------------------------------------------------
+; Hero position in px -> camera, clamped to the map. Sets the scroll the
+; next NMI will use.
+update_camera:
+  lda px
+  sta hx
+  lda py
+  sta hy
+  lda #0
+  sta hx+1
+  sta hy+1
+  ldx #4
+:
+  asl hx
+  rol hx+1
+  asl hy
+  rol hy+1
+  dex
+  bne :-
+  lda moving
+  beq @cam
+  ldx pdir
+  lda dir_dx,x
+  beq @ny
+  bmi @lx
+  lda hx
+  clc
+  adc step
+  sta hx
+  bcc @ny
+  inc hx+1
+  bne @ny
+@lx:
+  lda hx
+  sec
+  sbc step
+  sta hx
+  bcs @ny
+  dec hx+1
+@ny:
+  lda dir_dy,x
+  beq @cam
+  bmi @uy
+  lda hy
+  clc
+  adc step
+  sta hy
+  bcc @cam
+  inc hy+1
+  bne @cam
+@uy:
+  lda hy
+  sec
+  sbc step
+  sta hy
+  bcs @cam
+  dec hy+1
+@cam:
+  ; cam_x = clamp(hx - 7*16, 0, max_cx)
+  lda hx
+  sec
+  sbc #112
+  sta cam_x
+  lda hx+1
+  sbc #0
+  sta cam_x+1
+  bpl :+
+  lda #0
+  sta cam_x
+  sta cam_x+1
+:
+  lda max_cx
+  cmp cam_x
+  lda max_cx+1
+  sbc cam_x+1
+  bcs :+
+  lda max_cx
+  sta cam_x
+  lda max_cx+1
+  sta cam_x+1
+:
+  ; cam_y = clamp(hy - 7*16, 0, max_cy)
+  lda hy
+  sec
+  sbc #112
+  sta cam_y
+  lda hy+1
+  sbc #0
+  sta cam_y+1
+  bpl :+
+  lda #0
+  sta cam_y
+  sta cam_y+1
+:
+  lda max_cy
+  cmp cam_y
+  lda max_cy+1
+  sbc cam_y+1
+  bcs :+
+  lda max_cy
+  sta cam_y
+  lda max_cy+1
+  sta cam_y+1
+:
+  ; in tiles
+  lda cam_x+1
+  sta tmp0
+  lda cam_x
+  lsr tmp0
+  ror a
+  lsr tmp0
+  ror a
+  lsr tmp0
+  ror a
+  sta cam_tx
+  lda cam_y+1
+  sta tmp0
+  lda cam_y
+  lsr tmp0
+  ror a
+  lsr tmp0
+  ror a
+  lsr tmp0
+  ror a
+  sta cam_ty
+  ; scroll registers: x wraps at 256, y at 480 (two stacked screens)
+  lda cam_x
+  sta sc_x
+  lda cam_y
+  sta tmp0
+  lda cam_y+1
+  sta tmp1
+@m:
+  lda tmp0
+  cmp #$E0
+  lda tmp1
+  sbc #$01
+  bcc @m2               ; < 480
+  lda tmp0
+  sbc #$E0
+  sta tmp0
+  lda tmp1
+  sbc #$01
+  sta tmp1
+  jmp @m
+@m2:
+  ldx #CTRL_VAL
+  lda tmp1
+  bne @bot
+  lda tmp0
+  cmp #240
+  bcc @top
+@bot:
+  lda tmp0
+  sec
+  sbc #240
+  sta tmp0
+  ldx #(CTRL_VAL | 2)   ; bottom screen ($2800)
+@top:
+  lda tmp0
+  sta sc_y
+  stx sc_ctrl
+  rts
+
+; Keep the nametable one step ahead of the camera: write the tile row or
+; column about to come into view. At most one per frame (2 px per frame).
+update_scroll:
+  ; bottom visible tile row = (cam_y + 239) / 8
+  lda cam_y
+  clc
+  adc #239
+  sta bot_r
+  lda cam_y+1
+  adc #0
+  lsr a
+  ror bot_r
+  lsr a
+  ror bot_r
+  lsr a
+  ror bot_r
+  ; moving down?
+  lda bot_r
+  cmp row_hi
+  beq @nodown
+  bcc @nodown
+  inc row_hi
+  lda row_hi
+  and #1
+  bne :+
+  lda row_hi            ; top half of a new metatile row: unpack it
+  lsr a
+  jsr decode_row
+:
+  lda row_hi
+  jsr queue_row
+  lda cam_ty
+  cmp row_lo
+  beq :+
+  bcc :+
+  inc row_lo
+:
+  rts
+@nodown:
+  ; moving up?
+  lda cam_ty
+  cmp row_lo
+  bcs @noup
+  dec row_lo
+  lda row_lo
+  and #1
+  beq :+
+  lda row_lo            ; bottom half of a new metatile row: unpack it
+  lsr a
+  jsr decode_row
+:
+  lda row_lo
+  jsr queue_row
+  lda bot_r
+  cmp row_hi
+  bcs :+
+  dec row_hi
+:
+  rts
+@noup:
+  ; right edge column = (cam_x + 255) / 8
+  lda cam_x
+  clc
+  adc #255
+  sta tmp4
+  lda cam_x+1
+  adc #0
+  lsr a
+  ror tmp4
+  lsr a
+  ror tmp4
+  lsr a
+  ror tmp4
+  lda tmp4
+  cmp col_hi
+  beq @noright
+  bcc @noright
+  inc col_hi
+  inc col_lo
+  lda col_hi
+  jmp queue_col
+@noright:
+  ; the leftmost column is masked, so the left edge needs cam_tx + 1
+  ldx cam_tx
+  inx
+  cpx col_lo
+  bcs @noleft
+  dec col_lo
+  dec col_hi
+  lda col_lo
+  jmp queue_col
+@noleft:
+  rts
+
+; ---------------------------------------------------------------------
+; map rows
+; ---------------------------------------------------------------------
+; A = metatile row. Unpacks it from ROM into the ring at RING + (row&31)*128.
+; Row data: 0 then w cell ids (raw), or 1 then (count, id) pairs (runs).
+decode_row:
+  sta d_my
+  lda map_bank
+  jsr bankswitch
+  lda d_my              ; tmp1:tmp0 = row * 3
+  asl a
+  sta tmp0
+  lda #0
+  rol a
+  sta tmp1
+  lda tmp0
+  clc
+  adc d_my
+  sta tmp0
+  lda tmp1
+  adc #0
+  sta tmp1
+  lda tmp0
+  clc
+  adc map_ptr
+  sta src
+  lda tmp1
+  adc map_ptr+1
+  sta src+1
+  ldy #M_ROWS
+  lda (src),y
+  sta d_bank
+  iny
+  lda (src),y
+  pha
+  iny
+  lda (src),y
+  sta src+1
+  pla
+  sta src
+  jsr ring_ptr_d
+  lda d_bank
+  jsr bankswitch
+  ldy #0
+  lda (src),y
+  inc src
+  bne :+
+  inc src+1
+:
+  cmp #0
+  bne @runs
+  ldy #0
+@raw:
+  lda (src),y
+  sta (rp),y
+  iny
+  cpy map_w
+  bne @raw
+  rts
+@runs:
+  ldx #0                ; cells done
+@run:
+  ldy #0
+  lda (src),y
+  sta d_n
+  iny
+  lda (src),y
+  sta d_t
+  lda src
+  clc
+  adc #2
+  sta src
+  bcc :+
+  inc src+1
+:
+  txa
+  tay
+  lda d_t
+@fill:
+  sta (rp),y
+  iny
+  dec d_n
+  bne @fill
+  tya
+  tax
+  cpx map_w
+  bcc @run
+  rts
+
+; rp = ring row for metatile row d_my
+ring_ptr_d:
+  lda d_my
+  and #31
+  lsr a
+  ora #>RING
+  sta rp+1
+  lda #0
+  ror a                 ; carry = row & 1 -> bit 7
+  sta rp
+  rts
+
+; X = metatile column, Y = metatile row (must be unpacked) -> A = cell id.
+; Keeps X and Y.
+get_cell:
+  sty gc_y
+  tya
+  and #31
+  lsr a
+  ora #>RING
+  sta rp+1
+  lda #0
+  ror a
+  sta rp
+  txa
+  tay
+  lda (rp),y
+  ldy gc_y
+  rts
+
+; ---------------------------------------------------------------------
+; nametable addressing
+; ---------------------------------------------------------------------
+; A = tile row 0-255 -> A = row mod 60 (60 tile rows in the two screens)
+mod60:
+  cmp #60
+  bcc :+
+  sbc #60
+  bcs mod60
+:
+  rts
+
+; A = world tile row, Y = nametable column 0-31 -> X = addr hi, Y = addr lo.
+; Also t_ntr = row within its screen (0-29), t_base = $20 top or $28 bottom.
+nt_addr:
+  sty tmp5
+  jsr mod60
+  ldx #$20
+  cmp #30
+  bcc :+
+  sbc #30
+  ldx #$28
+:
+  sta t_ntr
+  stx t_base
+  lsr a
+  lsr a
+  lsr a
+  clc
+  adc t_base
+  tax
+  lda t_ntr
+  and #7
+  asl a
+  asl a
+  asl a
+  asl a
+  asl a
+  ora tmp5
+  tay
+  rts
+
+; Set the palette of one metatile in attr_shadow.
+; q_mx, q_my = metatile, q_pal = 0-3 -> q_idx = shadow byte index (0-127:
+; 0-63 top screen, 64-127 bottom screen).
+set_quad:
+  lda q_my
+  asl a                 ; tile row of its top half
+  jsr mod60
+  ldx #0
+  cmp #30
+  bcc :+
+  sbc #30
+  ldx #64
+:
+  stx q_idx
+  sta q_tmp             ; row within the screen (even)
+  lsr a
+  lsr a
+  asl a
+  asl a
+  asl a                 ; (row / 4) * 8
+  clc
+  adc q_idx
+  sta q_idx
+  lda q_mx
+  and #15
+  lsr a                 ; column / 4, columns are (mx*2) & 31
+  clc
+  adc q_idx
+  sta q_idx
+  lda q_tmp
+  and #2                ; bottom half of the 32x32 area?
+  sta q_tmp
+  lda q_mx
+  and #1                ; right half?
+  ora q_tmp
+  tay                   ; quadrant 0-3
+  ldx q_idx
+  lda attr_shadow,x
+  and quad_clear,y
+  sta q_tmp
+  tya
+  asl a
+  asl a
+  ora q_pal
+  tay
+  lda pal_quad,y
+  ora q_tmp
+  sta attr_shadow,x
+  rts
+
+; X = shadow index -> queue that one attribute byte
+queue_attr_byte:
+  stx q_tmp
+  ldy #$23
+  txa
+  and #64
+  beq :+
+  ldy #$2B
+:
+  txa
+  and #63
+  ora #$C0
+  sta tmp4
+  tya
+  tax
+  ldy tmp4
+  lda #1
+  jsr vb_header
+  ldx q_tmp
+  lda attr_shadow,x
+  jmp vb_byte
+
+; X = any shadow index in a row -> queue the whole row of 8 bytes
+queue_attr_row:
+  txa
+  and #$F8
+  sta q_tmp
+  ldy #$23
+  and #64
+  beq :+
+  ldy #$2B
+:
+  lda q_tmp
+  and #63
+  ora #$C0
+  sta tmp4
+  tya
+  tax
+  ldy tmp4
+  lda #8
+  jsr vb_header
+  ldx q_tmp
+  lda #8
+  sta tmp4
+:
+  lda attr_shadow,x
+  jsr vb_byte
+  inx
+  dec tmp4
+  bne :-
+  rts
+
+; A = metatile row (unpacked). Sets the palettes of its loaded metatiles
+; (col_lo..col_hi) in attr_shadow, palette from the map or, if bx_mode is
+; 0, palette 0 (under the text box). Leaves q_idx in that attribute row.
+attr_for_row:
+  sta q_my
+  lda cam_tx            ; the 16 metatile columns in view (camera is aligned)
+  lsr a
+  sta q_mx
+  clc
+  adc #15
+  sta q_end
+@l:
+  lda bx_mode
+  beq :+
+  ldx q_mx
+  ldy q_my
+  jsr get_cell
+  tay
+  lda mt_prop,y
+  and #3
+:
+  sta q_pal
+  jsr set_quad
+  lda q_mx
+  cmp q_end
+  beq :+
+  inc q_mx
+  bne @l
+:
+  rts
+
+; ---------------------------------------------------------------------
+; drawing the map
+; ---------------------------------------------------------------------
+; A = world tile row -> rowbuf[32], in nametable column order, for the
+; loaded columns col_lo..col_hi.
+build_row:
+  sta br_r
+  lsr a
+  sta br_my
+  lda br_r
+  and #1
+  beq :+
+  lda #$80              ; bottom half: quarters 2-3
+:
+  sta br_rh
+  ldx col_lo
+@c:
+  stx br_c
+  txa
+  lsr a
+  tax
+  ldy br_my
+  jsr get_cell
+  sta tmp0
+  lda br_c
+  and #1
+  beq :+
+  lda #$40              ; right half
+:
+  ora br_rh
+  ora tmp0
+  tay
+  lda mt_tl,y           ; mt_tl + quarter*64 + cell
+  pha
+  lda br_c
+  and #31
+  tay
+  pla
+  sta rowbuf,y
+  ldx br_c
+  cpx col_hi
+  beq :+
+  inx
+  jmp @c
+:
+  rts
+
+; A = world tile row -> queue it, and its attribute row
+queue_row:
+  pha
+  jsr build_row
+  pla
+  ldy #0
+  jsr nt_addr
+  lda #32
+  jsr vb_header
+  ldx #0
+:
+  lda rowbuf,x
+  jsr vb_byte
+  inx
+  cpx #32
+  bne :-
+  lda #1
+  sta bx_mode
+  lda br_my
+  jsr attr_for_row
+  ldx q_idx
+  jmp queue_attr_row
+
+; A = world tile column -> queue it (rows row_lo..row_hi), and the
+; attribute bytes of its metatiles
+queue_col:
+  sta qc_c
+  lsr a
+  sta qc_mx
+  lda qc_c
+  and #1
+  beq :+
+  lda #$40
+:
+  sta qc_ch
+  lda row_lo
+  sta qc_r
+@seg:                   ; one run down a screen; a new one where it wraps
+  lda qc_c
+  and #31
+  tay
+  lda qc_r
+  jsr nt_addr
+  stx tmp1
+  sty tmp2
+  lda row_hi            ; n = min(rows left, rows left in this screen)
+  sec
+  sbc qc_r
+  clc
+  adc #1
+  sta qc_n
+  lda #30
+  sec
+  sbc t_ntr
+  cmp qc_n
+  bcs :+
+  sta qc_n
+:
+  lda qc_n
+  ora #$80
+  ldx tmp1
+  ldy tmp2
+  jsr vb_header
+@t:
+  ldx qc_mx
+  lda qc_r
+  lsr a
+  tay
+  jsr get_cell
+  sta tmp0
+  lda qc_r
+  and #1
+  beq :+
+  lda #$80
+:
+  ora qc_ch
+  ora tmp0
+  tay
+  lda mt_tl,y
+  jsr vb_byte
+  inc qc_r
+  dec qc_n
+  bne @t
+  lda qc_r
+  sec
+  sbc #1
+  cmp row_hi
+  bne @seg
+  ; attributes, one byte per metatile row
+  lda row_lo
+  lsr a
+  sta qc_my
+@a:
+  lda qc_mx
+  sta q_mx
+  lda qc_my
+  sta q_my
+  ldx qc_mx
+  ldy qc_my
+  jsr get_cell
+  tay
+  lda mt_prop,y
+  and #3
+  sta q_pal
+  jsr set_quad
+  ldx q_idx
+  jsr queue_attr_byte
+  lda row_hi
+  lsr a
+  cmp qc_my
+  beq :+
+  inc qc_my
+  bne @a
+:
+  rts
+
+; Whole screen around the camera, PPU off.
+draw_full:
+  lda cam_tx
+  sta col_lo
+  clc
+  adc #31
+  sta col_hi
+  lda cam_ty
+  sta row_lo
+  clc
+  adc #29
+  sta row_hi
+  ; unpack the 15 metatile rows on screen
+  lda cam_ty
+  lsr a
+  sta bx_n
+  ldx #15
+:
+  txa
+  pha
+  lda bx_n
+  jsr decode_row
+  inc bx_n
+  pla
+  tax
+  dex
+  bne :-
+  ; tiles
+  lda row_lo
+  sta bx_r
+@row:
+  lda bx_r
+  jsr build_row
+  lda bx_r
+  ldy #0
+  jsr nt_addr
+  bit PPUSTATUS
+  stx PPUADDR
+  sty PPUADDR
+  ldx #0
+:
+  lda rowbuf,x
+  sta PPUDATA
+  inx
+  cpx #32
+  bne :-
+  lda bx_r
+  cmp row_hi
+  beq :+
+  inc bx_r
+  bne @row
+:
+  ; attributes
+  ldx #0
+  lda #0
+:
+  sta attr_shadow,x
+  inx
+  cpx #128
+  bne :-
+  lda #1
+  sta bx_mode
+  lda row_lo
+  lsr a
+  sta bx_my
+@ar:
+  lda bx_my
+  jsr attr_for_row
+  lda row_hi
+  lsr a
+  cmp bx_my
+  beq :+
+  inc bx_my
+  bne @ar
+:
+  bit PPUSTATUS
+  lda #$23
+  sta PPUADDR
+  lda #$C0
+  sta PPUADDR
+  ldx #0
+:
+  lda attr_shadow,x
+  sta PPUDATA
+  inx
+  cpx #64
+  bne :-
+  lda #$2B
+  sta PPUADDR
+  lda #$C0
+  sta PPUADDR
+:
+  lda attr_shadow,x
+  sta PPUDATA
+  inx
+  cpx #128
+  bne :-
+  rts
 
 load_palettes:
   bit PPUSTATUS
@@ -745,164 +1711,6 @@ switch_off:
   rts
 
 ; ---------------------------------------------------------------------
-; nametable drawing
-; ---------------------------------------------------------------------
-; tmp2 = tile row 0-29 -> rowbuf[32]. Clobbers tmp0, tmp1, X, Y.
-build_row:
-  lda tmp2
-  lsr a
-  asl a
-  asl a
-  asl a
-  asl a
-  sta tmp0
-  lda tmp2
-  and #1
-  sta tmp1
-  ldx #0
-@c:
-  txa
-  lsr a
-  clc
-  adc tmp0
-  tay
-  lda map_cells,y
-  tay
-  txa
-  and #1
-  bne @right
-  lda tmp1
-  bne @bl
-  lda mt_tl,y
-  jmp @st
-@bl:
-  lda mt_bl,y
-  jmp @st
-@right:
-  lda tmp1
-  bne @br
-  lda mt_tr,y
-  jmp @st
-@br:
-  lda mt_br,y
-@st:
-  sta rowbuf,x
-  inx
-  cpx #32
-  bne @c
-  rts
-
-; tmp2 = tile row -> X = addr hi, Y = addr lo (column 0)
-row_addr:
-  lda tmp2
-  lsr a
-  lsr a
-  lsr a
-  clc
-  adc #$20
-  tax
-  lda tmp2
-  and #7
-  asl a
-  asl a
-  asl a
-  asl a
-  asl a
-  tay
-  rts
-
-; at_x, at_y -> A = attribute byte
-attr_byte:
-  lda #0
-  sta a_acc
-  lda at_y
-  asl a
-  sta a_my
-  lda at_x
-  asl a
-  sta a_mx
-  ldx a_mx              ; bottom right
-  inx
-  ldy a_my
-  iny
-  jsr pal_acc
-  ldx a_mx              ; bottom left
-  ldy a_my
-  iny
-  jsr pal_acc
-  ldx a_mx              ; top right
-  inx
-  ldy a_my
-  jsr pal_acc
-  ldx a_mx              ; top left
-  ldy a_my
-  jsr pal_acc
-  lda a_acc
-  rts
-
-pal_acc:                ; X = mx, Y = my
-  asl a_acc
-  asl a_acc
-  cpy #15
-  bcs @z
-  stx a_tmp
-  tya
-  asl a
-  asl a
-  asl a
-  asl a
-  clc
-  adc a_tmp
-  tay
-  lda map_cells,y
-  tay
-  lda mt_prop,y
-  and #3
-  ora a_acc
-  sta a_acc
-@z:
-  rts
-
-; whole screen, PPU off
-draw_full:
-  bit PPUSTATUS
-  lda #$20
-  sta PPUADDR
-  lda #$00
-  sta PPUADDR
-  sta tmp2
-@row:
-  jsr build_row
-  ldx #0
-@c:
-  lda rowbuf,x
-  sta PPUDATA
-  inx
-  cpx #32
-  bne @c
-  inc tmp2
-  lda tmp2
-  cmp #30
-  bne @row
-  lda #0
-  sta at_y
-@ay:
-  lda #0
-  sta at_x
-@ax:
-  jsr attr_byte
-  sta PPUDATA
-  inc at_x
-  lda at_x
-  cmp #8
-  bne @ax
-  inc at_y
-  lda at_y
-  cmp #8
-  bne @ay
-  rts
-
-; ---------------------------------------------------------------------
 ; sprites
 ; ---------------------------------------------------------------------
 build_oam:
@@ -914,100 +1722,121 @@ build_oam:
   and #1
   sta anim
 
-  ; hero: x = px*16 + dx*step
-  ldx pdir
-  lda px
-  asl a
-  asl a
-  asl a
-  asl a
-  sta tmp0
-  lda py
-  asl a
-  asl a
-  asl a
-  asl a
-  sta tmp1
-  lda moving
-  beq @still
-  lda dir_dx,x
-  beq @nx
-  bmi @negx
-  lda tmp0
-  clc
-  adc step
-  sta tmp0
-  jmp @nx
-@negx:
-  lda tmp0
+  ; hero: screen = world - camera
+  lda hx
   sec
-  sbc step
-  sta tmp0
-@nx:
-  lda dir_dy,x
-  beq @still
-  bmi @negy
-  lda tmp1
-  clc
-  adc step
-  sta tmp1
-  jmp @still
-@negy:
-  lda tmp1
+  sbc cam_x
+  sta sx
+  lda hx+1
+  sbc cam_x+1
+  sta sx+1
+  lda hy
   sec
-  sbc step
-  sta tmp1
-@still:
-  txa
+  sbc cam_y
+  sta sy
+  lda hy+1
+  sbc cam_y+1
+  sta sy+1
+  lda pdir
   asl a
   ora anim
   asl a
   asl a
-  sta tmp2              ; (dir*2 + anim) * 4, character 0
+  sta spr_tile          ; (dir*2 + anim) * 4, character 0
   lda char_pal
-  sta tmp3
+  sta spr_attr
   ldy #0
   jsr draw_meta
 
   ldx #0
 @npc:
   cpx ev_count
-  beq @hide
+  bne :+
+  jmp @hide
+:
+  cpy #0                ; all 64 sprites used
+  bne :+
+  rts
+:
   lda ev_spr,x
   cmp #$FF
-  beq @skip
-  stx sw_x              ; free here; draw_meta keeps X anyway
+  bne :+
+  jmp @skip
+:
+  stx dm_x
   tax
   lda char_pal,x
-  sta tmp3
+  sta spr_attr
   txa
   asl a
   asl a
   asl a
   asl a
   asl a
-  sta tmp2              ; character * 32
-  ldx sw_x
+  sta spr_tile          ; character * 32
+  ldx dm_x
   lda ev_dir,x
   asl a
   ora anim
   asl a
   asl a
   clc
-  adc tmp2
-  sta tmp2
+  adc spr_tile
+  sta spr_tile
+  ; screen x = ev_x*16 - cam_x
   lda ev_x,x
-  asl a
-  asl a
-  asl a
-  asl a
-  sta tmp0
+  sta sx
+  lda #0
+  sta sx+1
   lda ev_y,x
-  asl a
-  asl a
-  asl a
-  asl a
-  sta tmp1
+  sta sy
+  lda #0
+  sta sy+1
+  ldx #4
+:
+  asl sx
+  rol sx+1
+  asl sy
+  rol sy+1
+  dex
+  bne :-
+  ldx dm_x
+  lda sx
+  sec
+  sbc cam_x
+  sta sx
+  lda sx+1
+  sbc cam_x+1
+  sta sx+1
+  lda sy
+  sec
+  sbc cam_y
+  sta sy
+  lda sy+1
+  sbc cam_y+1
+  sta sy+1
+  ; on screen at all? x in -15..255, y in -15..239
+  lda sx+1
+  beq @xok
+  cmp #$FF
+  bne @skip
+  lda sx
+  cmp #$F1
+  bcc @skip
+@xok:
+  lda sy+1
+  beq @ylo
+  cmp #$FF
+  bne @skip
+  lda sy
+  cmp #$F1
+  bcc @skip
+  bcs @draw
+@ylo:
+  lda sy
+  cmp #240
+  bcs @skip
+@draw:
   jsr draw_meta
 @skip:
   inx
@@ -1026,43 +1855,61 @@ build_oam:
 @done:
   rts
 
-; Y = OAM offset, tmp0 = x, tmp1 = y, tmp2 = first tile, tmp3 = attr
-; 16x16 from 4 tiles: TL, TR, BL, BR. Returns Y += 16. Keeps X.
+; Y = OAM offset, sx/sy = screen position (signed, 16-bit), spr_tile =
+; first of 4 tiles (TL, TR, BL, BR), spr_attr. Quarters off the screen are
+; hidden. Returns Y += 16. Keeps X.
 draw_meta:
+  lda #0
+  sta dm_q
+@q:
+  lda dm_q
+  and #1
+  asl a
+  asl a
+  asl a
+  clc
+  adc sx
+  sta tmp0
+  lda sx+1
+  adc #0
+  bne @off
+  lda dm_q
+  and #2
+  asl a
+  asl a
+  clc
+  adc sy
+  sta tmp1
+  lda sy+1
+  adc #0
+  bne @off
   lda tmp1
+  cmp #240
+  bcs @off
   sec
   sbc #1
   sta oam,y
-  sta oam+4,y
+  lda spr_tile
   clc
-  adc #8
-  sta oam+8,y
-  sta oam+12,y
-  lda tmp2
+  adc dm_q
   sta oam+1,y
-  clc
-  adc #1
-  sta oam+5,y
-  adc #1
-  sta oam+9,y
-  adc #1
-  sta oam+13,y
-  lda tmp3
+  lda spr_attr
   sta oam+2,y
-  sta oam+6,y
-  sta oam+10,y
-  sta oam+14,y
   lda tmp0
   sta oam+3,y
-  sta oam+11,y
-  clc
-  adc #8
-  sta oam+7,y
-  sta oam+15,y
-  tya
-  clc
-  adc #16
-  tay
+  jmp @n
+@off:
+  lda #$FF
+  sta oam,y
+@n:
+  iny
+  iny
+  iny
+  iny
+  inc dm_q
+  lda dm_q
+  cmp #4
+  bne @q
   rts
 
 ; ---------------------------------------------------------------------
@@ -1133,23 +1980,17 @@ update_player:
   sta step
 @blocked:
   rts
-
-; tmp0, tmp1 = tile. C clear = can walk there.
+; tmp0, tmp1 = metatile. C clear = can walk there.
 passable:
   lda tmp0
-  cmp #16
+  cmp map_w
   bcs @no
   lda tmp1
-  cmp #15
+  cmp map_h
   bcs @no
-  asl a
-  asl a
-  asl a
-  asl a
-  clc
-  adc tmp0
-  tay
-  lda map_cells,y
+  ldx tmp0
+  ldy tmp1
+  jsr get_cell
   tay
   lda mt_prop,y
   bmi @no
@@ -1178,7 +2019,6 @@ passable:
   sec
   rts
 
-; tmp0, tmp1 = tile, tmp2 = trigger -> X = event, C set if found
 find_event:
   ldx #0
 @l:
@@ -1363,20 +2203,21 @@ show_text:
   jmp @loop
 @done:
   jmp wait_button
-
 ; A = character
 put_char:
   ldx t_col
   cpx #26
   bcs @skip
   pha
-  ldx t_row
-  lda text_lo,x
+  lda t_col
   clc
-  adc t_col
+  adc #3
   tay
-  lda text_hi,x
-  tax
+  lda t_row
+  asl a
+  clc
+  adc #21
+  jsr scr_addr
   lda #1
   jsr vb_header
   pla
@@ -1384,6 +2225,19 @@ put_char:
   inc t_col
 @skip:
   rts
+
+; A = screen tile row, Y = screen tile column -> X = addr hi, Y = addr lo
+scr_addr:
+  pha
+  tya
+  clc
+  adc cam_tx
+  and #31
+  tay
+  pla
+  clc
+  adc cam_ty
+  jmp nt_addr
 
 ; blink an arrow until A or B is pressed
 wait_button:
@@ -1396,112 +2250,136 @@ wait_button:
 @off:
   lda #T_SPACE
 @put:
-  pha
-  lda #1
-  ldx #$23
-  ldy #$5C              ; row 26, col 28
-  jsr vb_header
-  pla
-  jsr vb_byte
+  jsr put_arrow
   jsr wait_frame
   jsr read_pad
   lda pad_new
   and #$C0
   beq @l
-  lda #1
-  ldx #$23
-  ldy #$5C
-  jsr vb_header
   lda #T_SPACE
+  jsr put_arrow
+  jmp wait_frame
+
+; A = tile for the "more" arrow spot (screen row 26, column 28)
+put_arrow:
+  pha
+  lda #26
+  ldy #28
+  jsr scr_addr
+  lda #1
+  jsr vb_header
+  pla
+  jmp vb_byte
+
+; A = screen tile row, X = style: 0 just the map, 1 top border, 2 middle,
+; 3 bottom border. Rebuilds the whole row from the map, draws the box part
+; over screen columns 1-30, and queues it.
+box_row:
+  stx bx_style
+  clc
+  adc cam_ty
+  sta bx_r
+  jsr build_row
+  ldx bx_style
+  beq @q
+  lda box_l-1,x
+  ldy #1
+  jsr bx_put
+  ldy #2
+@m:
+  sty bx_n
+  ldx bx_style
+  lda box_m-1,x
+  jsr bx_put
+  ldy bx_n
+  iny
+  cpy #30
+  bne @m
+  ldx bx_style
+  lda box_r-1,x
+  ldy #30
+  jsr bx_put
+@q:
+  lda bx_r
+  ldy #0
+  jsr nt_addr
+  lda #32
+  jsr vb_header
+  ldx #0
+:
+  lda rowbuf,x
   jsr vb_byte
+  inx
+  cpx #32
+  bne :-
+  jmp wait_frame
+
+; A = tile, Y = screen column -> rowbuf
+bx_put:
+  pha
+  tya
+  clc
+  adc cam_tx
+  and #31
+  tay
+  pla
+  sta rowbuf,y
+  rts
+
+; A = 0: palette 0 under the box. A = 1: the map's palettes again.
+box_attr:
+  sta bx_mode
+  lda cam_ty
+  lsr a
+  clc
+  adc #10               ; screen rows 20-27 = metatile rows 10-13
+  sta bx_my
+  lda #4
+  sta bx_n
+:
+  lda bx_my
+  jsr attr_for_row
+  ldx q_idx
+  jsr queue_attr_row
+  inc bx_my
+  dec bx_n
+  bne :-
   jmp wait_frame
 
 open_box:
   lda #BOX_TOP
+  ldx #1
+  jsr box_row
+  lda #BOX_TOP+1
   sta rr
-@row:
+:
   lda rr
-  sta tmp2
-  jsr row_addr
-  iny                   ; column 1
-  lda #30
-  jsr vb_header
-  lda rr
-  cmp #BOX_TOP
-  bne @n1
-  lda #1
   ldx #2
-  ldy #3
-  jmp @emit
-@n1:
-  cmp #BOX_BOT
-  bne @n2
-  lda #6
-  ldx #7
-  ldy #8
-  jmp @emit
-@n2:
-  lda #4
-  ldx #T_SPACE
-  ldy #5
-@emit:
-  jsr emit_row3
-  jsr wait_frame
+  jsr box_row
   inc rr
   lda rr
-  cmp #BOX_BOT+1
-  bne @row
-  lda #16               ; attribute rows 5-6 -> palette 0
-  ldx #$23
-  ldy #$E8
-  jsr vb_header
-  ldx #16
-@a:
+  cmp #BOX_BOT
+  bne :-
+  lda #BOX_BOT
+  ldx #3
+  jsr box_row
   lda #0
-  jsr vb_byte
-  dex
-  bne @a
-  jsr wait_frame
+  jsr box_attr
   lda #1
   sta box_open
   rts
 
-; A = left tile, X = middle tile (x28), Y = right tile
-emit_row3:
-  stx tmp0
-  sty tmp1
-  jsr vb_byte
-  ldx #28
-@m:
-  lda tmp0
-  jsr vb_byte
-  dex
-  bne @m
-  lda tmp1
-  jmp vb_byte
-
 clear_box:
   lda #BOX_TOP+1
   sta rr
-@row:
+:
   lda rr
-  sta tmp2
-  jsr row_addr
-  iny
-  iny                   ; column 2
-  lda #28
-  jsr vb_header
-  ldx #28
-@c:
-  lda #T_SPACE
-  jsr vb_byte
-  dex
-  bne @c
-  jsr wait_frame
+  ldx #2
+  jsr box_row
   inc rr
   lda rr
   cmp #BOX_BOT
-  bne @row
+  bne :-
   rts
 
 close_box:
@@ -1511,46 +2389,16 @@ close_box:
 :
   lda #BOX_TOP
   sta rr
-@row:
+:
   lda rr
-  sta tmp2
-  jsr build_row
-  jsr row_addr
-  lda #32
-  jsr vb_header
   ldx #0
-@c:
-  lda rowbuf,x
-  jsr vb_byte
-  inx
-  cpx #32
-  bne @c
-  jsr wait_frame
+  jsr box_row
   inc rr
   lda rr
   cmp #BOX_BOT+1
-  bne @row
-  lda #16
-  ldx #$23
-  ldy #$E8
-  jsr vb_header
-  lda #5
-  sta at_y
-@ay:
-  lda #0
-  sta at_x
-@ax:
-  jsr attr_byte
-  jsr vb_byte
-  inc at_x
-  lda at_x
-  cmp #8
-  bne @ax
-  inc at_y
-  lda at_y
-  cmp #7
-  bne @ay
-  jsr wait_frame
+  bne :-
+  lda #1
+  jsr box_attr
   lda #0
   sta box_open
   rts
@@ -1560,8 +2408,11 @@ close_box:
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80
-text_lo:  .byte $A3, $E3, $23     ; rows 21, 23, 25 at column 3
-text_hi:  .byte $22, $22, $23
+quad_clear: .byte $FC, $F3, $CF, $3F
+pal_quad: .byte 0, 1, 2, 3, 0, 4, 8, 12, 0, 16, 32, 48, 0, 64, 128, 192
+box_l:    .byte 1, 4, 6           ; top, middle, bottom
+box_m:    .byte 2, T_SPACE, 7
+box_r:    .byte 3, 5, 8
 
 ; Same 32 bytes are copied to the end of every data bank by the web app,
 ; so a reset lands here whatever bank happens to be mapped at $C000.
