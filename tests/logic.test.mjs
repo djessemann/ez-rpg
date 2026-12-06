@@ -112,9 +112,9 @@ test("ask yes/no: no turns the switch off, and so does B", () => {
   assert.equal(sw4(e), 0, "B turned it off");
 });
 
-test("Start opens the pause menu; status shows the hero's name; B closes it all", () => {
+test("Start opens the pause menu; status shows the leader's name; B closes it all", () => {
   const p = clone(STARTER);
-  p.chars[0].name = "Rin";
+  p.party[0].name = "Rin";
   const e = boot(p);
   e.frames(10);
   const before = e.fb.slice(), f0 = e.ram("frame");

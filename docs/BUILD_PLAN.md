@@ -334,6 +334,11 @@ enemies and a big one, win, level up all 3 members, cast a spell, and lose.
 This is the biggest phase. Split it: (a) the party fights one enemy and
 wins, (b) groups, spells, zones, level ups, running away.
 
+Progress:
+- Step 1 (done): classes (name, look) and the party of 3 (name, class) in a
+  new **party** tab. The party walks in a line behind the leader; crowded
+  rows blink. The sample has a hero, a soldier and a mage.
+
 Also add the playtest debug tool **max stats** here.
 
 ---

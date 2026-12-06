@@ -61,8 +61,11 @@ export function removeTile(p, i) {
 }
 
 export function removeChar(p, i) {
-  if (i === 0) return "The hero can't be removed.";
+  if (p.chars.length <= 1) return "A game needs at least one character.";
+  const cls = p.classes.find((c) => c.char === i);
+  if (cls) return `The class "${cls.name}" uses this look. Give it another look first (party tab).`;
   p.chars.splice(i, 1);
+  for (const c of p.classes) if (c.char > i) c.char--;
   eachPage(p, (pg) => {
     if (pg.char === i) pg.char = null;
     else if (pg.char > i) pg.char--;
@@ -93,6 +96,27 @@ export function removeEvent(map, i) {
   }
 }
 
+// ---------- party and classes ----------
+
+export const PARTY_SIZE = 3;
+// the look (character) a party member walks around as
+export const memberChar = (p, k) => p.classes[p.party[k].cls]?.char ?? 0;
+
+export function addClass(p) {
+  if (p.classes.length >= LIMITS.classes) return `A game can have up to ${LIMITS.classes} classes.`;
+  p.classes.push({ name: `class ${p.classes.length + 1}`, char: 0 });
+  return null;
+}
+
+export function removeClass(p, i) {
+  if (p.classes.length <= 1) return "A game needs at least one class.";
+  const k = p.party.findIndex((m) => m.cls === i);
+  if (k >= 0) return `${p.party[k].name || "A party member"} is this class. Change their class first.`;
+  p.classes.splice(i, 1);
+  for (const m of p.party) if (m.cls > i) m.cls--;
+  return null;
+}
+
 export function switchName(p, n) { return p.switches[n] || `switch ${n + 1}`; }
 export function counterName(p, n) { return p.variables[n] || `counter ${n + 1}`; }
 
@@ -107,7 +131,14 @@ export function normalize(p) {
     m.w ??= LIMITS.mapW;          // v1 maps were always one screen
     m.h ??= LIMITS.mapH;
   }
-  p.version = 3;
+  // v4: classes and a party of 3. Older projects get one class with the
+  // old hero's look, and three members of it.
+  if (!p.classes?.length) p.classes = [{ name: "hero", char: 0 }];
+  p.party ??= [];
+  const names = [p.chars[0]?.name || "hero", "ally", "friend"];
+  for (let k = p.party.length; k < PARTY_SIZE; k++) p.party.push({ name: names[k], cls: 0 });
+  p.party.length = PARTY_SIZE;
+  p.version = 4;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

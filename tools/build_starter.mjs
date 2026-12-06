@@ -52,6 +52,8 @@ function character(name, pal, f) {
 }
 
 const hero = frames("art/starter/hero.txt");
+const soldier = frames("art/starter/soldier.txt");
+const mage = frames("art/starter/mage.txt");
 
 // villager: same body, black hair instead of the helmet
 const hairRows = { down_0: 4, up_0: 8, right_0: 4, right_1: 4 };
@@ -69,6 +71,8 @@ const chars = [
   character("villager", 1, villager),
   character("elder", 2, elder),
   character("sister", 3, villager),
+  character("soldier", 1, soldier),
+  character("mage", 3, mage),
 ];
 
 // ---- maps ----
@@ -153,7 +157,7 @@ for (let i = 0; i < field.length; i++) if (field[i] === T.tree && (
 
 const project = {
   format: "ez-rpg",
-  version: 3,
+  version: 4,
   title: "my rpg",
   palettes: {
     bg: [[0x0f, 0x00, 0x10, 0x30], [0x0f, 0x09, 0x1a, 0x29], [0x0f, 0x01, 0x11, 0x21], [0x0f, 0x07, 0x17, 0x37]],
@@ -161,6 +165,8 @@ const project = {
   },
   tiles,
   chars,
+  classes: [{ name: "hero", char: 0 }, { name: "soldier", char: 4 }, { name: "mage", char: 5 }],
+  party: [{ name: "ARIN", cls: 0 }, { name: "BRUNO", cls: 1 }, { name: "CORA", cls: 2 }],
   switches: ["talked to elder", "answered the field question", "likes the field"],
   variables: ["times talked to the kid"],
   start: { map: 0, x: 8, y: 8, dir: "down" },

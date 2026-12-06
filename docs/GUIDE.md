@@ -16,12 +16,13 @@ You make a game by drawing it and filling in boxes. When you're done, ez-rpg
 turns it into a real NES game file (a `.nes` ROM). That file runs in any NES
 emulator, and on a real NES with a flash cart.
 
-The app has four tabs along the top:
+The app has five tabs along the top:
 
 | tab | what it's for |
 |---|---|
 | **map** | paint the world, place people and events, pick where the hero starts |
 | **art** | draw map tiles and characters, choose colors |
+| **party** | name your 3 heroes, pick their classes and looks |
 | **play** | play your game right now, on the page |
 | **game** | name your game, export it, save or open project files |
 
@@ -238,8 +239,10 @@ saves space (see "Limits" below).
 
 ### Characters
 
-Each character is 16x16 pixels with 3 colors plus see-through. The first
-character is always **the hero**.
+Each character is 16x16 pixels with 3 colors plus see-through. Party members
+get their looks from their class (see "Party tab" below); a look a class
+uses can't be deleted. Under each character it says which classes and maps
+use it.
 
 - Each character faces 4 ways (down, up, left, right), and each way has
   **2 steps** that swap as they walk. The little preview animates them.
@@ -272,14 +275,32 @@ file you'd export, so what you see is what you get.
 | B | **B** | Z |
 | menu (Start) | **start** | Enter |
 
-Start opens a small menu. For now it has **STATUS**, which shows the hero's
-name (the name of the first character in the art tab). Levels and HP come
-with battles. B or Start closes it.
+Start opens a small menu. For now it has **STATUS**, which shows the
+leader's name. Levels and HP come with battles. B or Start closes it.
+
+Your party of 3 walks in a line behind the leader. After a door they start
+stacked on the leader's spot and spread out as you walk.
 
 Tap **restart** to start over from the beginning. There's no sound yet.
 
 If something in your project is broken, the play tab shows a message instead
 of the game. It tells you what to fix.
+
+---
+
+## Party tab
+
+Your party is always **3** people. The first one leads; the other two walk
+behind in order.
+
+- **party** (left): each member's **name** (up to 8 letters, shown in menus)
+  and **class**.
+- **classes** (right): up to 8. A class is a kind of fighter, like
+  "soldier" or "mage". Pick its **look**: the character it walks around as.
+  Draw new looks in the art tab first.
+
+You can't delete a class someone in the party has, or the last class. Stats,
+levels and spells for classes come with battles.
 
 ---
 
@@ -327,8 +348,10 @@ The NES is small. These are the current limits:
 | map size | 16 x 15 up to 128 x 128 tiles |
 | map tiles | 64 |
 | unique 8x8 quarters across all map tiles | 128 |
-| characters (including the hero) | 32 |
-| different character looks on one map | 5 |
+| characters | 32 |
+| classes | 8 |
+| party members | always 3 |
+| different character looks on one map | 5 (the party doesn't count) |
 | people + events per map | 32 |
 | pages per event | 8 |
 | switches | 128 |
@@ -340,8 +363,9 @@ The NES is small. These are the current limits:
 If you hit the 8x8 quarters limit, make tiles share more of the same art,
 like using the same plain grass quarter in several tiles.
 
-More than 4 people standing in the same row will make some of them flicker
-or vanish. That's a real NES limit. Spread people out.
+When more than 4 people stand in the same row (your party counts), they take
+turns blinking. That's a real NES limit: it can only show 4 people side by
+side. Spread people out if the blinking bothers you.
 
 ---
 

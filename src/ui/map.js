@@ -2,7 +2,7 @@
 import { h, select, seg, num, split } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS, mapLooks } from "../core/export.js";
-import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName } from "../core/project.js";
+import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 
 export function renderMapTab(root, app) {
@@ -216,7 +216,7 @@ function drawMapCell(ctx, p, map, v, tiles, x, y) {
     if (v.tool === "event" && v.event === i) { ctx.strokeStyle = "#fff"; ctx.strokeRect(X + 0.5, Y + 0.5, 15, 15); }
   });
   if (p.start.map === p.maps.indexOf(map) && p.start.x === x && p.start.y === y) {
-    const hero = p.chars[0];
+    const hero = p.chars[memberChar(p, 0)];
     drawSprite(ctx, hero.frames[p.start.dir][0], p.palettes.spr[hero.pal], X, Y);
   }
   if (v.tool === "event" && v.event == null && v.cell && v.cell.x === x && v.cell.y === y) {

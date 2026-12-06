@@ -42,12 +42,14 @@ H_STARTX   = HDR+7
 H_STARTY   = HDR+8
 H_STARTDIR = HDR+9
 H_BGCHR    = HDR+10     ; far ptr: bank, lo, hi
-H_SPRCHR   = HDR+13     ; far ptr: the hero's tiles (512 bytes)
+H_SPRCHR   = HDR+13     ; far ptr: the leader's tiles (512 bytes)
 H_METATILE = HDR+16
 H_MAPTABLE = HDR+19
 H_SPRPAL   = HDR+22     ; 16 bytes
-H_CHARPAL  = HDR+38     ; 8 bytes: byte 0 = hero palette, rest 0
-H_NAME     = HDR+46     ; hero's name, up to 8 characters, 0-ended (9 bytes)
+H_CHARPAL  = HDR+38     ; 8 bytes: party palettes (leader, 2nd, 3rd), rest 0
+H_NAME     = HDR+46     ; party names, 3 x 9 bytes (up to 8 characters, 0-ended)
+H_PARTY1   = HDR+73     ; far ptr: 2nd party member's tiles (512 bytes)
+H_PARTY2   = HDR+76     ; far ptr: 3rd party member's tiles
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0
@@ -256,6 +258,15 @@ switches:  .res 16      ; 128 on/off switches
 vars:      .res 16      ; 16 variables, 0-255
 char_pal:  .res 8
 pal_ram:   .res 32      ; the map's colors before fading
+fl_x:      .res 2       ; the 2nd and 3rd party members, walking behind
+fl_y:      .res 2
+fl_dir:    .res 2
+fl_mdir:   .res 2       ; direction of their current step, $FF = standing
+dr_n:      .res 1       ; build_oam: people to draw, current, first, drawn
+dr_i:      .res 1
+dr_rot:    .res 1
+dr_cnt:    .res 1
+dr_k:      .res 1
 
 .segment "CODE"
 
@@ -592,7 +603,25 @@ load_chr:
   sta ptr
   lda H_SPRCHR+2
   sta ptr+1
-  lda H_SPRCHR          ; PPU address continues at $1000: hero in slot 0
+  lda H_SPRCHR          ; PPU address continues at $1000: leader in slot 0
+  ldx #2
+  jsr copy_pages
+  lda #0                ; then the 2nd and 3rd members in slots 1 and 2
+  jsr bankswitch
+  lda H_PARTY1+1
+  sta ptr
+  lda H_PARTY1+2
+  sta ptr+1
+  lda H_PARTY1
+  ldx #2
+  jsr copy_pages
+  lda #0
+  jsr bankswitch
+  lda H_PARTY2+1
+  sta ptr
+  lda H_PARTY2+2
+  sta ptr+1
+  lda H_PARTY2
   ldx #2
   jmp copy_pages
 
@@ -703,6 +732,7 @@ load_map:
   lda (map_ptr),y
   sta map_h
   jsr load_looks
+  jsr party_place
 
   ; max camera = (size - screen) * 16
   lda map_w
@@ -1890,49 +1920,136 @@ build_oam:
   lsr a
   and #1
   sta anim
+  ; People: 0 the leader, 1-2 the party, 3+ the map's events. Each frame
+  ; starts one further along the list, so when more than 4 stand side by
+  ; side (8 sprites on a line) a different one drops out each frame: they
+  ; blink instead of vanishing.
+  lda ev_count
+  clc
+  adc #3
+  sta dr_n
+  inc dr_rot
+  lda dr_rot
+  cmp dr_n
+  bcc :+
+  lda #0
+  sta dr_rot
+:
+  sta dr_i
+  lda #0
+  sta dr_cnt
+  tay
+@ent:
+  ldx dr_i
+  jsr draw_ent
+  lda dr_cnt
+  cmp #16               ; all 64 sprites used
+  beq @done
+  inc dr_i
+  lda dr_i
+  cmp dr_n
+  bcc :+
+  lda #0
+  sta dr_i
+:
+  cmp dr_rot
+  bne @ent
+  lda #$FF              ; hide the rest
+@h:
+  sta oam,y
+  iny
+  iny
+  iny
+  iny
+  bne @h
+@done:
+  rts
 
-  ; hero: screen = world - camera
+; X = person (0 leader, 1-2 party, 3+ event), Y = OAM offset.
+draw_ent:
+  cpx #3
+  bcc :+
+  jmp @npc
+:
+  cpx #0
+  bne @fol
+  ; leader: screen = world - camera
   lda hx
-  sec
-  sbc cam_x
   sta sx
   lda hx+1
-  sbc cam_x+1
   sta sx+1
   lda hy
-  sec
-  sbc cam_y
   sta sy
   lda hy+1
-  sbc cam_y+1
   sta sy+1
+  jsr to_screen
   lda pdir
   asl a
   ora anim
   asl a
   asl a
-  sta spr_tile          ; (dir*2 + anim) * 4, character 0
+  sta spr_tile          ; (dir*2 + anim) * 4, slot 0
   lda char_pal
   sta spr_attr
-  ldy #0
-  jsr draw_meta
-
-  ldx #0
-@npc:
-  cpx ev_count
-  bne :+
-  jmp @hide
-:
-  cpy #0                ; all 64 sprites used
-  bne :+
+  jmp dr_meta
+@fol:
+  dex
+  stx dr_k
+  jsr fl_hidden
+  bcc :+
   rts
 :
+  ldx dr_k
+  lda fl_x,x
+  sta sx
+  lda fl_y,x
+  sta sy
+  jsr tile_px
+  ldx dr_k
+  lda moving
+  beq @fs
+  lda fl_mdir,x
+  bmi @fs
+  tax
+  lda dir_dx,x
+  jsr dstep
+  ldx #0
+  jsr add_off
+  ldx dr_k
+  lda fl_mdir,x
+  tax
+  lda dir_dy,x
+  jsr dstep
+  ldx #2
+  jsr add_off
+@fs:
+  jsr to_screen
+  jsr onscreen
+  bcc :+
+  rts
+:
+  ldx dr_k
+  lda fl_dir,x
+  asl a
+  ora anim
+  asl a
+  asl a
+  ora fl_slot,x         ; slot (k+1) * 32
+  sta spr_tile
+  lda char_pal+1,x
+  sta spr_attr
+  jmp dr_meta
+@npc:
+  txa
+  sec
+  sbc #3
+  tax
+  stx dm_x
   lda ev_spr,x
   cmp #$FF
   bne :+
-  jmp @skip
+  rts
 :
-  stx dm_x
   tax
   lda char_pal,x
   sta spr_attr
@@ -1942,7 +2059,7 @@ build_oam:
   asl a
   asl a
   asl a
-  sta spr_tile          ; character * 32
+  sta spr_tile          ; character slot * 32
   ldx dm_x
   lda ev_dir,x
   asl a
@@ -1952,14 +2069,33 @@ build_oam:
   clc
   adc spr_tile
   sta spr_tile
-  ; screen x = ev_x*16 - cam_x
   lda ev_x,x
   sta sx
-  lda #0
-  sta sx+1
   lda ev_y,x
   sta sy
+  jsr tile_px
+  ldx dm_x
+  cpx mv_ev             ; walking in a script: add the step offset
+  bne @nooff
+  lda mv_ox
+  ldx #0
+  jsr add_off
+  lda mv_oy
+  ldx #2
+  jsr add_off
+@nooff:
+  jsr to_screen
+  jsr onscreen
+  bcc dr_meta
+  rts
+dr_meta:
+  inc dr_cnt
+  jmp draw_meta
+
+; sx, sy = tile numbers (low bytes) -> pixels (16-bit)
+tile_px:
   lda #0
+  sta sx+1
   sta sy+1
   ldx #4
 :
@@ -1969,29 +2105,41 @@ build_oam:
   rol sy+1
   dex
   bne :-
-  ldx dm_x
-  cpx mv_ev             ; walking in a script: add the step offset
-  bne @nooff
-  lda mv_ox
-  bpl :+
-  dec sx+1
-:
+  rts
+
+; A = signed offset, X = 0 (sx) or 2 (sy): adds it
+add_off:
+  pha
   clc
-  adc sx
-  sta sx
-  bcc :+
-  inc sx+1
-:
-  lda mv_oy
-  bpl :+
-  dec sy+1
-:
-  clc
-  adc sy
-  sta sy
-  bcc @nooff
-  inc sy+1
-@nooff:
+  adc sx,x
+  sta sx,x
+  pla
+  bmi @neg
+  bcc @r
+  inc sx+1,x
+@r:
+  rts
+@neg:
+  bcs @r
+  dec sx+1,x
+  rts
+
+; A = -1, 0 or 1 -> A times step
+dstep:
+  cmp #0
+  beq @r
+  bmi @n
+  lda step
+@r:
+  rts
+@n:
+  lda #0
+  sec
+  sbc step
+  rts
+
+; sx, sy: world -> screen
+to_screen:
   lda sx
   sec
   sbc cam_x
@@ -2006,44 +2154,151 @@ build_oam:
   lda sy+1
   sbc cam_y+1
   sta sy+1
-  ; on screen at all? x in -15..255, y in -15..239
+  rts
+
+; C clear if a 16x16 person at sx, sy shows at all: x -15..255, y -15..239
+onscreen:
   lda sx+1
   beq @xok
   cmp #$FF
-  bne @skip
+  bne @no
   lda sx
   cmp #$F1
-  bcc @skip
+  bcc @no
 @xok:
   lda sy+1
   beq @ylo
   cmp #$FF
-  bne @skip
+  bne @no
   lda sy
   cmp #$F1
-  bcc @skip
-  bcs @draw
+  bcc @no
+  clc
+  rts
 @ylo:
   lda sy
   cmp #240
-  bcs @skip
-@draw:
-  jsr draw_meta
-@skip:
-  inx
-  jmp @npc
-@hide:
+  bcs @no
+  clc
+  rts
+@no:
+  sec
+  rts
+
+; X = party follower (0 = 2nd member, 1 = 3rd). C set when they stand on
+; the same tile as the one ahead of them and neither is walking (after a
+; door, the party starts stacked on the leader): then only the front one
+; is drawn.
+fl_hidden:
+  lda moving
+  beq :+
+  lda fl_mdir,x
+  bpl @show             ; walking a step
+:
+  cpx #0
+  bne @f2
+  lda moving
+  bne @show
+  lda px
+  cmp fl_x
+  bne @show
+  lda py
+  cmp fl_y
+  bne @show
+  sec
+  rts
+@f2:
+  lda moving
+  beq :+
+  lda fl_mdir
+  bpl @show
+:
+  lda fl_x
+  cmp fl_x+1
+  bne @show
+  lda fl_y
+  cmp fl_y+1
+  bne @show
+  sec
+  rts
+@show:
+  clc
+  rts
+
+; The leader starts a step from px, py: each follower steps onto the tile
+; of the one ahead of them.
+party_start:
+  ldx #1
+  lda fl_x
+  sta tmp0
+  lda fl_y
+  sta tmp1
+  jsr fl_aim
+  ldx #0
+  lda px
+  sta tmp0
+  lda py
+  sta tmp1
+; X = follower, tmp0/tmp1 = tile to step onto (next to them, or their own)
+fl_aim:
+  lda tmp0
+  cmp fl_x,x
+  beq @y
+  lda #3                ; right
+  bcs @set
+  lda #2                ; left
+  bne @set
+@y:
+  lda tmp1
+  cmp fl_y,x
+  beq @stay
+  lda #0                ; down
+  bcs @set
+  lda #1                ; up
+@set:
+  sta fl_mdir,x
+  sta fl_dir,x
+  rts
+@stay:
   lda #$FF
-@h:
-  cpy #0
-  beq @done
-  sta oam,y
-  iny
-  iny
-  iny
-  iny
-  jmp @h
-@done:
+  sta fl_mdir,x
+  rts
+
+; The step is over: followers arrive.
+party_end:
+  ldx #1
+@l:
+  ldy fl_mdir,x
+  bmi @n
+  lda fl_x,x
+  clc
+  adc dir_dx,y
+  sta fl_x,x
+  lda fl_y,x
+  clc
+  adc dir_dy,y
+  sta fl_y,x
+  lda #$FF
+  sta fl_mdir,x
+@n:
+  dex
+  bpl @l
+  rts
+
+; After a map loads: the party stands stacked on the leader.
+party_place:
+  ldx #1
+:
+  lda px
+  sta fl_x,x
+  lda py
+  sta fl_y,x
+  lda pdir
+  sta fl_dir,x
+  lda #$FF
+  sta fl_mdir,x
+  dex
+  bpl :-
   rts
 
 ; Y = OAM offset, sx/sy = screen position (signed, 16-bit), spr_tile =
@@ -2118,6 +2373,7 @@ update_player:
   lda #0
   sta step
   sta moving
+  jsr party_end
   ldx pdir
   lda px
   clc
@@ -2174,6 +2430,7 @@ update_player:
   sta moving
   lda #0
   sta step
+  jmp party_start
 @blocked:
   rts
 ; tmp0, tmp1 = metatile. C clear = can walk there.
@@ -2571,6 +2828,7 @@ op_move:
   sta moving
   lda #0
   sta step
+  jsr party_start
 @hf:
   lda step
   clc
@@ -2583,6 +2841,7 @@ op_move:
   lda step
   cmp #16
   bne @hf
+  jsr party_end
   ldy pdir
   lda px
   clc
@@ -3237,6 +3496,7 @@ dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80
 move_block: .byte $80             ; on foot: solid tiles (bit 7)
+fl_slot:   .byte $20, $40
 quad_clear: .byte $FC, $F3, $CF, $3F
 pal_quad: .byte 0, 1, 2, 3, 0, 4, 8, 12, 0, 16, 32, 48, 0, 64, 128, 192
 box_l:    .byte 1, 4, 6           ; top, middle, bottom

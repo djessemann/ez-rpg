@@ -16,7 +16,9 @@ export const LIMITS = {
   maxMapH: 128,
   tiles: 64,          // map tiles (16x16) per project
   pieces: 128,        // unique 8x8 pieces across all map tiles
-  chars: 32,          // character looks (hero is #0)
+  chars: 32,          // character looks
+  classes: 8,
+  name: 8,            // party member names
   looksPerMap: 5,     // looks one map can use (3 more slots are kept for the party)
   events: 32,         // per map
   pages: 8,           // per event
@@ -192,8 +194,14 @@ export function buildRom(project, engine) {
 
   if (!p.tiles?.length) fail("The project has no map tiles.");
   if (p.tiles.length > LIMITS.tiles) fail(`Too many map tiles: ${p.tiles.length} of ${LIMITS.tiles}.`);
-  if (!p.chars?.length) fail("The project needs at least one character (the hero).");
+  if (!p.chars?.length) fail("The project needs at least one character.");
   if (p.chars.length > LIMITS.chars) fail(`Too many characters: ${p.chars.length} of ${LIMITS.chars}.`);
+  if (!p.classes?.length) fail("The project needs at least one class.");
+  if (p.classes.length > LIMITS.classes) fail(`Too many classes: ${p.classes.length} of ${LIMITS.classes}.`);
+  for (const c of p.classes) if (!p.chars[c.char]) fail(`The class "${c.name}" has no look. Pick one in the party tab.`);
+  if (p.party?.length !== 3) fail("The party needs exactly 3 members.");
+  p.party.forEach((m, k) => { if (!p.classes[m.cls]) fail(`Party member ${k + 1} has no class. Pick one in the party tab.`); });
+  const memberChar = (k) => p.classes[p.party[k].cls].char;
   if (!p.maps?.length) fail("The project has no maps.");
   if (p.maps.length > LIMITS.maps) fail(`Too many maps: ${p.maps.length} of ${LIMITS.maps}.`);
 
@@ -220,7 +228,7 @@ export function buildRom(project, engine) {
   }
 
   const blobs = [];
-  const header = blob("header", new Array(55).fill(0));
+  const header = blob("header", new Array(79).fill(0));
   blobs.push(header);
   const bgBlob = blob("background tiles", Array.from(bg));
   const mtBlob = blob("tile table", mt);
@@ -248,7 +256,7 @@ export function buildRom(project, engine) {
     charBlobs.set(c, b);
     return b;
   };
-  const heroBlob = charBlob(0);
+  const partyBlobs = [0, 1, 2].map((k) => charBlob(memberChar(k)));
 
   const bgPal = (p.palettes?.bg ?? []).flat();
   const sprPal = (p.palettes?.spr ?? []).flat();
@@ -331,14 +339,17 @@ export function buildRom(project, engine) {
   if (!p.maps[s.map]) fail("The start position is on a map that doesn't exist.");
   if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 4, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
-  header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: heroBlob },
-    { offset: 16, target: mtBlob }, { offset: 19, target: mapTable });
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 5, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: partyBlobs[0] },
+    { offset: 16, target: mtBlob }, { offset: 19, target: mapTable },
+    { offset: 73, target: partyBlobs[1] }, { offset: 76, target: partyBlobs[2] });
   for (let i = 0; i < 16; i++) h[22 + i] = sprPal[i];
-  h[38] = p.chars[0].pal & 3;
-  // the hero's name (status window): up to 8 characters, 0-ended
-  const name = [...(p.chars[0].name || "hero").slice(0, 8)].map((ch) => { const c = ch.charCodeAt(0); return c >= 0x20 && c < 0x7f ? c : 0x20; });
-  name.forEach((c, i) => { h[46 + i] = c; });
+  // party: palettes, then names (up to 8 characters, 0-ended, 9 bytes each)
+  p.party.forEach((m, k) => {
+    h[38 + k] = p.chars[memberChar(k)].pal & 3;
+    const name = [...(m.name || `member ${k + 1}`).slice(0, LIMITS.name)].map((ch) => { const c = ch.charCodeAt(0); return c >= 0x20 && c < 0x7f ? c : 0x20; });
+    name.forEach((c, i) => { h[46 + k * 9 + i] = c; });
+  });
 
   const used = pack(blobs);
 

@@ -124,6 +124,17 @@ async def main():
         await pg.click(".tabs button:has-text('game')")
         await pg.wait_for_timeout(800)
         await pg.screenshot(path=str(OUT / "ui_game.png"), full_page=True)
+        # party tab: rename a member, change a class's look
+        await pg.click(".tabs button:has-text('party')")
+        await pg.fill("input[aria-label='member 2 name']", "DAX")
+        await pg.press("input[aria-label='member 2 name']", "Enter")
+        await pg.click(".box >> nth=1 >> .picker canvas >> nth=1")
+        await pg.wait_for_timeout(200)
+        await pg.wait_for_timeout(400)
+        saved = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.party[1].name, p.classes[1].char]; })()")
+        assert saved == ["DAX", 1], f"party edits not saved: {saved}"
+        await pg.screenshot(path=str(OUT / "ui_party.png"), full_page=True)
+        print("party tab ok")
         # big map: zoom, and a second finger cancels the stroke and pans
         await pg.click(".tabs button:has-text('map')")
         await pg.click("text=paint")
@@ -164,6 +175,9 @@ async def main():
             await pg.click(".tabs button:has-text('map')")
             await pg.wait_for_timeout(300)
             await pg.screenshot(path=str(OUT / f"ui_bigmap_{name}.png"))
+            await pg.click(".tabs button:has-text('party')")
+            await pg.wait_for_timeout(200)
+            await pg.screenshot(path=str(OUT / f"ui_party_{name}.png"))
         print("\n".join(errs) or "no console errors")
         await b.close()
 

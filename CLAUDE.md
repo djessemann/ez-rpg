@@ -47,7 +47,7 @@ when the editor changes.
 - `src/core/nes.js` — NES colors and canvas drawing.
 - `src/app.js` — shell: state, autosave, tabs, undo keys.
 - `src/core/history.js` — undo/redo for drawing only (map paint, pixel art).
-- `src/ui/map.js`, `art.js`, `play.js`, `game.js` — the four tabs.
+- `src/ui/map.js`, `art.js`, `party.js`, `play.js`, `game.js` — the five tabs.
 - `vendor/jsnes/` — emulator (Apache-2.0), used for playtest and tests.
 - `tools/sprite_tool.py` — preview art grids as PNGs before shipping them.
 - `icons/` — app icons and social image, built by `python3 tools/build_icons.py`

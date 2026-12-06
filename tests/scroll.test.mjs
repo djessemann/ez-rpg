@@ -11,13 +11,14 @@ import { clone, normalize, resizeMap } from "../src/core/project.js";
 
 const W = 128, H = 128;
 
-// Every tile walkable, the hero invisible (so sprite animation can't differ),
+// Every tile walkable, the party invisible (so sprite animation and where
+// the party stands can't differ),
 // and a busy pattern that uses all four palettes.
 function bigProject() {
   const p = clone(STARTER);
   p.tiles.forEach((t) => { t.solid = false; });
   const blank = "0".repeat(256);
-  p.chars[0].frames = { down: [blank, blank], up: [blank, blank], left: [blank, blank], right: [blank, blank] };
+  for (const c of p.classes) p.chars[c.char].frames = { down: [blank, blank], up: [blank, blank], left: [blank, blank], right: [blank, blank] };
   const cells = [];
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) cells.push((x * 7 + y * 3 + ((x * y) >> 3)) % p.tiles.length);

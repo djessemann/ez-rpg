@@ -91,5 +91,5 @@ The user guide is `docs/GUIDE.md`.
 - Up to 32 events per map, 32 characters (5 looks per map), 64 map tiles, 128 unique 8x8
   pieces across all map tiles.
 - Text box always uses map palette 1 (backdrop color + its last color).
-- More than 4 characters on one horizontal line will make sprites drop out.
+- More than 4 characters on one horizontal line take turns blinking.
 - No sound yet.

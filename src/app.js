@@ -6,6 +6,7 @@ import { renderMapTab } from "./ui/map.js";
 import { renderArtTab } from "./ui/art.js";
 import { renderPlayTab, stopPlay } from "./ui/play.js";
 import { renderGameTab } from "./ui/game.js";
+import { renderPartyTab } from "./ui/party.js";
 
 const LS_KEY = "ez-rpg-v1";
 
@@ -56,7 +57,7 @@ export const app = {
   render: () => render(),
 };
 
-const TABS = [["map", "map"], ["art", "art"], ["play", "play"], ["game", "game"]];
+const TABS = [["map", "map"], ["art", "art"], ["party", "party"], ["play", "play"], ["game", "game"]];
 const root = document.getElementById("app");
 
 function render() {
@@ -69,7 +70,7 @@ function render() {
       h("div", { class: "tabs" }, TABS.map(([k, label]) =>
         h("button", { class: app.tab === k ? "on" : "", onClick: () => { app.tab = k; render(); } }, label)))),
     body);
-  ({ map: renderMapTab, art: renderArtTab, play: renderPlayTab, game: renderGameTab })[app.tab](body, app);
+  ({ map: renderMapTab, art: renderArtTab, party: renderPartyTab, play: renderPlayTab, game: renderGameTab })[app.tab](body, app);
 }
 
 // Ctrl/Cmd+Z = undo, Shift+Ctrl/Cmd+Z or Ctrl+Y = redo. Text boxes keep their own undo.

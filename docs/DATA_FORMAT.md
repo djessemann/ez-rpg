@@ -18,19 +18,21 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | offset | size | meaning |
 |---|---|---|
 | 0 | 4 | `"EZRP"` |
-| 4 | 1 | format version (4) |
+| 4 | 1 | format version (5) |
 | 5 | 1 | map count |
 | 6 | 1 | start map |
 | 7 | 1 | start x |
 | 8 | 1 | start y |
 | 9 | 1 | start direction (0 down, 1 up, 2 left, 3 right) |
 | 10 | 3 | far ptr: background tiles (4096 bytes, CHR $0000) |
-| 13 | 3 | far ptr: the hero's tiles (512 bytes) |
+| 13 | 3 | far ptr: the party leader's tiles (512 bytes, slot 0) |
 | 16 | 3 | far ptr: tile table |
 | 19 | 3 | far ptr: map table |
 | 22 | 16 | character palettes (4 x 4 NES colors) |
-| 38 | 8 | byte 38: the hero's palette number (0-3); the rest are 0 |
-| 46 | 9 | the hero's name: up to 8 ASCII characters, 0-ended (status window) |
+| 38 | 8 | bytes 38-40: palette numbers (0-3) of party members 1-3; the rest are 0 |
+| 46 | 27 | party names, 9 bytes each: up to 8 ASCII characters, 0-ended |
+| 73 | 3 | far ptr: 2nd party member's tiles (slot 1) |
+| 76 | 3 | far ptr: 3rd party member's tiles (slot 2) |
 
 ## Background tiles (pattern table 0)
 
@@ -47,19 +49,29 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 
 Each character used anywhere in the game is stored once as 512 bytes: 32
 tiles, direction (down, up, left, right) `* 8`, step (0, 1) `* 4`, then the
-four 8x8 quarters TL, TR, BL, BR. Up to 32 characters; character 0 is the
-hero.
+four 8x8 quarters TL, TR, BL, BR. Up to 32 characters. The party's looks
+come from their classes.
 
 Pattern table 1 holds 8 **slots** of 32 tiles (slot `s` at `$1000 + s *
 $200`):
 
 | slot | holds |
 |---|---|
-| 0 | the hero, loaded at power-on |
-| 1-2 | kept for the other two party members (phase 3) |
+| 0 | the party leader, loaded at power-on |
+| 1-2 | the 2nd and 3rd party members, loaded at power-on |
 | 3-7 | the current map's looks, loaded when the map loads |
 
 `char_pal` (8 bytes of RAM) holds each slot's palette number.
+
+**The party on the map** (engine only, no data): `fl_x/fl_y/fl_dir` hold the
+2nd and 3rd members' tiles. When the leader starts a step, each follower
+steps onto the tile of the one ahead (`party_start`); they arrive with the
+leader (`party_end`). After a map loads they stand stacked on the leader
+and a stacked follower isn't drawn. Followers never block anyone.
+
+**Blinking:** `build_oam` draws people in a list (leader, 2nd, 3rd, then the
+map's events) starting one further along each frame, so when more than 8
+sprites share a line a different person drops out each frame.
 
 ## Tile table
 

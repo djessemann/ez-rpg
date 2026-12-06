@@ -140,7 +140,9 @@ function tilesPanel(stage, side, app) {
 // Which maps a character appears on. Each map can use 5 different looks.
 function usedOn(p, c) {
   const names = p.maps.filter((m) => mapLooks(m).includes(c)).map((m) => m.name);
-  return names.length ? `used on: ${names.join(", ")}` : "not used on any map yet";
+  const classes = p.classes.filter((k) => k.char === c).map((k) => k.name);
+  return [classes.length && `look of class: ${classes.join(", ")}`,
+    names.length ? `used on: ${names.join(", ")}` : !classes.length && "not used on any map yet"].filter(Boolean).join(". ");
 }
 
 function charsPanel(stage, side, app) {
@@ -168,7 +170,7 @@ function charsPanel(stage, side, app) {
         p.chars.push({ ...clone(ch), name: ch.name + " copy" });
         v.charEdit = p.chars.length - 1; commit();
       } }, "duplicate"),
-      h("button", { class: "btn sm", disabled: v.charEdit === 0, onClick: () => {
+      h("button", { class: "btn sm", disabled: p.chars.length <= 1, onClick: () => {
         if (!confirm(`Delete "${ch.name}"? Events using it become invisible.`)) return;
         const err = removeChar(p, v.charEdit);
         if (err) return alert(err);
@@ -188,9 +190,8 @@ function charsPanel(stage, side, app) {
 
   side.append(h("div", { class: "box" },
     h("div", { class: "row" },
-      h("input", { type: "text", class: "grow", value: ch.name, onChange: (e) => { ch.name = e.target.value.slice(0, 24) || ch.name; commit(); } }),
-      v.charEdit === 0 && h("span", { class: "hint" }, "(the hero)")),
-    v.charEdit > 0 && h("p", { class: "hint" }, usedOn(p, v.charEdit)),
+      h("input", { type: "text", class: "grow", value: ch.name, onChange: (e) => { ch.name = e.target.value.slice(0, 24) || ch.name; commit(); } })),
+    h("p", { class: "hint" }, usedOn(p, v.charEdit)),
     h("div", { class: "row", style: "margin-top:8px" }, "palette", palettePicker(p.palettes.spr, ch.pal, (i) => { ch.pal = i; commit(); }, true)),
     h("div", { class: "row", style: "margin-top:8px" },
       seg(DIRS.map((d) => [d, d]), v.dir, (d) => { v.dir = d; app.render(); }),
