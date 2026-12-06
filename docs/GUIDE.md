@@ -55,7 +55,31 @@ The menu at the top picks which map you're working on.
 - **delete** removes it. You can't delete the map the game starts on, or a
   map that a door still leads to. Fix those first.
 
-Each map is one screen: 16 tiles across and 15 tiles down.
+### Map size
+
+A new map is one screen: 16 tiles across and 15 tiles down. To make it
+bigger, type a new width and height next to **size** and tap **resize**.
+Maps can be up to 128 x 128, so one map can hold a whole world, like the
+original Dragon Quest overworld. In the game, the screen scrolls as the hero
+walks.
+
+Growing a map adds space on the right and bottom, filled with your first
+walkable tile. Shrinking cuts off the right and bottom. People and events in
+the cut-off part are deleted (it asks first). It won't cut off the spot
+where the hero starts or where a door leads; move those first. Resizing
+clears undo.
+
+### Moving around a big map
+
+- **zoom −**, **fit** and **zoom +** under the map. **fit** shows the whole
+  map at once.
+- On iPad: two fingers drag the map around, and pinch to zoom. One finger
+  paints. If you put a second finger down mid-stroke, that stroke is
+  cancelled, so panning never leaves stray paint.
+- On a laptop: scroll to move around. Hold Ctrl (Cmd on a Mac) and scroll
+  to zoom.
+- With a mouse, the spot under the pointer (like "12, 30") shows next to
+  the zoom buttons. Handy for doors.
 
 ### The three tools
 
@@ -107,7 +131,7 @@ Every person or event has these settings:
 
 Tip: to find the x and y of a spot for "go to map," switch to that map and
 tap an empty spot with the people + events tool. It shows "empty spot x, y."
-Top left is 0, 0. Bottom right is 15, 14.
+Top left is 0, 0. With a mouse, just point at the spot.
 
 ### Pages: making things change
 
@@ -256,12 +280,12 @@ The NES is small. These are the current limits:
 
 | thing | limit |
 |---|---|
-| maps | 80 |
-| map size | 16 x 15 tiles (one screen) |
+| maps | 64 |
+| map size | 16 x 15 up to 128 x 128 tiles |
 | map tiles | 64 |
 | unique 8x8 quarters across all map tiles | 128 |
 | characters (including the hero) | 8 |
-| people + events per map | 15 |
+| people + events per map | 32 |
 | pages per event | 8 |
 | switches | 64 |
 | text | 26 letters per line, 3 lines per box |
@@ -315,8 +339,8 @@ or vanish. That's a real NES limit. Spread people out.
 | message | what to do |
 |---|---|
 | "Map tiles use too many unique 8x8 pieces" | Reuse art between tiles, or delete tiles you don't use. |
-| "...has N events; the limit is 15" | Remove some people or events from that map. |
-| "'go to map' position is off the map" | Fix the x and y in that step. x is 0-15, y is 0-14. |
+| "...has N people and events; the limit is 32" | Remove some people or events from that map. |
+| "'go to map' position is off the map" | Fix the x and y in that step. x and y must be inside the map it goes to. |
 | "A 'go to map' command still leads here" | Change the doors that lead to the map before deleting it. |
 | "This is where the game starts" | Use the **start** tool on another map before deleting this one. |
 | "The game is too big" | Remove maps or long text. |

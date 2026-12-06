@@ -104,6 +104,46 @@ async def main():
         await pg.click(".tabs button:has-text('game')")
         await pg.wait_for_timeout(800)
         await pg.screenshot(path=str(OUT / "ui_game.png"), full_page=True)
+        # big map: zoom, and a second finger cancels the stroke and pans
+        await pg.click(".tabs button:has-text('map')")
+        await pg.click("text=paint")
+        await pg.select_option("select >> nth=0", label="field")
+        await pg.wait_for_timeout(400)
+        await pg.screenshot(path=str(OUT / "ui_bigmap.png"), full_page=True)
+        width = lambda: pg.evaluate("document.querySelector('canvas.mapcv').getBoundingClientRect().width")
+        w0 = await width()
+        await pg.click("button:has-text('zoom +')")
+        assert await width() > w0, "zoom + didn't zoom"
+        await pg.click("button:has-text('fit')")
+        await pg.wait_for_timeout(100)
+        fit = await pg.evaluate("(() => { const c = document.querySelector('canvas.mapcv').getBoundingClientRect(), v = document.querySelector('.mapview').getBoundingClientRect(); return c.width <= v.width && c.height <= v.height; })()")
+        assert fit, "fit doesn't show the whole map"
+        await pg.click("button:has-text('zoom +')")
+        await pg.click("button:has-text('zoom +')")
+        before = await snap("canvas.mapcv")
+        pinched = await pg.evaluate("""(() => {
+          const cv = document.querySelector('canvas.mapcv'), view = document.querySelector('.mapview');
+          const r = cv.getBoundingClientRect(), vr = view.getBoundingClientRect();
+          const x = vr.left + 100, y = vr.top + 100;
+          const ev = (type, id, cx, cy) => cv.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: cx, clientY: cy, bubbles: true, isPrimary: id === 1 }));
+          const w0 = r.width, s0 = view.scrollLeft;
+          ev('pointerdown', 1, x, y); ev('pointermove', 1, x + 40, y);     // starts painting
+          ev('pointerdown', 2, x + 120, y);                                // second finger
+          ev('pointermove', 1, x - 20, y); ev('pointermove', 2, x + 200, y);  // spread = pinch out
+          ev('pointerup', 1, x - 20, y); ev('pointerup', 2, x + 200, y);
+          return { zoomed: cv.getBoundingClientRect().width > w0 };
+        })()""")
+        await pg.wait_for_timeout(200)
+        assert pinched["zoomed"], "pinch didn't zoom"
+        assert await snap("canvas.mapcv") == before, "a two-finger gesture left paint behind"
+        assert await pg.locator("button:has-text('undo')").is_disabled(), "a two-finger gesture recorded an undo step"
+        print("big map zoom + pinch ok")
+        for name, vw, vh in [("laptop", 1440, 900), ("ipad", 1180, 820), ("phone", 375, 740)]:
+            await pg.set_viewport_size({"width": vw, "height": vh})
+            await pg.click(".tabs button:has-text('game')")
+            await pg.click(".tabs button:has-text('map')")
+            await pg.wait_for_timeout(300)
+            await pg.screenshot(path=str(OUT / f"ui_bigmap_{name}.png"))
         print("\n".join(errs) or "no console errors")
         await b.close()
 

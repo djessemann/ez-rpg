@@ -29,7 +29,8 @@
     /* finger-sized targets for iPad */
     .btn.sm { padding: 9px 12px; font-size: 13px; }
     .seg button { padding: 9px 12px; font-size: 13px; }
-    .stage .mapcv, .stage .screen { max-width: calc((100vh - 110px) * 256 / 240); }
+    .stage .screen { max-width: calc((100vh - 110px) * 256 / 240); }
+    .mapview { max-height: calc(100vh - 170px); }
     .stage .pixcv { max-width: min(100%, calc(100vh - 170px)); }
   }
   @media (max-width: 899px) {
@@ -53,7 +54,7 @@
   select { padding: 7px 6px; font-size: 13px; max-width: 100%; }
   input[type=text] { padding: 7px 8px; width: 100%; }
   textarea { padding: 8px; width: 100%; min-height: 72px; resize: vertical; font-size: 13px; }
-  .num { width: 54px; text-align: center; padding: 7px 4px; }
+  input.num, .num { width: 54px; text-align: center; padding: 7px 4px; }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
   .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .grow { flex: 1; min-width: 0; }
@@ -66,7 +67,7 @@
   .seg button + button { border-left-width: 0; }
   .seg button.on { background: var(--ink); color: #000; font-weight: 700; }
   canvas.px { image-rendering: pixelated; image-rendering: crisp-edges; display: block; touch-action: none; }
-  .mapcv { width: 100%; border: 1px solid var(--line); }
+  .mapview { width: fit-content; max-width: 100%; overflow: auto; max-height: 65vh; border: 1px solid var(--line); overscroll-behavior: contain; }
   .picker { display: flex; flex-wrap: wrap; gap: 4px; }
   .picker canvas { width: 40px; height: 40px; border: 1px solid var(--soft); cursor: pointer; }
   .picker canvas.on { border: 2px solid var(--ink); }

@@ -2,10 +2,8 @@
 import { h, select, seg, num, split } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS } from "../core/export.js";
-import { blankMap, removeMap, switchName } from "../core/project.js";
+import { blankMap, removeMap, resizeMap, switchName } from "../core/project.js";
 import { undoButtons } from "./undo.js";
-
-const W = LIMITS.mapW, H = LIMITS.mapH;
 
 export function renderMapTab(root, app) {
   const p = app.project, v = app.view;
@@ -38,12 +36,64 @@ export function renderMapTab(root, app) {
   side.append(h("div", { class: "row", style: "margin-top:10px" },
     seg([["paint", "paint"], ["event", "people + events"], ["start", "start"]], v.tool, (t) => { v.tool = t; rerender(); })));
 
+  // ---- size ----
+  side.append(sizeRow(app, map, v, commit));
+
   // ---- canvas ----
-  const cv = h("canvas", { class: "px mapcv", width: 256, height: 240 });
+  // The canvas holds the whole map at 1 canvas pixel = 1 NES pixel, inside a
+  // scrolling view. Zoom only changes its CSS size. Two fingers pan and pinch
+  // (iPad); Ctrl/Cmd + wheel zooms (laptop).
+  const W = map.w, H = map.h;
+  if (v.zoomMap !== v.map) { v.zoom = null; v.scroll = null; v.zoomMap = v.map; }
+  const cv = h("canvas", { class: "px mapcv", width: W * 16, height: H * 16 });
   const ctx = cv.getContext("2d", { willReadFrequently: true });
-  const draw = () => drawMap(ctx, p, map, v);
-  stage.append(cv);
-  draw();
+  const view = h("div", { class: "mapview" }, cv);
+  const where = h("span", { class: "hint" }, "");
+  stage.append(view);
+  const tiles = tileImages(p, map);
+  const drawCell = (x, y) => drawMapCell(ctx, p, map, v, tiles, x, y);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) drawCell(x, y);
+
+  let scale = 1;
+  const fitScale = () => {
+    const maxH = parseFloat(getComputedStyle(view).maxHeight) || window.innerHeight * 0.65;
+    return Math.min((view.parentElement.clientWidth - 2) / (W * 16), (maxH - 2) / (H * 16));
+  };
+  const setScale = (s) => {
+    scale = Math.max(Math.min(fitScale(), 1), Math.min(8, s));
+    cv.style.width = Math.floor(W * 16 * scale) + "px";
+    cv.style.height = Math.floor(H * 16 * scale) + "px";
+  };
+  const zoomAround = (s, cx, cy) => {        // keep the map point under (cx, cy) still
+    const r = view.getBoundingClientRect();
+    const mx = (view.scrollLeft + cx - r.left) / scale, my = (view.scrollTop + cy - r.top) / scale;
+    setScale(s);
+    view.scrollLeft = mx * scale - (cx - r.left);
+    view.scrollTop = my * scale - (cy - r.top);
+  };
+  const remember = () => { v.zoom = scale; v.scroll = [view.scrollLeft, view.scrollTop]; };
+  requestAnimationFrame(() => {
+    const fit = fitScale();
+    setScale(v.zoom ?? (fit >= 1.5 ? fit : 2));
+    if (v.scroll) [view.scrollLeft, view.scrollTop] = v.scroll;
+    else if (p.start.map === v.map) {          // open big maps centred on the hero
+      view.scrollLeft = (p.start.x * 16 + 8) * scale - view.clientWidth / 2;
+      view.scrollTop = (p.start.y * 16 + 8) * scale - view.clientHeight / 2;
+    }
+  });
+  view.addEventListener("scroll", remember);
+  view.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    zoomAround(scale * Math.pow(1.0015, -e.deltaY), e.clientX, e.clientY);
+    remember();
+  }, { passive: false });
+
+  const zoomBtns = h("div", { class: "row" },
+    h("button", { class: "btn sm", onClick: () => { const r = view.getBoundingClientRect(); zoomAround(scale / 1.5, r.left + r.width / 2, r.top + r.height / 2); remember(); } }, "zoom \u2212"),
+    h("button", { class: "btn sm", onClick: () => { setScale(fitScale()); remember(); } }, "fit"),
+    h("button", { class: "btn sm", onClick: () => { const r = view.getBoundingClientRect(); zoomAround(scale * 1.5, r.left + r.width / 2, r.top + r.height / 2); remember(); } }, "zoom +"),
+    where);
 
   const cellAt = (e) => {
     const r = cv.getBoundingClientRect();
@@ -51,22 +101,70 @@ export function renderMapTab(root, app) {
     const y = Math.floor(((e.clientY - r.top) / r.height) * H);
     return x >= 0 && x < W && y >= 0 && y < H ? { x, y } : null;
   };
-  let painting = false, before = null;
+
+  // Pointers: one finger or the mouse paints / taps. A second finger cancels
+  // the stroke and turns the gesture into pan + pinch.
+  const pts = new Map();
+  let painting = false, before = null, tap = null, pinch = null;
   const paint = (e) => {
     const c = cellAt(e);
     if (!c) return;
     const i = c.y * W + c.x;
-    if (map.cells[i] !== v.tile) { map.cells[i] = v.tile; draw(); }
+    if (map.cells[i] !== v.tile) { map.cells[i] = v.tile; drawCell(c.x, c.y); }
+  };
+  const pinchState = () => {
+    const [a, b] = [...pts.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   };
   cv.addEventListener("pointerdown", (e) => {
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { cv.setPointerCapture(e.pointerId); } catch {}
+    if (pts.size === 2) {
+      if (painting) {                          // undo the half-made stroke
+        painting = false;
+        map.cells = before;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) drawCell(x, y);
+      }
+      tap = null;
+      const st = pinchState();
+      pinch = { ...st, s: scale };
+      return;
+    }
+    if (pts.size > 2 || e.button > 0) return;
     const c = cellAt(e);
     if (!c) return;
     if (v.tool === "paint") {
       painting = true;
       before = map.cells.slice();
-      cv.setPointerCapture(e.pointerId);
       paint(e);
-    } else if (v.tool === "event") {
+    } else tap = { c, x: e.clientX, y: e.clientY };
+  });
+  cv.addEventListener("pointermove", (e) => {
+    const c = cellAt(e);
+    where.textContent = c ? `${c.x}, ${c.y}` : "";
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size === 2) {
+      const st = pinchState();
+      zoomAround(pinch.s * st.d / pinch.d, pinch.x, pinch.y);   // zoom about the start point
+      view.scrollLeft -= st.x - pinch.x;                         // then follow the fingers
+      view.scrollTop -= st.y - pinch.y;
+      pinch = { ...st, s: scale };
+    } else if (painting) paint(e);
+    else if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 12) tap = null;
+  });
+  // Save and record one undo step per stroke, then re-render (updates undo).
+  const end = (e) => {
+    pts.delete(e.pointerId);
+    if (pinch) { if (pts.size === 0) { pinch = null; remember(); } return; }
+    if (painting) {
+      painting = false;
+      if (app.record({ list: "maps", owner: map, obj: map, key: "cells", before, after: map.cells, where: { tab: "map" } })) commit();
+      return;
+    }
+    if (!tap || e.type === "pointercancel") return;
+    const c = tap.c; tap = null;
+    if (v.tool === "event") {
       const idx = map.events.findIndex((ev) => ev.x === c.x && ev.y === c.y);
       v.event = idx >= 0 ? idx : null;
       v.cell = c; v.page = 0;
@@ -75,54 +173,79 @@ export function renderMapTab(root, app) {
       p.start = { ...p.start, map: v.map, x: c.x, y: c.y };
       commit();
     }
-  });
-  cv.addEventListener("pointermove", (e) => { if (painting) paint(e); });
-  // Save and record one undo step per stroke, then re-render (updates undo).
-  const end = () => {
-    if (!painting) return;
-    painting = false;
-    if (app.record({ list: "maps", owner: map, obj: map, key: "cells", before, after: map.cells, where: { tab: "map" } })) commit();
   };
   cv.addEventListener("pointerup", end);
   cv.addEventListener("pointercancel", end);
+  cv.addEventListener("pointerleave", () => { where.textContent = ""; });
 
   // ---- tool panels ----
-  if (v.tool === "paint") { stage.append(undoButtons(app)); side.append(tilePicker(p, v, rerender)); }
+  stage.append(h("div", { class: "row", style: "margin-top:8px;justify-content:space-between" },
+    zoomBtns, v.tool === "paint" ? undoButtons(app) : ""));
+  if (v.tool === "paint") side.append(tilePicker(p, v, rerender));
   else if (v.tool === "event") side.append(eventPanel(p, map, v, commit, rerender));
   else side.append(h("p", { class: "hint" },
     "Tap the map to choose where the hero starts. Facing: ",
     seg([["down", "down"], ["up", "up"], ["left", "left"], ["right", "right"]], p.start.dir, (d) => { p.start.dir = d; commit(); })));
 }
 
-function drawMap(ctx, p, map, v) {
+// One small canvas per tile, in this map's colors, so drawing is a copy.
+function tileImages(p, map) {
   const bg = map.palettes ?? p.palettes.bg;
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const t = p.tiles[map.cells[y * W + x]] ?? p.tiles[0];
-      drawArt(ctx, t.px, bg[t.pal], x * 16, y * 16);
-    }
+  return p.tiles.map((t) => {
+    const c = document.createElement("canvas");
+    c.width = 16; c.height = 16;
+    drawArt(c.getContext("2d", { willReadFrequently: true }), t.px, bg[t.pal], 0, 0);
+    return c;
+  });
+}
+
+// Draw one map cell: the tile, then whoever stands there, then highlights.
+function drawMapCell(ctx, p, map, v, tiles, x, y) {
+  const X = x * 16, Y = y * 16;
+  ctx.drawImage(tiles[map.cells[y * map.w + x]] ?? tiles[0], X, Y);
   map.events.forEach((ev, i) => {
+    if (ev.x !== x || ev.y !== y) return;
     const pg = ev.pages[0];
     const ch = pg && pg.char != null ? p.chars[pg.char] : null;
-    if (ch) drawSprite(ctx, ch.frames.down[0], p.palettes.spr[ch.pal], ev.x * 16, ev.y * 16);
+    if (ch) drawSprite(ctx, ch.frames.down[0], p.palettes.spr[ch.pal], X, Y);
     else {
       ctx.strokeStyle = "#fff"; ctx.setLineDash([2, 2]);
-      ctx.strokeRect(ev.x * 16 + 2.5, ev.y * 16 + 2.5, 11, 11);
+      ctx.strokeRect(X + 2.5, Y + 2.5, 11, 11);
       ctx.setLineDash([]);
     }
-    if (v.tool === "event" && v.event === i) {
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 1;
-      ctx.strokeRect(ev.x * 16 + 0.5, ev.y * 16 + 0.5, 15, 15);
-    }
+    if (v.tool === "event" && v.event === i) { ctx.strokeStyle = "#fff"; ctx.strokeRect(X + 0.5, Y + 0.5, 15, 15); }
   });
-  if (p.start.map === p.maps.indexOf(map)) {
+  if (p.start.map === p.maps.indexOf(map) && p.start.x === x && p.start.y === y) {
     const hero = p.chars[0];
-    drawSprite(ctx, hero.frames[p.start.dir][0], p.palettes.spr[hero.pal], p.start.x * 16, p.start.y * 16);
+    drawSprite(ctx, hero.frames[p.start.dir][0], p.palettes.spr[hero.pal], X, Y);
   }
-  if (v.tool === "event" && v.event == null && v.cell) {
-    ctx.strokeStyle = "#fff";
-    ctx.strokeRect(v.cell.x * 16 + 0.5, v.cell.y * 16 + 0.5, 15, 15);
+  if (v.tool === "event" && v.event == null && v.cell && v.cell.x === x && v.cell.y === y) {
+    ctx.strokeStyle = "#fff"; ctx.strokeRect(X + 0.5, Y + 0.5, 15, 15);
   }
+}
+
+// Map size. Growing adds space on the right and bottom; shrinking cuts it.
+function sizeRow(app, map, v, commit) {
+  const p = app.project;
+  let w = map.w, hh = map.h;
+  const apply = () => {
+    if (w === map.w && hh === map.h) return;
+    const dry = resizeMap(p, v.map, w, hh, true);
+    if (dry.error) { alert(dry.error); return app.render(); }
+    if (dry.lost && !confirm(`${dry.lost} ${dry.lost === 1 ? "person or event is" : "people and events are"} in the part you'd cut off and will be deleted. Resize?`)) return app.render();
+    if ((w < map.w || hh < map.h) && !dry.lost && !confirm("Cut off the right or bottom of the map?")) return app.render();
+    resizeMap(p, v.map, w, hh);
+    app.clearHistory();
+    v.event = null; v.cell = null; v.zoom = null;
+    commit();
+  };
+  return h("div", { class: "row", style: "margin-top:10px" },
+    h("span", { class: "lbl" }, "size"),
+    num(map.w, LIMITS.mapW, LIMITS.maxMapW, (n) => { w = n; }),
+    "x",
+    num(map.h, LIMITS.mapH, LIMITS.maxMapH, (n) => { hh = n; }),
+    h("button", { class: "btn sm", onClick: apply }, "resize"),
+    h("span", { class: "hint" }, `one screen is ${LIMITS.mapW}x${LIMITS.mapH}`));
 }
 
 function tilePicker(p, v, rerender) {
@@ -234,9 +357,13 @@ function commandRow(p, script, c, i, commit, rerender) {
   if (c.op === "warp") {
     return h("div", { class: "cmd" }, head("go to map"),
       h("div", { class: "row" },
-        select(p.maps.map((m, k) => [k, m.name]), c.map, (val) => { c.map = +val; commit(); }),
-        "x", num(c.x, 0, LIMITS.mapW - 1, (n) => { c.x = n; commit(); }),
-        "y", num(c.y, 0, LIMITS.mapH - 1, (n) => { c.y = n; commit(); })));
+        select(p.maps.map((m, k) => [k, m.name]), c.map, (val) => {
+          c.map = +val;
+          c.x = Math.min(c.x, p.maps[c.map].w - 1); c.y = Math.min(c.y, p.maps[c.map].h - 1);
+          commit();
+        }),
+        "x", num(c.x, 0, (p.maps[c.map]?.w ?? LIMITS.mapW) - 1, (n) => { c.x = n; commit(); }),
+        "y", num(c.y, 0, (p.maps[c.map]?.h ?? LIMITS.mapH) - 1, (n) => { c.y = n; commit(); })));
   }
   if (c.op === "switch") {
     return h("div", { class: "cmd" }, head("set switch"),

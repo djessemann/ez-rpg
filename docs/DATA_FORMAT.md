@@ -1,4 +1,4 @@
-# ROM data format (v1)
+# ROM data format (v2)
 
 What `src/core/export.js` writes into PRG banks 0-14 and what
 `engine/engine.asm` reads. Change all three together.
@@ -18,7 +18,7 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | offset | size | meaning |
 |---|---|---|
 | 0 | 4 | `"EZRP"` |
-| 4 | 1 | format version (1) |
+| 4 | 1 | format version (2) |
 | 5 | 1 | map count |
 | 6 | 1 | start map |
 | 7 | 1 | start x |
@@ -50,7 +50,8 @@ Character 0 is the hero.
 ## Tile table
 
 `count`, then per map tile 5 bytes: pieces TL, TR, BL, BR, and props
-(bits 0-1 palette, bit 7 solid). Max 64 map tiles.
+(bits 0-1 palette, bit 7 solid; bits 5-6 reserved for ship and airship
+crossing). Max 64 map tiles.
 
 ## Map table
 
@@ -60,12 +61,41 @@ Character 0 is the hero.
 
 | offset | size | meaning |
 |---|---|---|
-| 0 | 1 | width (16) |
-| 1 | 1 | height (15) |
+| 0 | 1 | width in map tiles (16-128) |
+| 1 | 1 | height in map tiles (15-128) |
 | 2 | 16 | background palettes (4 x 4 colors) |
-| 18 | 1 | event count (max 15) |
-| 19 | 240 | tile ids, row by row |
-| 259 | ... | events |
+| 18 | 1 | flags (0 for now; reserved for map type: town, world, dungeon) |
+| 19 | 1 | event count (max 32) |
+| 20 | height x 3 | far pointer to each row |
+| ... | ... | events |
+
+## Map rows
+
+Each row is compressed on its own, whichever way is shorter:
+
+- `$00`, then `width` tile ids (raw), or
+- `$01`, then (count, tile id) pairs until `width` cells are filled (runs).
+
+Rows are packed into shared chunks of up to 4096 bytes. Identical rows, in
+any map, are stored once and pointed to many times.
+
+## How the engine scrolls
+
+- Nametables use horizontal mirroring: the two screens are stacked, 256 x
+  480 px. That gives 60 tile rows, so a new row is always written
+  off-screen. The 32 tile columns wrap; the one column shared by the left
+  and right edge is hidden by masking the left 8 px. This mask is on only
+  for maps wider than 16.
+- Rows near the camera are unpacked into a ring in cartridge RAM: row `r`
+  lives at `$6000 + (r & 31) * 128`. Any visible cell can be read
+  directly (drawing, walking, attributes).
+- `attr_shadow` (128 bytes of RAM) mirrors both attribute tables, so a
+  palette change for one metatile can update its byte without reading the
+  PPU.
+- VRAM buffer entries: length, address hi, address lo, data. If bit 7 of the
+  length is set, it's a column write (PPU increment 32).
+- Camera = hero - 112 px horizontally and vertically, clamped to the map.
+  The NMI only takes a new scroll together with the VRAM writes for it.
 
 **Event:** x, y, page count, then per page 7 bytes:
 

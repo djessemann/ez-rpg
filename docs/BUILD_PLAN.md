@@ -212,46 +212,41 @@ never confusing. Deletes already ask "are you sure?"
 
 ## Phase 1: Scrolling maps (+ vehicle groundwork)
 
-**Goal:** maps bigger than one screen, with smooth scrolling. Overworlds up
-to 128x128 tiles, other maps up to 64x64. Lay the groundwork for vehicles
-now so they're easy later.
+**Goal:** maps bigger than one screen, with smooth scrolling, up to 128x128
+tiles. Lay the groundwork for vehicles now so they're easy later.
 
-Editor:
-- Map size setting when making or editing a map.
-- Map view that pans and zooms by touch.
-- A map type setting: **town/inside** or **overworld** (overworlds get
-  random battles and vehicles later).
-- Tile setting grows from "walkable / solid" to a short list of who can
-  cross it: walk, ship, airship can land. Only "walk" does anything yet.
+### 1a: Scrolling (done)
+
+- Any map can be 16x15 up to 128x128. The screen scrolls as the hero walks,
+  drawing new rows and columns just before they come into view. The left 8
+  pixels are masked on wide maps to hide the seam (normal on the NES).
+- Map rows are stored compressed (runs of the same tile), and identical rows
+  are stored once. Rows near the camera are unpacked into cartridge RAM.
+- People, events, text boxes and doors work anywhere on a big map.
+- Up to 64 maps and 32 people + events per map.
+- Editor: size setting (grow or cut, with checks), a map view that scrolls,
+  zoom buttons, fit, two-finger pan and pinch on iPad, Ctrl/Cmd + wheel on a
+  laptop, and the cell under the mouse.
+- Starter project: the village now opens onto a 48x40 field with a hut.
+- Old one-screen projects load as 16x15 maps.
+- Tests walk a 128x128 map and compare every pixel against a fresh start at
+  the same spot, plus a long random walk.
+
+### 1b: Still to do
+
 - The game holds up to 32 character looks. Each map uses up to 8 of them
-  (counting the party), and the editor shows which ones.
-
-Engine:
-- Scroll the screen as the hero walks, drawing new rows and columns just
-  before they come into view.
-- Hide NES color-grid glitches at the screen edge (the usual 8-pixel mask).
-- People and events work anywhere on a big map.
-- Big maps are stored compressed and unpacked a row at a time as you walk
-  (DQ1 did the same). A 128x128 map would fill a whole bank otherwise.
-- Load each map's character looks when you enter it.
+  (counting the party), loaded when you enter it. The editor shows which.
+- A map type setting: **town/inside** or **overworld** (overworlds get
+  random battles and vehicles later). The format has a flags byte for it.
+- Tile setting grows from "walkable / solid" to who can cross it: walk,
+  ship, airship can land. Two bits are reserved in the tile props. No
+  editor setting until something uses it (phase 8), so nobody sees a
+  switch that does nothing.
 - Movement code checks "how is the player moving" (on foot today), so ships
   and airships slot in later without a rewrite.
 
-Data format:
-- Real map width and height (today always 16 x 15).
-- Up to 32 events per map (today 15), and up to 64 maps.
-- Compressed map rows.
-- A list of character looks per map.
-- Tile crossing flags (walk, ship, airship land).
-
-The wide layout matters most here: the map editor gets the whole left
-column, with pan and zoom by touch, trackpad and mouse wheel.
-
 Done when: a 128x128 overworld scrolls smoothly in the emulator, doors
-still work, and old one-screen projects still load and play.
-
-Biggest risk: scrolling is the hardest single piece of NES code in this
-plan. Do it first, while the engine is small and easy to test.
+still work, and old one-screen projects still load and play. (Met by 1a.)
 
 ---
 
