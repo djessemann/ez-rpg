@@ -1,0 +1,58 @@
+# Opens the editor in headless Chrome, serving repo files straight from disk
+# (no web server), clicks through every tab and saves screenshots.
+# Usage: python3 tests/ui_check.py OUTDIR
+import asyncio, mimetypes, pathlib, sys
+from playwright.async_api import async_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp")
+BASE = "http://ez-rpg.test/"
+
+async def serve(route):
+    path = ROOT / route.request.url[len(BASE):].split("?")[0]
+    if path.is_file():
+        ctype = "text/javascript" if path.suffix == ".js" else (mimetypes.guess_type(str(path))[0] or "application/octet-stream")
+        await route.fulfill(body=path.read_bytes(), content_type=ctype)
+    else:
+        await route.fulfill(status=404, body="")
+
+async def main():
+    async with async_playwright() as pw:
+        b = await pw.chromium.launch(executable_path="/usr/bin/google-chrome")
+        pg = await b.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        errs = []
+        pg.on("console", lambda m: errs.append(f"{m.type}: {m.text}") if m.type in ("error", "warning") else None)
+        pg.on("pageerror", lambda e: errs.append(f"pageerror: {e}"))
+        await pg.route(BASE + "**", serve)
+        await pg.goto(BASE + "index.html")
+        await pg.wait_for_timeout(800)
+        await pg.screenshot(path=str(OUT / "ui_map.png"), full_page=True)
+        await pg.click("text=people + events")
+        cv = pg.locator("canvas.mapcv")
+        bb = await cv.bounding_box()
+        await pg.mouse.click(bb["x"] + bb["width"] * (11.5 / 16), bb["y"] + bb["height"] * (5.5 / 15))
+        await pg.wait_for_timeout(300)
+        await pg.screenshot(path=str(OUT / "ui_event.png"), full_page=True)
+        await pg.click(".tabs button:has-text('art')")
+        await pg.wait_for_timeout(300)
+        await pg.screenshot(path=str(OUT / "ui_tiles.png"), full_page=True)
+        await pg.click("text=characters")
+        await pg.wait_for_timeout(300)
+        await pg.screenshot(path=str(OUT / "ui_chars.png"), full_page=True)
+        await pg.click("text=palettes")
+        await pg.wait_for_timeout(300)
+        await pg.screenshot(path=str(OUT / "ui_pals.png"), full_page=True)
+        await pg.click(".tabs button:has-text('play')")
+        await pg.wait_for_timeout(1500)
+        await pg.keyboard.down("ArrowRight")
+        await pg.wait_for_timeout(400)
+        await pg.keyboard.up("ArrowRight")
+        await pg.wait_for_timeout(600)
+        await pg.screenshot(path=str(OUT / "ui_play.png"), full_page=True)
+        await pg.click(".tabs button:has-text('game')")
+        await pg.wait_for_timeout(800)
+        await pg.screenshot(path=str(OUT / "ui_game.png"), full_page=True)
+        print("\n".join(errs) or "no console errors")
+        await b.close()
+
+asyncio.run(main())
