@@ -50,6 +50,8 @@ when the editor changes.
 - `src/ui/map.js`, `art.js`, `play.js`, `game.js` — the four tabs.
 - `vendor/jsnes/` — emulator (Apache-2.0), used for playtest and tests.
 - `tools/sprite_tool.py` — preview art grids as PNGs before shipping them.
+- `icons/` — app icons and social image, built by `python3 tools/build_icons.py`
+  from `art/icon/sword.txt`. Don't edit the PNGs by hand.
 
 ## Rules
 
