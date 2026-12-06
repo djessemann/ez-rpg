@@ -1,0 +1,312 @@
+// export.js — turns a project into a playable .nes file.
+//
+// The engine ROM (engine/engine.nes) is the same for every game. This file
+// packs the project into data and writes it into the engine's empty banks.
+// The byte layout is documented in docs/DATA_FORMAT.md. If you change one,
+// change the other, and engine/engine.asm.
+//
+// Pure functions, no DOM: runs in the browser and in node (tests).
+
+import { FONT_HEX } from "./font.js";
+
+export const LIMITS = {
+  mapW: 16,
+  mapH: 15,
+  tiles: 64,          // map tiles (16x16) per project
+  pieces: 128,        // unique 8x8 pieces across all map tiles
+  chars: 8,           // characters (hero is #0)
+  events: 15,         // per map
+  pages: 8,           // per event
+  switches: 64,
+  maps: 80,
+  textCols: 26,
+  textLines: 3,
+};
+
+export const DIRS = ["down", "up", "left", "right"];
+const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4 };
+const BANKS = 15;
+const BANK_SIZE = 0x4000;
+const BANK_DATA = 0x3fe0;        // last 32 bytes hold the reset stub
+const PIECE_BASE = 0x80;          // first BG tile slot for map art
+
+// ---------- tile helpers ----------
+
+// px: string or array of 0-3 values, row-major, `w` wide. Returns 8x8 piece.
+function piece(px, w, x0, y0) {
+  const out = new Array(64);
+  for (let y = 0; y < 8; y++)
+    for (let x = 0; x < 8; x++) out[y * 8 + x] = +px[(y0 + y) * w + x0 + x];
+  return out;
+}
+
+function encodePiece(p) {
+  const b = new Uint8Array(16);
+  for (let y = 0; y < 8; y++)
+    for (let x = 0; x < 8; x++) {
+      const v = p[y * 8 + x];
+      b[y] |= (v & 1) << (7 - x);
+      b[y + 8] |= ((v >> 1) & 1) << (7 - x);
+    }
+  return b;
+}
+
+function fromRows(rows) {   // ["...3....", ...] -> 64 values
+  return rows.join("").split("").map((c) => (c === "." ? 0 : +c));
+}
+
+const BOX = {
+  1: ["........", "........", ".....333", "....3...", "...3....", "...3....", "...3....", "...3...."],
+  2: ["........", "........", "33333333", "........", "........", "........", "........", "........"],
+  3: ["........", "........", "333.....", "...3....", "....3...", "....3...", "....3...", "....3..."],
+  4: ["...3....", "...3....", "...3....", "...3....", "...3....", "...3....", "...3....", "...3...."],
+  5: ["....3...", "....3...", "....3...", "....3...", "....3...", "....3...", "....3...", "....3..."],
+  6: ["...3....", "...3....", "...3....", "...3....", "....3...", ".....333", "........", "........"],
+  7: ["........", "........", "........", "........", "........", "33333333", "........", "........"],
+  8: ["....3...", "....3...", "....3...", "....3...", "...3....", "333.....", "........", "........"],
+  0x7f: ["........", "........", ".333333.", "..3333..", "...33...", "........", "........", "........"],
+};
+
+function fontPiece(code) {
+  const hex = FONT_HEX[code - 0x20];
+  const out = [];
+  for (let y = 0; y < 8; y++) {
+    const row = parseInt(hex.substr(y * 2, 2), 16);
+    for (let x = 0; x < 8; x++) out.push(row & (0x80 >> x) ? 3 : 0);
+  }
+  return out;
+}
+
+// ---------- text ----------
+
+// Splits text into pages of 3 lines x 26 columns, word-wrapped.
+// A blank line starts a new page. Returns bytes: ASCII, 0x0A new line,
+// 0x0C new page (waits for a button), 0x00 end.
+export function textPages(str) {
+  const pages = [[]];
+  const last = () => pages[pages.length - 1];
+  const pushLine = (l) => { if (last().length === LIMITS.textLines) pages.push([]); last().push(l); };
+  const clean = String(str ?? "").replace(/\r/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+  for (const para of clean.split("\n")) {
+    if (para.trim() === "") { if (last().length) pages.push([]); continue; }
+    let line = "";
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      let w = word;
+      while (w.length > LIMITS.textCols) {          // very long word: hard break
+        if (line) { pushLine(line); line = ""; }
+        pushLine(w.slice(0, LIMITS.textCols));
+        w = w.slice(LIMITS.textCols);
+      }
+      if (!line) line = w;
+      else if (line.length + 1 + w.length <= LIMITS.textCols) line += " " + w;
+      else { pushLine(line); line = w; }
+    }
+    if (line) pushLine(line);
+  }
+  return pages.filter((pg) => pg.length);
+}
+
+export function encodeText(str) {
+  const out = [];
+  textPages(str).forEach((pg, pi) => {
+    if (pi) out.push(0x0c);
+    pg.forEach((line, li) => {
+      if (li) out.push(0x0a);
+      for (const ch of line) {
+        const c = ch.charCodeAt(0);
+        out.push(c >= 0x20 && c <= 0x7e ? c : 0x3f);
+      }
+    });
+  });
+  out.push(0);
+  return out;
+}
+
+// ---------- packing ----------
+// A blob is a run of bytes placed in one bank. refs patch 3-byte far
+// pointers (bank, lo, hi) to other blobs once everything is placed.
+
+function blob(name, bytes, refs = []) { return { name, bytes, refs }; }
+
+function pack(blobs) {
+  const used = new Array(BANKS).fill(0);
+  for (const b of blobs) {
+    if (b.bytes.length > BANK_DATA) throw new Error(`${b.name} is too big for one bank (${b.bytes.length} bytes)`);
+    let bank = used.findIndex((u) => u + b.bytes.length <= BANK_DATA);
+    if (bank < 0) throw new Error("The game is too big: all ROM banks are full.");
+    b.bank = bank;
+    b.addr = 0x8000 + used[bank];
+    used[bank] += b.bytes.length;
+  }
+  for (const b of blobs)
+    for (const r of b.refs) {
+      const t = r.target;
+      b.bytes[r.offset] = t.bank;
+      b.bytes[r.offset + 1] = t.addr & 0xff;
+      b.bytes[r.offset + 2] = t.addr >> 8;
+    }
+  return used;
+}
+
+// ---------- main ----------
+
+export function buildRom(project, engine) {
+  const problems = [];
+  const fail = (msg) => { throw new Error(msg); };
+  const p = project;
+  if (engine.length !== 16 + 16 * BANK_SIZE) fail("Engine ROM has the wrong size.");
+
+  if (!p.tiles?.length) fail("The project has no map tiles.");
+  if (p.tiles.length > LIMITS.tiles) fail(`Too many map tiles: ${p.tiles.length} of ${LIMITS.tiles}.`);
+  if (!p.chars?.length) fail("The project needs at least one character (the hero).");
+  if (p.chars.length > LIMITS.chars) fail(`Too many characters: ${p.chars.length} of ${LIMITS.chars}.`);
+  if (!p.maps?.length) fail("The project has no maps.");
+  if (p.maps.length > LIMITS.maps) fail(`Too many maps: ${p.maps.length} of ${LIMITS.maps}.`);
+
+  // BG pattern table: fixed system tiles + deduplicated pieces of map tiles
+  const bg = new Uint8Array(4096);
+  const put = (table, slot, px) => table.set(encodePiece(px), slot * 16);
+  for (const [slot, rows] of Object.entries(BOX)) put(bg, +slot, fromRows(rows));
+  for (let c = 0x20; c <= 0x7e; c++) put(bg, c, fontPiece(c));
+  const pieceSlots = new Map();
+  const slotFor = (px) => {
+    const key = px.join("");
+    if (!pieceSlots.has(key)) {
+      const slot = PIECE_BASE + pieceSlots.size;
+      if (slot > 0xff) fail(`Map tiles use too many unique 8x8 pieces (limit ${LIMITS.pieces}). Reuse more art between tiles.`);
+      pieceSlots.set(key, slot);
+      put(bg, slot, px);
+    }
+    return pieceSlots.get(key);
+  };
+  const mt = [p.tiles.length];
+  for (const t of p.tiles) {
+    const q = [piece(t.px, 16, 0, 0), piece(t.px, 16, 8, 0), piece(t.px, 16, 0, 8), piece(t.px, 16, 8, 8)];
+    mt.push(...q.map(slotFor), (t.pal & 3) | (t.solid ? 0x80 : 0));
+  }
+
+  // sprite pattern table: character c at tile c*32, dir*8 + frame*4 + quadrant
+  const spr = new Uint8Array(4096);
+  p.chars.forEach((ch, c) => {
+    DIRS.forEach((d, di) => {
+      for (let f = 0; f < 2; f++) {
+        const px = ch.frames?.[d]?.[f] ?? ch.frames?.[d]?.[0];
+        if (!px) fail(`Character "${ch.name}" is missing its ${d} frame.`);
+        const base = c * 32 + di * 8 + f * 4;
+        put(spr, base, piece(px, 16, 0, 0));
+        put(spr, base + 1, piece(px, 16, 8, 0));
+        put(spr, base + 2, piece(px, 16, 0, 8));
+        put(spr, base + 3, piece(px, 16, 8, 8));
+      }
+    });
+  });
+
+  const blobs = [];
+  const header = blob("header", new Array(46).fill(0));
+  blobs.push(header);
+  const bgBlob = blob("background tiles", Array.from(bg));
+  const sprBlob = blob("character tiles", Array.from(spr));
+  const mtBlob = blob("tile table", mt);
+  blobs.push(bgBlob, sprBlob, mtBlob);
+
+  const bgPal = (p.palettes?.bg ?? []).flat();
+  const sprPal = (p.palettes?.spr ?? []).flat();
+  if (bgPal.length !== 16 || sprPal.length !== 16) fail("Palettes must be 4 background + 4 character palettes of 4 colors.");
+
+  // maps, events, scripts, text
+  const mapBlobs = p.maps.map((m, mi) => {
+    const where = `Map "${m.name}"`;
+    if (m.cells.length !== LIMITS.mapW * LIMITS.mapH) fail(`${where} has the wrong size.`);
+    const events = m.events ?? [];
+    if (events.length > LIMITS.events) fail(`${where} has ${events.length} events; the limit is ${LIMITS.events}.`);
+    const bytes = [LIMITS.mapW, LIMITS.mapH, ...(m.palettes ?? p.palettes.bg).flat(), events.length];
+    for (const c of m.cells) {
+      if (c < 0 || c >= p.tiles.length) fail(`${where} uses a tile that doesn't exist.`);
+      bytes.push(c);
+    }
+    const refs = [];
+    events.forEach((ev, ei) => {
+      const ew = `${where}, event at ${ev.x},${ev.y}`;
+      const pages = ev.pages ?? [];
+      if (!pages.length) fail(`${ew} has no pages.`);
+      if (pages.length > LIMITS.pages) fail(`${ew} has more than ${LIMITS.pages} pages.`);
+      bytes.push(ev.x, ev.y, pages.length);
+      pages.forEach((pg, pi) => {
+        const sw = pg.cond ? pg.cond.sw : 0xff;
+        if (pg.cond && (sw < 0 || sw >= LIMITS.switches)) fail(`${ew}: switch ${sw} doesn't exist.`);
+        const charId = pg.char ?? 0xff;
+        if (charId !== 0xff && (charId < 1 || charId >= p.chars.length)) fail(`${ew}: unknown character.`);
+        bytes.push(sw, pg.cond?.on === false ? 0 : 1, pg.trigger === "touch" ? 1 : 0, charId);
+        const script = compileScript(pg.script ?? [], p, `${ew}, page ${pi + 1}`, blobs, fail);
+        refs.push({ offset: bytes.length, target: script });
+        bytes.push(0, 0, 0);
+      });
+    });
+    return blob(`map ${mi}`, bytes, refs);
+  });
+  blobs.push(...mapBlobs);
+  const mapTable = blob("map table", new Array(p.maps.length * 3).fill(0),
+    mapBlobs.map((b, i) => ({ offset: i * 3, target: b })));
+  blobs.push(mapTable);
+
+  const s = p.start ?? { map: 0, x: 0, y: 0, dir: "down" };
+  if (!p.maps[s.map]) fail("The start position is on a map that doesn't exist.");
+  const h = header.bytes;
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 1, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: sprBlob },
+    { offset: 16, target: mtBlob }, { offset: 19, target: mapTable });
+  for (let i = 0; i < 16; i++) h[22 + i] = sprPal[i];
+  for (let i = 0; i < 8; i++) h[38 + i] = (p.chars[i]?.pal ?? 0) & 3;
+
+  const used = pack(blobs);
+
+  // write into a copy of the engine ROM
+  const rom = new Uint8Array(engine);
+  const fixed = 16 + 15 * BANK_SIZE;
+  const stub = engine.slice(fixed + BANK_SIZE - 32, fixed + BANK_SIZE);
+  for (let bank = 0; bank < BANKS; bank++) {
+    const base = 16 + bank * BANK_SIZE;
+    rom.fill(0xff, base, base + BANK_SIZE);
+    rom.set(stub, base + BANK_SIZE - 32);
+  }
+  for (const b of blobs) rom.set(b.bytes, 16 + b.bank * BANK_SIZE + (b.addr - 0x8000));
+
+  const total = used.reduce((a, b) => a + b, 0);
+  return {
+    rom,
+    report: {
+      bytesUsed: total,
+      bytesFree: BANKS * BANK_DATA - total,
+      pieces: pieceSlots.size,
+      piecesMax: LIMITS.pieces,
+      problems,
+    },
+  };
+}
+
+function compileScript(cmds, p, where, blobs, fail) {
+  const bytes = [];
+  const refs = [];
+  for (const c of cmds) {
+    if (c.op === "text") {
+      const t = blob(`${where} text`, encodeText(c.text));
+      blobs.push(t);
+      bytes.push(OP.text);
+      refs.push({ offset: bytes.length, target: t });
+      bytes.push(0, 0, 0);
+    } else if (c.op === "warp") {
+      if (!p.maps[c.map]) fail(`${where}: "go to map" points at a map that doesn't exist.`);
+      if (c.x < 0 || c.x >= LIMITS.mapW || c.y < 0 || c.y >= LIMITS.mapH) fail(`${where}: "go to map" position is off the map.`);
+      bytes.push(OP.warp, c.map, c.x, c.y);
+    } else if (c.op === "switch") {
+      if (c.sw < 0 || c.sw >= LIMITS.switches) fail(`${where}: switch ${c.sw} doesn't exist.`);
+      bytes.push(c.on ? OP.swon : OP.swoff, c.sw);
+    } else {
+      fail(`${where}: unknown command "${c.op}".`);
+    }
+  }
+  bytes.push(OP.end);
+  const b = blob(`${where} script`, bytes, refs);
+  blobs.push(b);
+  return b;
+}

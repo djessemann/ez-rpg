@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#000000" />
+<title>ez-rpg — nes rpg maker</title>
+<meta name="description" content="Make Dragon Quest-style NES RPGs in your browser. Draw maps, add people and events, and export a real .nes ROM. No code." />
+<style>
+  :root { --bg: #000000; --ink: #ffffff; --line: #ffffff; --muted: #999999; --soft: #666666; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  .app { max-width: 640px; margin: 0 auto; padding: 0 12px 48px; }
+  header { position: sticky; top: 0; z-index: 10; background: var(--bg);
+           display: flex; align-items: center; gap: 10px; padding: 14px 2px 12px;
+           border-bottom: 1px solid var(--line); margin-bottom: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 700; letter-spacing: .5px; }
+  .tabs { width: 100%; display: flex; }
+  .tabs button { flex: 1; font: inherit; font-size: 12px; color: var(--ink); background: var(--bg); cursor: pointer;
+                 border: 1px solid var(--line); border-radius: 0; padding: 7px 4px; letter-spacing: .5px; }
+  .tabs button + button { border-left-width: 0; }
+  .tabs button.on { background: var(--ink); color: #000; font-weight: 700; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 18px 0 8px; font-weight: 700; }
+  .btn, .num, select, input[type=text], textarea {
+    font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 0; }
+  .btn { padding: 9px 11px; cursor: pointer; }
+  .btn:active { background: #222; }
+  .btn.on { background: var(--ink); color: #000; border-color: var(--ink); font-weight: 700; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.sm { padding: 6px 10px; font-size: 12px; }
+  select { padding: 7px 6px; font-size: 13px; max-width: 100%; }
+  input[type=text] { padding: 7px 8px; width: 100%; }
+  textarea { padding: 8px; width: 100%; min-height: 72px; resize: vertical; font-size: 13px; }
+  .num { width: 54px; text-align: center; padding: 7px 4px; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  .hint { color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .hint b { color: var(--ink); }
+  .err { border: 1px solid var(--line); padding: 10px; margin: 10px 0; }
+  .seg { display: inline-flex; }
+  .seg button { font: inherit; font-size: 12px; color: var(--ink); background: var(--bg); cursor: pointer;
+                border: 1px solid var(--line); border-radius: 0; padding: 7px 11px; }
+  .seg button + button { border-left-width: 0; }
+  .seg button.on { background: var(--ink); color: #000; font-weight: 700; }
+  canvas.px { image-rendering: pixelated; image-rendering: crisp-edges; display: block; touch-action: none; }
+  .mapcv { width: 100%; border: 1px solid var(--line); }
+  .picker { display: flex; flex-wrap: wrap; gap: 4px; }
+  .picker canvas { width: 40px; height: 40px; border: 1px solid var(--soft); cursor: pointer; }
+  .picker canvas.on { border: 2px solid var(--ink); }
+  .box { border: 1px solid var(--line); padding: 10px; margin-top: 10px; }
+  .cmd { border: 1px solid var(--soft); padding: 8px; margin-top: 6px; }
+  .cmd .lbl { font-size: 12px; color: var(--muted); }
+  .swatches { display: flex; gap: 6px; }
+  .swatch { width: 40px; height: 40px; border: 1px solid var(--soft); cursor: pointer; }
+  .swatch.on { border: 3px solid var(--ink); }
+  .nespal { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; margin-top: 8px; }
+  .nespal div { aspect-ratio: 1; cursor: pointer; border: 1px solid #000; }
+  .pixcv { width: 100%; max-width: 384px; border: 1px solid var(--line); }
+  .meter { height: 8px; border: 1px solid var(--line); margin: 4px 0 10px; }
+  .meter div { height: 100%; background: var(--ink); }
+  .screen { width: 100%; border: 1px solid var(--line); background: #000; }
+  .pad { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; user-select: none; -webkit-user-select: none; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); }
+  .dpad button, .ab button { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+                             border-radius: 0; touch-action: none; }
+  .dpad button:active, .ab button:active, .pad .held { background: var(--ink); color: #000; }
+  .ab { display: flex; gap: 12px; }
+  .ab button { width: 64px; height: 64px; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

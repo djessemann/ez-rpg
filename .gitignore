@@ -1,0 +1,7 @@
+node_modules
+.DS_Store
+*.local
+engine/*.o
+engine/*.dbg
+art/preview/
+__pycache__
