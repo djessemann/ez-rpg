@@ -1,0 +1,323 @@
+# ez-rpg guide
+
+How to make a game with ez-rpg. No code needed.
+
+Open it here: https://djessemann.github.io/ez-rpg/
+
+It works on a phone or a computer. Your work saves itself in the browser as
+you go.
+
+---
+
+## The big idea
+
+You make a game by drawing it and filling in boxes. When you're done, ez-rpg
+turns it into a real NES game file (a `.nes` ROM). That file runs in any NES
+emulator, and on a real NES with a flash cart.
+
+The app has four tabs along the top:
+
+| tab | what it's for |
+|---|---|
+| **map** | paint the world, place people and events, pick where the hero starts |
+| **art** | draw map tiles and characters, choose colors |
+| **play** | play your game right now, on the page |
+| **game** | name your game, export it, save or open project files |
+
+When you first open the app, you get a sample game: a small village and a
+house with three people in it. Play it, then change it. That's the fastest
+way to learn.
+
+---
+
+## Quick start (10 minutes)
+
+1. Go to **play**. Walk around with the arrow buttons. Face a person and
+   press **A** to talk.
+2. Go to **map**. Pick a grass or wall tile under the map and paint with your
+   finger or mouse.
+3. Switch the map tool to **people + events**. Tap an empty spot, then tap
+   **+ person**. Type what they say.
+4. Go back to **play**. Your change is already in the game.
+5. Go to **game** and tap **download .nes rom**. That's your game.
+
+---
+
+## Map tab
+
+### Picking a map
+
+The menu at the top picks which map you're working on.
+
+- **+ map** adds a new, empty map.
+- **rename** changes its name. Only you see map names.
+- **delete** removes it. You can't delete the map the game starts on, or a
+  map that a door still leads to. Fix those first.
+
+Each map is one screen: 16 tiles across and 15 tiles down.
+
+### The three tools
+
+**paint** — Pick a tile from the list under the map, then draw. Some tiles
+are **solid** (the hero can't walk through them, like walls and trees) and
+some are **walkable** (grass, floors). The hint under the tiles tells you
+which one you're holding. To change a tile's look or whether it's solid, use
+the **art** tab.
+
+**people + events** — Tap a spot on the map:
+
+- If it's empty, you can add one of three things:
+  - **+ person**: someone who talks when you face them and press A.
+  - **+ step-on trigger**: something that happens when you walk onto that
+    spot. Use these for doors and stairs.
+  - **+ sign**: invisible, but talks when you face it and press A. Use these
+    for signs, bookshelves, pots, anything you can "read" or "check."
+- If something's already there, tap it to edit it.
+
+**start** — Tap where the hero should start the game, and pick which way
+they face.
+
+### Editing a person or event
+
+Every person or event has these settings:
+
+- **starts when**: *you talk to it* (face it and press A) or *you step on it*.
+- **looks like**: pick a character, or *nothing (invisible)*. People you can
+  see block the way, so you can't step on them. Use "you talk to it" for
+  them.
+- **then do this**: a list of things that happen, in order. Add them with
+  the buttons:
+  - **+ show text**: a message box. Text wraps on its own. Leave a blank
+    line to make the player press a button before the next part shows.
+  - **+ go to map**: moves the hero to a map and a spot (x across, y down).
+    This is how doors work.
+  - **+ set switch**: turns a switch on or off (see "Switches" below).
+  - Use **up**, **down** and **x** to reorder or remove steps.
+
+Tip: to find the x and y of a spot for "go to map," switch to that map and
+tap an empty spot with the people + events tool. It shows "empty spot x, y."
+Top left is 0, 0. Bottom right is 15, 14.
+
+### Pages: making things change
+
+An event can have more than one **page**. Each page can have its own
+condition, look, and steps. The game uses **the last page whose condition is
+true**.
+
+Example: a guard blocks a bridge until you talk to the king.
+
+- Page 1 (always): the guard says "The king hasn't let you pass."
+- Page 2 (when switch "king said yes" is on): the guard is invisible and
+  says nothing. Now the way is open.
+
+Use **+ page** to add one (it copies the current page so you can tweak it).
+Under **use this page**, pick *always*, *when switch is on*, or *when switch
+is off*.
+
+---
+
+## Switches
+
+A switch is a yes/no memory. It remembers that something happened: "got the
+key," "talked to the king," "opened the chest."
+
+- Make one from any event: pick **+ new switch…** in a switch menu and give
+  it a name.
+- Turn it on or off with the **+ set switch** step.
+- Use it in a page's **use this page** setting to change what happens later.
+- Rename switches in the **game** tab.
+
+You can have up to 64 switches. All switches start off when the game starts.
+
+---
+
+## Art tab
+
+The art tab has three parts: **map tiles**, **characters**, and **palettes**.
+
+### NES color rules (the short version)
+
+The NES has strict color rules. ez-rpg builds them in, so you can't break
+them by accident:
+
+- Every map tile and every character uses **one palette of 4 colors**.
+- There are 4 map palettes and 4 character palettes.
+- In character palettes, the first color is always **see-through**.
+- In map palettes, the first color is the **backdrop**, and it's the same
+  in all four map palettes. Change it in one, and it changes in all.
+
+### Map tiles
+
+Each map tile is 16x16 pixels.
+
+- Tap a tile to edit it. **+ new**, **duplicate**, and **delete** are under
+  the list. Deleting a tile turns every spot that used it into the first
+  tile.
+- Pick its **palette**, and set it to **walkable** or **solid**.
+- Pick a color, then draw with **pencil** or **fill**.
+
+The faint lines in the middle split the tile into four 8x8 quarters. When two
+tiles share an identical quarter, the game stores it once. Reusing quarters
+saves space (see "Limits" below).
+
+### Characters
+
+Each character is 16x16 pixels with 3 colors plus see-through. The first
+character is always **the hero**.
+
+- Each character faces 4 ways (down, up, left, right), and each way has
+  **2 steps** that swap as they walk. The little preview animates them.
+- Shortcuts that save a lot of drawing:
+  - **mirror into step 2**: flips your drawing left-to-right for the other
+    step. Great for down and up walk cycles.
+  - **copy to step 2**: copies it as-is.
+  - **mirror into right/left**: draw the left-facing poses once and flip
+    them for the right.
+
+### Palettes
+
+Tap a color box, then tap a color in the NES color grid to change it.
+
+Text boxes in the game use **map palette 1**: the backdrop color for the box,
+and its last color for the letters. Keep those two colors far apart so text
+is easy to read.
+
+---
+
+## Play tab
+
+Plays your game in an NES emulator right on the page. It's the same game
+file you'd export, so what you see is what you get.
+
+| control | touch | keyboard |
+|---|---|---|
+| walk | arrow pad | arrow keys |
+| talk, next page (A) | **A** | X |
+| B | **B** | Z |
+| Start | — | Enter |
+
+Tap **restart** to start over from the beginning. There's no sound yet.
+
+If something in your project is broken, the play tab shows a message instead
+of the game. It tells you what to fix.
+
+---
+
+## Game tab
+
+- **title**: your game's name. It's also used for the file names.
+- **export**: tap **download .nes rom** to get your game file. The meters
+  show how much space you've used.
+- **switches**: rename your switches here.
+- **project file**:
+  - **save to file** downloads your project as a `.ezrpg.json` file. Do this
+    to back up your work or move it to another device.
+  - **open file** loads a project file. This replaces what's open now.
+  - **new project** starts over with the sample game. Save first if you
+    want to keep your current one.
+
+### Where your work is saved
+
+Your project saves in this browser automatically. That means:
+
+- It's still there when you come back on the same device and browser.
+- It's **not** on your other devices. Use **save to file** and **open file**
+  to move it.
+- Clearing your browser data deletes it. Save to a file now and then.
+
+---
+
+## Playing your exported game
+
+The `.nes` file works in:
+
+- **Phone**: Delta (iPhone), or any NES emulator on Android.
+- **Computer**: Mesen or FCEUX.
+- **Real NES**: copy it to a flash cart, like an Everdrive.
+
+---
+
+## Limits
+
+The NES is small. These are the current limits:
+
+| thing | limit |
+|---|---|
+| maps | 80 |
+| map size | 16 x 15 tiles (one screen) |
+| map tiles | 64 |
+| unique 8x8 quarters across all map tiles | 128 |
+| characters (including the hero) | 8 |
+| people + events per map | 15 |
+| pages per event | 8 |
+| switches | 64 |
+| text | 26 letters per line, 3 lines per box |
+
+If you hit the 8x8 quarters limit, make tiles share more of the same art,
+like using the same plain grass quarter in several tiles.
+
+More than 4 people standing in the same row will make some of them flicker
+or vanish. That's a real NES limit. Spread people out.
+
+---
+
+## How to...
+
+**Make a door into a house**
+
+1. Make a second map for the inside of the house.
+2. On the village map, use **people + events** on the door spot. Add a
+   **step-on trigger**.
+3. Add **+ go to map**, pick the house map, and set x and y to a spot just
+   inside its door.
+4. On the house map, do the same at its exit, leading back to a spot just
+   outside the door on the village map. (Don't put the hero right on top of
+   the other door, or they'll bounce back and forth.)
+
+**Make someone say something different the second time**
+
+1. On their page 1, add **show text** with the first line, then **set
+   switch** (make a new one, like "met the old man") to on.
+2. Add **+ page**. Set **use this page** to *when switch is on* and pick
+   "met the old man."
+3. Change page 2's text to the second line. Remove the set switch step.
+
+**Make a locked door and a key**
+
+1. In **art → characters**, draw a "door" character (it doesn't need to
+   walk, so all frames can be the same).
+2. Make a person or sign who gives the key: show text "You got the key!",
+   then set switch "has key" to on.
+3. On the door spot, add a **+ person**:
+   - Page 1 (always): looks like your door, starts when *you talk to it*,
+     shows text "It's locked." Because it's visible, it blocks the way.
+   - Page 2 (when "has key" is on): looks like *nothing*, starts when *you
+     step on it*, and does **go to map** into the room. Now the door is gone
+     and the spot works like a doorway.
+
+---
+
+## Problems and fixes
+
+| message | what to do |
+|---|---|
+| "Map tiles use too many unique 8x8 pieces" | Reuse art between tiles, or delete tiles you don't use. |
+| "...has N events; the limit is 15" | Remove some people or events from that map. |
+| "'go to map' position is off the map" | Fix the x and y in that step. x is 0-15, y is 0-14. |
+| "A 'go to map' command still leads here" | Change the doors that lead to the map before deleting it. |
+| "This is where the game starts" | Use the **start** tool on another map before deleting this one. |
+| "The game is too big" | Remove maps or long text. |
+
+---
+
+## Words
+
+- **ROM**: the game file. ez-rpg makes `.nes` ROMs.
+- **Emulator**: an app that plays NES games on a phone or computer.
+- **Tile**: a 16x16 square of map art.
+- **Palette**: a set of 4 colors a tile or character uses.
+- **Event**: anything on a map that does something: a person, sign, or
+  step-on trigger.
+- **Page**: one version of an event. The last page whose condition is true
+  is the one that's used.
+- **Switch**: a yes/no memory for things that have happened.

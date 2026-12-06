@@ -55,6 +55,9 @@ true is the one that's active.
 
 ## Roadmap (in order)
 
+The working build plan, with a suggested new order and details per phase,
+is in `docs/BUILD_PLAN.md`. The user guide is `docs/GUIDE.md`.
+
 1. **Scrolling maps.** Maps bigger than one screen (up to 64x64) with smooth
    scrolling, for overworlds. Overworld vs. town flag.
 2. **Battles.** Dragon Quest-style first-person battles: random encounters
