@@ -61,6 +61,7 @@ save.
 
 | # | phase | what you can make after it |
 |---|---|---|
+| 0 | Undo and redo | fix mistakes in the editor |
 | 1 | Scrolling maps (+ vehicle groundwork) | big overworlds, towns bigger than one screen |
 | 2 | Menus, choices, and variables | yes/no questions, numbers, a pause menu |
 | 3 | Battles and the party | random fights, enemies, a party of 4, XP, levels |
@@ -70,11 +71,29 @@ save.
 | 7 | nesprite tools in the art tab | full drawing tools, PNG import |
 | 8 | Vehicles and polish | ships, airships, common events, asset library |
 
-Small items that can be slipped in between any two phases:
+**Before phase 1: undo and redo** in the editor. Approved to go first.
 
-- **Undo and redo** in the editor.
+Can be slipped in between any two phases:
+
 - **Playtest debug tools:** start on any map, flip switches while playing.
   ("Max stats" gets added once battles exist.)
+
+---
+
+## Phase 0: Undo and redo
+
+**Goal:** undo and redo for every change in the editor.
+
+- Undo and redo buttons in the header, always visible, big enough to tap.
+- Keyboard: Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z.
+- One undo step per finished action: a whole paint stroke, one pixel-editor
+  stroke, one setting change, one added or deleted thing.
+- Keeps the last 100 or so steps. Opening a file or starting a new project
+  clears the history.
+- No engine or ROM changes.
+
+Done when: you can paint a stroke, delete an event, change a palette, and
+undo and redo each one, at phone width.
 
 ---
 
@@ -277,7 +296,7 @@ Needs: the nesprite repo attached to the session, to read its tools.
   to start from.
 - Sprite flicker so more than 4 people in a row show up (blinking) instead
   of vanishing.
-- Undo and debug tools, if they weren't slipped in earlier.
+- Playtest debug tools, if they weren't slipped in earlier.
 
 ---
 
@@ -297,7 +316,8 @@ Needs: the nesprite repo attached to the session, to read its tools.
 
 ## Open questions
 
-1. Okay with the new order (menus before battles, saving moved up)?
-2. Slip undo and playtest debug tools in early, or leave them for the end?
-3. On the map, does the whole party walk in a line behind the leader (DQ2-4),
+1. Playtest debug tools: slip them in early, or leave them for the end?
+2. On the map, does the whole party walk in a line behind the leader (DQ2-4),
    or does only the leader show? Decide at the start of phase 3.
+
+Settled Dec 6: the order above is approved, and undo goes first.
