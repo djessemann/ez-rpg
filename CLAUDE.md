@@ -7,12 +7,17 @@ without code. Exports real `.nes` ROMs. No AI inside the tool. Single page,
 no backend. Sibling of nesprite and nes-tracker (same design system).
 
 Read `docs/PLAN.md` (architecture, roadmap) and `docs/DATA_FORMAT.md` (ROM
-data layout) before changing the engine or exporter.
+data layout) before changing the engine or exporter. `docs/DECISIONS.md`
+holds settled choices: don't reopen them. `docs/BUILD_PLAN.md` is the
+phase-by-phase build order. `docs/GUIDE.md` is the user guide: update it
+when the editor changes.
 
 ## Owner
 
 - Content designer, not an engineer. Explain changes plainly. Do the
   technical work; don't hand him steps to run.
+- Works mostly on iPhone and iPad.
+- ROM files delivered to him directly are named starting with `6502`.
 
 ## Design rules
 
