@@ -54,6 +54,7 @@ function character(name, pal, f) {
 const hero = frames("art/starter/hero.txt");
 const soldier = frames("art/starter/soldier.txt");
 const mage = frames("art/starter/mage.txt");
+const toadcap = frames("art/starter/toadcap.txt").toadcap;
 
 // villager: same body, black hair instead of the helmet
 const hairRows = { down_0: 4, up_0: 8, right_0: 4, right_1: 4 };
@@ -157,7 +158,7 @@ for (let i = 0; i < field.length; i++) if (field[i] === T.tree && (
 
 const project = {
   format: "ez-rpg",
-  version: 4,
+  version: 5,
   title: "my rpg",
   palettes: {
     bg: [[0x0f, 0x00, 0x10, 0x30], [0x0f, 0x09, 0x1a, 0x29], [0x0f, 0x01, 0x11, 0x21], [0x0f, 0x07, 0x17, 0x37]],
@@ -165,7 +166,14 @@ const project = {
   },
   tiles,
   chars,
-  classes: [{ name: "hero", char: 0 }, { name: "soldier", char: 4 }, { name: "mage", char: 5 }],
+  classes: [
+    { name: "hero", char: 0, hp: 24, mp: 0, str: 12, agi: 8, def: 8 },
+    { name: "soldier", char: 4, hp: 30, mp: 0, str: 14, agi: 5, def: 10 },
+    { name: "mage", char: 5, hp: 16, mp: 12, str: 6, agi: 10, def: 4 },
+  ],
+  enemies: [
+    { name: "TOADCAP", size: "small", px: join(toadcap), pal: [0x06, 0x16, 0x37], hp: 14, atk: 11, def: 4, agi: 6, xp: 4, gold: 5 },
+  ],
   party: [{ name: "ARIN", cls: 0 }, { name: "BRUNO", cls: 1 }, { name: "CORA", cls: 2 }],
   switches: ["talked to elder", "answered the field question", "likes the field"],
   variables: ["times talked to the kid"],
@@ -181,6 +189,14 @@ const project = {
         {
           x: 4, y: 6,
           pages: [{ trigger: "talk", char: 1, script: [{ op: "text", text: "The house up north belongs to my sister. She loves visitors!" }] }],
+        },
+        {
+          // a practice battle
+          x: 5, y: 12,
+          pages: [{ trigger: "talk", char: 4, script: [
+            { op: "text", text: "Want to practice? Here comes my pet TOADCAP!" },
+            { op: "battle", enemy: 0 },
+            { op: "text", text: "Good fight! Come back any time." }] }],
         },
         {
           x: 11, y: 5,

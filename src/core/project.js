@@ -1,7 +1,7 @@
 // Project helpers: create, edit, and keep references consistent when things
 // are added or removed. The project format is described in docs/PLAN.md.
 import { STARTER } from "./starter.js";
-import { LIMITS, DIRS } from "./export.js";
+import { LIMITS, DIRS, blankEnemyArt } from "./export.js";
 
 export const clone = (x) => JSON.parse(JSON.stringify(x));
 export const EMPTY_ART = "0".repeat(256);
@@ -104,8 +104,41 @@ export const memberChar = (p, k) => p.classes[p.party[k].cls]?.char ?? 0;
 
 export function addClass(p) {
   if (p.classes.length >= LIMITS.classes) return `A game can have up to ${LIMITS.classes} classes.`;
-  p.classes.push({ name: `class ${p.classes.length + 1}`, char: 0 });
+  p.classes.push({ name: `class ${p.classes.length + 1}`, char: 0, ...CLASS_STATS });
   return null;
+}
+
+// starting stats at level 1 for a new class
+export const CLASS_STATS = { hp: 20, mp: 0, str: 10, agi: 8, def: 6 };
+
+// ---------- enemies ----------
+
+export function newEnemy(p, size = "small") {
+  if (p.enemies.length >= LIMITS.enemies) return `A game can have up to ${LIMITS.enemies} enemies.`;
+  const n = size === "big" ? LIMITS.bigEnemy : LIMITS.smallEnemy;
+  p.enemies.push({ name: `enemy ${p.enemies.length + 1}`, size, px: blankEnemyArt(n), pal: [0x1a, 0x2a, 0x30],
+    hp: 10, atk: 8, def: 4, agi: 4, xp: 2, gold: 2 });
+  return null;
+}
+
+export function removeEnemy(p, i) {
+  let used = false;
+  eachCommand(p, (c) => { if (c.op === "battle" && c.enemy === i) used = true; });
+  if (used) return "A \"start battle\" step still uses this enemy. Change it first.";
+  p.enemies.splice(i, 1);
+  eachCommand(p, (c) => { if (c.op === "battle" && c.enemy > i) c.enemy--; });
+  return null;
+}
+
+// Switch an enemy between small and big. Growing keeps the picture in the
+// top-left corner; shrinking cuts the right and bottom off.
+export function resizeEnemy(e, size) {
+  const from = e.size === "big" ? LIMITS.bigEnemy : LIMITS.smallEnemy;
+  const to = size === "big" ? LIMITS.bigEnemy : LIMITS.smallEnemy;
+  let px = "";
+  for (let y = 0; y < to; y++)
+    for (let x = 0; x < to; x++) px += x < from && y < from ? e.px[y * from + x] : "0";
+  e.px = px; e.size = size;
 }
 
 export function removeClass(p, i) {
@@ -134,11 +167,13 @@ export function normalize(p) {
   // v4: classes and a party of 3. Older projects get one class with the
   // old hero's look, and three members of it.
   if (!p.classes?.length) p.classes = [{ name: "hero", char: 0 }];
+  for (const c of p.classes) for (const [k, v] of Object.entries(CLASS_STATS)) c[k] ??= v;   // v5
+  p.enemies ??= [];
   p.party ??= [];
   const names = [p.chars[0]?.name || "hero", "ally", "friend"];
   for (let k = p.party.length; k < PARTY_SIZE; k++) p.party.push({ name: names[k], cls: 0 });
   p.party.length = PARTY_SIZE;
-  p.version = 4;
+  p.version = 5;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

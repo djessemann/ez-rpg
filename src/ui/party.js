@@ -1,6 +1,6 @@
 // Party tab: the 3 party members (name, class) and the classes (name, look).
 // Stats, growth and spells join classes in later steps of phase 3.
-import { h, select, split } from "./dom.js";
+import { h, select, num, split } from "./dom.js";
 import { artCanvas } from "../core/nes.js";
 import { LIMITS } from "../core/export.js";
 import { addClass, removeClass, memberChar } from "../core/project.js";
@@ -46,8 +46,12 @@ export function renderPartyTab(root, app) {
           cv.title = ch.name;
           cv.addEventListener("click", () => { c.char = ci; commit(); });
           return cv;
-        }))))),
+        }))),
+      h("div", { class: "stats", style: "margin-top:8px" },
+        [["hp", "HP", 1, LIMITS.hp], ["mp", "MP", 0, LIMITS.hp], ["str", "strength", 0, LIMITS.stat],
+          ["agi", "agility", 0, LIMITS.stat], ["def", "defense", 0, LIMITS.stat]].map(([k, label, lo, hi]) =>
+          h("label", { class: "row" }, h("span", { class: "grow" }, label), num(c[k] ?? 0, lo, hi, (val) => { c[k] = val; commit(); })))))),
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "btn sm", onClick: () => { const err = addClass(p); if (err) return alert(err); commit(); } }, "+ new class")),
-    h("p", { class: "hint" }, "A class is a kind of fighter, like \"soldier\" or \"mage\". Its look is the character it walks around as. Draw looks in the art tab."));
+    h("p", { class: "hint" }, "A class is a kind of fighter, like \"soldier\" or \"mage\". Its look is the character it walks around as (draw looks in the art tab). The numbers are where members of this class start, at level 1. Strength is how hard they hit, defense how little they get hurt, agility how soon they act."));
 }

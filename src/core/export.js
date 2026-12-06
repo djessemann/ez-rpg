@@ -18,7 +18,13 @@ export const LIMITS = {
   pieces: 128,        // unique 8x8 pieces across all map tiles
   chars: 32,          // character looks
   classes: 8,
-  name: 8,            // party member names
+  name: 8,            // party member and enemy names
+  hp: 999,            // HP and MP
+  stat: 255,          // strength, agility, defense, attack
+  reward: 9999,       // XP and gold one enemy gives
+  enemies: 64,
+  smallEnemy: 48,     // enemy picture sizes, px (square)
+  bigEnemy: 80,
   looksPerMap: 5,     // looks one map can use (3 more slots are kept for the party)
   events: 32,         // per map
   pages: 8,           // per event
@@ -32,7 +38,7 @@ export const LIMITS = {
 };
 
 export const DIRS = ["down", "up", "left", "right"];
-const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8, wait: 9, fade: 10, move: 11 };
+const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8, wait: 9, fade: 10, move: 11, battle: 12 };
 const BANKS = 15;
 const BANK_SIZE = 0x4000;
 const BANK_DATA = 0x3fe0;        // last 32 bytes hold the reset stub
@@ -47,6 +53,25 @@ export function mapLooks(m) {
     for (const pg of ev.pages ?? [])
       if (pg.char != null && !looks.includes(pg.char)) looks.push(pg.char);
   return looks;
+}
+
+export const enemySize = (e) => (e.size === "big" ? LIMITS.bigEnemy : LIMITS.smallEnemy);
+export const blankEnemyArt = (size) => "0".repeat(size * size);
+
+// An enemy picture as 8x8 pieces: blank pieces are free (they use the blank
+// tile), identical pieces are stored once. Returns { tiles, layout } where
+// layout holds a piece number (1-based) or 0 for blank, row by row.
+export function enemyPieces(e) {
+  const n = enemySize(e) / 8, tiles = [], keys = new Map(), layout = [];
+  for (let ty = 0; ty < n; ty++)
+    for (let tx = 0; tx < n; tx++) {
+      const pc = piece(e.px, n * 8, tx * 8, ty * 8);
+      if (pc.every((v) => v === 0)) { layout.push(0); continue; }
+      const key = pc.join("");
+      if (!keys.has(key)) { tiles.push(pc); keys.set(key, tiles.length); }
+      layout.push(keys.get(key));
+    }
+  return { tiles, layout };
 }
 
 // ---------- tile helpers ----------
@@ -202,6 +227,8 @@ export function buildRom(project, engine) {
   if (p.party?.length !== 3) fail("The party needs exactly 3 members.");
   p.party.forEach((m, k) => { if (!p.classes[m.cls]) fail(`Party member ${k + 1} has no class. Pick one in the party tab.`); });
   const memberChar = (k) => p.classes[p.party[k].cls].char;
+  const enemies = p.enemies ?? [];
+  if (enemies.length > LIMITS.enemies) fail(`Too many enemies: ${enemies.length} of ${LIMITS.enemies}.`);
   if (!p.maps?.length) fail("The project has no maps.");
   if (p.maps.length > LIMITS.maps) fail(`Too many maps: ${p.maps.length} of ${LIMITS.maps}.`);
 
@@ -228,7 +255,7 @@ export function buildRom(project, engine) {
   }
 
   const blobs = [];
-  const header = blob("header", new Array(79).fill(0));
+  const header = blob("header", new Array(107).fill(0));
   blobs.push(header);
   const bgBlob = blob("background tiles", Array.from(bg));
   const mtBlob = blob("tile table", mt);
@@ -339,7 +366,7 @@ export function buildRom(project, engine) {
   if (!p.maps[s.map]) fail("The start position is on a map that doesn't exist.");
   if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 5, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 6, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
   header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: partyBlobs[0] },
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable },
     { offset: 73, target: partyBlobs[1] }, { offset: 76, target: partyBlobs[2] });
@@ -347,9 +374,34 @@ export function buildRom(project, engine) {
   // party: palettes, then names (up to 8 characters, 0-ended, 9 bytes each)
   p.party.forEach((m, k) => {
     h[38 + k] = p.chars[memberChar(k)].pal & 3;
-    const name = [...(m.name || `member ${k + 1}`).slice(0, LIMITS.name)].map((ch) => { const c = ch.charCodeAt(0); return c >= 0x20 && c < 0x7f ? c : 0x20; });
+    const name = asciiName(m.name || `member ${k + 1}`);
     name.forEach((c, i) => { h[46 + k * 9 + i] = c; });
+    // starting stats (level 1): HP, MP (16-bit), strength, agility, defense, level
+    const c = p.classes[m.cls], o = 79 + k * 8;
+    const hp = clampN(c.hp, 1, LIMITS.hp), mp = clampN(c.mp, 0, LIMITS.hp);
+    h.splice(o, 8, hp & 255, hp >> 8, mp & 255, mp >> 8,
+      clampN(c.str, 0, LIMITS.stat), clampN(c.agi, 0, LIMITS.stat), clampN(c.def, 0, LIMITS.stat), 1);
   });
+
+  // enemies: a 32-byte record each, and a picture blob each
+  const enemyTable = blob("enemy table", new Array(Math.max(1, enemies.length) * 32).fill(0));
+  enemies.forEach((e, i) => {
+    const size = enemySize(e);
+    if ((e.px ?? "").length !== size * size) fail(`The enemy "${e.name}" has a broken picture.`);
+    const { tiles, layout } = enemyPieces(e);
+    if (tiles.length > LIMITS.pieces) fail(`The enemy "${e.name}" uses ${tiles.length} different 8x8 pieces; the limit is ${LIMITS.pieces}.`);
+    const pic = blob(`enemy "${e.name}" picture`, [tiles.length, ...tiles.flatMap((t) => Array.from(encodePiece(t))), ...layout.map((v) => (v ? PIECE_BASE - 1 + v : 0))]);
+    blobs.push(pic);
+    const o = i * 32, r = enemyTable.bytes, hp = clampN(e.hp, 1, LIMITS.hp);
+    const xp = clampN(e.xp, 0, LIMITS.reward), gold = clampN(e.gold, 0, LIMITS.reward);
+    r.splice(o, 14, hp & 255, hp >> 8, clampN(e.atk, 0, LIMITS.stat), clampN(e.def, 0, LIMITS.stat), clampN(e.agi, 0, LIMITS.stat),
+      xp & 255, xp >> 8, gold & 255, gold >> 8, size / 8, size / 8, ...[0, 1, 2].map((k) => (e.pal?.[k] ?? 0x30) & 0x3f));
+    enemyTable.refs.push({ offset: o + 14, target: pic });
+    asciiName(e.name || `enemy ${i + 1}`).forEach((ch, k) => { r[o + 17 + k] = ch; });
+  });
+  blobs.push(enemyTable);
+  header.refs.push({ offset: 103, target: enemyTable });
+  h[106] = enemies.length;
 
   const used = pack(blobs);
 
@@ -376,6 +428,9 @@ export function buildRom(project, engine) {
     },
   };
 }
+
+const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+v || 0)));
+const asciiName = (s) => [...String(s).slice(0, LIMITS.name)].map((ch) => { const c = ch.charCodeAt(0); return c >= 0x20 && c < 0x7f ? c : 0x20; });
 
 function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
   const bytes = [];
@@ -416,6 +471,9 @@ function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
       else if (c.who >= 0 && c.who < evCount) who = c.who;
       else fail(`${where}: "move person" moves someone who isn't on this map.`);
       bytes.push(OP.move, who, path.length, ...path.map((d) => Math.max(0, DIRS.indexOf(d))));
+    } else if (c.op === "battle") {
+      if (!p.enemies?.[c.enemy]) fail(`${where}: "start battle" uses an enemy that doesn't exist.`);
+      bytes.push(OP.battle, c.enemy);
     } else if (c.op === "var") {
       if (c.v < 0 || c.v >= LIMITS.variables) fail(`${where}: counter ${c.v + 1} doesn't exist.`);
       const op = { set: OP.vset, add: OP.vadd, sub: OP.vsub }[c.mode];

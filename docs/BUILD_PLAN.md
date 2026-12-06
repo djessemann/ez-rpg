@@ -338,6 +338,11 @@ Progress:
 - Step 1 (done): classes (name, look) and the party of 3 (name, class) in a
   new **party** tab. The party walks in a line behind the leader; crowded
   rows blink. The sample has a hero, a soldier and a mage.
+- Step 2 (done): the first battle. Classes get starting stats; a new
+  **enemies** tab (picture, colors, stats, XP, gold); the **start battle**
+  step. FIGHT or RUN, turn order by agility, enemy attacks, win (XP, gold),
+  lose (game over, restart). The sample has a TOADCAP practice fight in the
+  village. That finishes part (a).
 
 Also add the playtest debug tool **max stats** here.
 

@@ -18,7 +18,7 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | offset | size | meaning |
 |---|---|---|
 | 0 | 4 | `"EZRP"` |
-| 4 | 1 | format version (5) |
+| 4 | 1 | format version (6) |
 | 5 | 1 | map count |
 | 6 | 1 | start map |
 | 7 | 1 | start x |
@@ -33,6 +33,9 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | 46 | 27 | party names, 9 bytes each: up to 8 ASCII characters, 0-ended |
 | 73 | 3 | far ptr: 2nd party member's tiles (slot 1) |
 | 76 | 3 | far ptr: 3rd party member's tiles (slot 2) |
+| 79 | 24 | party starting stats, 8 bytes each: HP (2), MP (2), strength, agility, defense, level (1) |
+| 103 | 3 | far ptr: enemy table |
+| 106 | 1 | number of enemies |
 
 ## Background tiles (pattern table 0)
 
@@ -157,6 +160,7 @@ block movement; invisible ones don't.
 | `$09` | 2 | wait: tenths of a second (1-255) |
 | `$0A` | 2 | fade: 0 out to black, 1 back in (4 steps of 4 frames) |
 | `$0B` | 3+n | move: who (`$FF` hero, `$FE` the event running the script, else an event number on this map), step count n (max 16), then n directions (0 down, 1 up, 2 left, 3 right) |
+| `$0C` | 2 | start battle: enemy number. Returns after a win or running away; a loss ends at the game-over screen |
 
 Fading darkens every color one brightness row per step (`$x0-$xC` minus
 `$10`, black below that), so the level (`fade_lv`) also applies to the
@@ -171,6 +175,38 @@ The engine runs steps through `op_table`, one entry per opcode.
 **Switches and variables:** 128 switches (16 bytes of RAM, `switches`) and
 16 variables of one byte each (`vars`, 0-255). The editor calls variables
 "counters". All start at 0.
+
+## Battles
+
+**Enemy table:** 32 bytes per enemy: HP (2), attack, defense, agility, XP
+given (2), gold given (2), picture width and height in tiles (6 or 10), 3
+colors (palette entries 1-3; entry 0 is black), far ptr to the picture (3),
+name (9: up to 8 ASCII characters, 0-ended), 6 unused.
+
+**Picture:** a piece count n, then n 8x8 pieces (16 bytes each, NES tile
+format), then the layout: width x height bytes, row by row, each the BG tile
+to show (`$80 + piece - 1`, or `$00` for blank). Blank pieces cost nothing
+and identical pieces are stored once. In battle the pieces are copied over
+the map art (BG tiles `$80-$FF`); the map art is loaded back afterwards.
+
+**Party in RAM:** HP, max HP, MP, max MP (16-bit), strength, agility,
+defense, level, XP (16-bit) per member, and the party's gold (16-bit). Set
+from the header at power-on; HP and MP carry from battle to battle.
+
+**Battle screen** (nametable 0, scroll 0,0, no sprites): three status boxes
+on rows 2-7 (name, HP, MP, level), the picture centred in rows 8-19 (BG
+palette 1 = black + the enemy's 3 colors), the message box on rows 20-27 (BG
+palette 0 = black, grays, white). Messages use the map text box's `put_char`
+and `wait_button` with the camera set to 0,0.
+
+**Rules:** each member still standing picks FIGHT or RUN. RUN tries for the
+whole party at once (3 in 4 work); if it fails, only the enemy acts. Turn
+order: agility/2 plus a random part up to agility/2, fastest first. Damage:
+base = attack - defense/2; a random amount from base/4 to base/2; a base of
+0 or less does 0 or 1. Members use strength as attack. The enemy hits a
+random member still standing. Winning gives every member still standing the
+XP and the party the gold. Losing shows GAME OVER; A or Start restarts the
+game. `bt_on` is 1 during a battle. Code: `engine/battle.asm`.
 
 ## Text
 

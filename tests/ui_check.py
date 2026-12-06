@@ -53,6 +53,7 @@ async def main():
         await pg.click("button:has-text('undo')")
         print("map undo/redo ok")
         await pg.click("text=people + events")
+        await pg.wait_for_timeout(300)        # the map sizes itself to fit after it renders
         cv = pg.locator("canvas.mapcv")
         bb = await cv.bounding_box()
         await pg.mouse.click(bb["x"] + bb["width"] * (11.5 / 16), bb["y"] + bb["height"] * (5.5 / 15))
@@ -135,6 +136,27 @@ async def main():
         assert saved == ["DAX", 1], f"party edits not saved: {saved}"
         await pg.screenshot(path=str(OUT / "ui_party.png"), full_page=True)
         print("party tab ok")
+        # enemies tab: draw on the picture, undo it, change a stat
+        await pg.click(".tabs button:has-text('enemies')")
+        await pg.wait_for_timeout(200)
+        before = await snap("canvas.pixcv")
+        box = await pg.locator("canvas.pixcv").bounding_box()
+        await pg.mouse.move(box["x"] + 20, box["y"] + 20)
+        await pg.mouse.down()
+        await pg.mouse.move(box["x"] + 120, box["y"] + 40)
+        await pg.mouse.up()
+        await pg.wait_for_timeout(200)
+        assert await snap("canvas.pixcv") != before, "drawing on the enemy didn't change it"
+        await pg.click("button:has-text('undo')")
+        await pg.wait_for_timeout(200)
+        assert await snap("canvas.pixcv") == before, "undo didn't restore the enemy picture"
+        await pg.fill(".stats input >> nth=0", "40")
+        await pg.press(".stats input >> nth=0", "Enter")
+        await pg.wait_for_timeout(400)
+        hp = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).enemies[0].hp")
+        assert hp == 40, f"enemy HP not saved: {hp}"
+        await pg.screenshot(path=str(OUT / "ui_enemies.png"), full_page=True)
+        print("enemies tab ok")
         # big map: zoom, and a second finger cancels the stroke and pans
         await pg.click(".tabs button:has-text('map')")
         await pg.click("text=paint")
@@ -178,6 +200,9 @@ async def main():
             await pg.click(".tabs button:has-text('party')")
             await pg.wait_for_timeout(200)
             await pg.screenshot(path=str(OUT / f"ui_party_{name}.png"))
+            await pg.click(".tabs button:has-text('enemies')")
+            await pg.wait_for_timeout(200)
+            await pg.screenshot(path=str(OUT / f"ui_enemies_{name}.png"))
         print("\n".join(errs) or "no console errors")
         await b.close()
 

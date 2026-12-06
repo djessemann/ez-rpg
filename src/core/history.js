@@ -1,12 +1,12 @@
-// Undo and redo for drawing only: map painting and pixel art (map tiles and
-// characters). Settings, adds and deletes are not undoable on purpose; deletes
+// Undo and redo for drawing only: map painting and pixel art (map tiles,
+// characters and enemy pictures). Settings, adds and deletes are not undoable on purpose; deletes
 // already ask first. See docs/BUILD_PLAN.md, phase 0.
 //
 // A step remembers the object it changed (obj[key]), not its index, so adding
 // or deleting other things doesn't confuse it. A step whose owner was deleted
 // is skipped. Pure, no DOM.
 //
-// step: { list: "maps"|"tiles"|"chars", owner, obj, key, before, after, where }
+// step: { list: "maps"|"tiles"|"chars"|"enemies", owner, obj, key, before, after, where }
 
 const MAX = 100;
 const copy = (x) => (Array.isArray(x) ? x.slice() : x);

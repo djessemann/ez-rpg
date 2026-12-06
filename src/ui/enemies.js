@@ -1,0 +1,94 @@
+// Enemies tab: each enemy's picture (small 48x48 or big 80x80, 3 colors on
+// black), its stats, and what it gives when beaten. Groups and battle zones
+// join this tab in a later step of phase 3.
+import { h, seg, num, split } from "./dom.js";
+import { drawArt, nesCss } from "../core/nes.js";
+import { LIMITS, enemySize, enemyPieces } from "../core/export.js";
+import { newEnemy, removeEnemy, resizeEnemy, clone } from "../core/project.js";
+import { undoButtons } from "./undo.js";
+import { pixelEditor, colorBar, nesGrid } from "./pixel.js";
+
+const pal4 = (e) => [0x0f, ...e.pal];
+
+function thumb(e, cls) {
+  const n = enemySize(e), c = h("canvas", { class: cls, width: n, height: n });
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  for (let ty = 0; ty < n; ty += 16)
+    for (let tx = 0; tx < n; tx += 16) {
+      let px = "";
+      for (let y = 0; y < 16; y++) px += e.px.slice((ty + y) * n + tx, (ty + y) * n + tx + 16);
+      drawArt(ctx, px, pal4(e), tx, ty);
+    }
+  return c;
+}
+
+export function renderEnemiesTab(root, app) {
+  const p = app.project, v = app.view;
+  const commit = () => { app.save(); app.render(); };
+  const [stage, side] = split(root);
+  const add = (size) => { const err = newEnemy(p, size); if (err) return alert(err); v.enemyEdit = p.enemies.length - 1; commit(); };
+
+  side.append(h("h2", { style: "margin-top:0" }, `enemies (${p.enemies.length} of ${LIMITS.enemies})`),
+    p.enemies.length ? h("div", { class: "picker enemies" }, p.enemies.map((e, i) => {
+      const c = thumb(e, "px" + (i === v.enemyEdit ? " on" : ""));
+      c.title = e.name;
+      c.addEventListener("click", () => { v.enemyEdit = i; app.render(); });
+      return c;
+    })) : h("p", { class: "hint" }, "No enemies yet."),
+    h("div", { class: "row", style: "margin-top:8px" },
+      h("button", { class: "btn sm", onClick: () => add("small") }, "+ small"),
+      h("button", { class: "btn sm", onClick: () => add("big") }, "+ big")));
+
+  if (!p.enemies.length) {
+    stage.append(h("p", { class: "hint" }, "Enemies are what your party fights. Add one, draw it, and give it stats. Then start a battle from a person or event with the \"start battle\" step."));
+    return;
+  }
+  v.enemyEdit = Math.max(0, Math.min(v.enemyEdit ?? 0, p.enemies.length - 1));
+  const e = p.enemies[v.enemyEdit], n = enemySize(e);
+  v.enemyColor ??= 0;
+
+  side.append(h("div", { class: "box" },
+    h("div", { class: "row" },
+      h("input", { type: "text", class: "grow", value: e.name, maxlength: LIMITS.name, "aria-label": "enemy name",
+        onChange: (ev) => { e.name = ev.target.value.slice(0, LIMITS.name) || e.name; commit(); } }),
+      h("button", { class: "btn sm", onClick: () => {
+        if (p.enemies.length >= LIMITS.enemies) return alert(`The limit is ${LIMITS.enemies} enemies.`);
+        p.enemies.push({ ...clone(e), name: e.name.slice(0, LIMITS.name - 1) + "2" });
+        v.enemyEdit = p.enemies.length - 1; commit();
+      } }, "copy"),
+      h("button", { class: "btn sm", onClick: () => {
+        if (!confirm(`Delete "${e.name}"?`)) return;
+        const err = removeEnemy(p, v.enemyEdit);
+        if (err) return alert(err);
+        app.clearHistory();
+        v.enemyEdit = Math.max(0, v.enemyEdit - 1); commit();
+      } }, "delete")),
+    h("div", { class: "row", style: "margin-top:8px" }, "size",
+      seg([["small", `small ${LIMITS.smallEnemy}`], ["big", `big ${LIMITS.bigEnemy}`]], e.size, (sz) => {
+        if (sz === e.size) return;
+        if (sz === "small" && !confirm("Making it small cuts off the right and bottom of the picture. Go ahead?")) return;
+        resizeEnemy(e, sz); app.clearHistory(); commit();
+      })),
+    h("p", { class: "hint" }, `Uses ${enemyPieces(e).tiles.length} of ${LIMITS.pieces} picture pieces (8x8). Empty and repeated pieces are free.`),
+    h("h2", {}, "colors"),
+    h("div", { class: "row" },
+      h("div", { class: "swatches" }, [0, 1, 2].map((k) => h("div", {
+        class: "swatch" + (v.enemyColor === k ? " on" : ""), style: `background:${nesCss(e.pal[k])}`, title: `color ${k + 2}`,
+        onClick: () => { v.enemyColor = k; app.render(); },
+      }))),
+      h("span", { class: "hint" }, "tap a box, then a color")),
+    nesGrid(e.pal[v.enemyColor], (idx) => { e.pal[v.enemyColor] = idx; commit(); }),
+    h("h2", {}, "stats"),
+    h("div", { class: "stats" },
+      [["hp", "HP", 1, LIMITS.hp], ["atk", "attack", 0, LIMITS.stat], ["def", "defense", 0, LIMITS.stat], ["agi", "agility", 0, LIMITS.stat],
+        ["xp", "XP given", 0, LIMITS.reward], ["gold", "gold given", 0, LIMITS.reward]].map(([k, label, lo, hi]) =>
+        h("label", { class: "row" }, h("span", { class: "grow" }, label), num(e[k] ?? 0, lo, hi, (val) => { e[k] = val; commit(); })))),
+    h("p", { class: "hint" }, "More attack against less defense means more damage. Agility decides who acts first.")));
+
+  stage.append(
+    pixelEditor({ px: e.px, pal: pal4(e), transparent: false, size: n, color: () => ({ color: v.color, tool: v.pixTool }),
+      onChange: (px) => { if (app.record({ list: "enemies", owner: e, obj: e, key: "px", before: e.px, after: px, where: { tab: "enemies" } })) { e.px = px; commit(); } } }),
+    colorBar(app, pal4(e), false),
+    undoButtons(app),
+    h("p", { class: "hint" }, "Black is the background and the lines. The battle screen shows the picture centered on black."));
+}

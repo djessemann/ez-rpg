@@ -16,13 +16,14 @@ You make a game by drawing it and filling in boxes. When you're done, ez-rpg
 turns it into a real NES game file (a `.nes` ROM). That file runs in any NES
 emulator, and on a real NES with a flash cart.
 
-The app has five tabs along the top:
+The app has six tabs along the top:
 
 | tab | what it's for |
 |---|---|
 | **map** | paint the world, place people and events, pick where the hero starts |
 | **art** | draw map tiles and characters, choose colors |
-| **party** | name your 3 heroes, pick their classes and looks |
+| **party** | name your 3 heroes, pick their classes, looks and stats |
+| **enemies** | draw enemies and give them stats |
 | **play** | play your game right now, on the page |
 | **game** | name your game, export it, save or open project files |
 
@@ -148,6 +149,10 @@ Every person or event has these settings:
   - **+ fade**: fades the screen out to black, or back in. It stays dark
     through a "go to map" until you fade back in, which is how you make a
     scene change. If an event ends while dark, it fades back in by itself.
+  - **+ start battle**: the party fights an enemy (make one in the enemies
+    tab first). If they win or run away, the next steps happen. If everyone
+    falls, it's game over and the game starts again. Good for bosses and
+    practice fights. Random battles come later.
   - Use **up**, **down** and **x** to reorder or remove steps.
 
 Tip: to find the x and y of a spot for "go to map," switch to that map and
@@ -297,10 +302,35 @@ behind in order.
   and **class**.
 - **classes** (right): up to 8. A class is a kind of fighter, like
   "soldier" or "mage". Pick its **look**: the character it walks around as.
-  Draw new looks in the art tab first.
+  Draw new looks in the art tab first. Then set its starting **HP**, **MP**,
+  **strength** (how hard they hit), **agility** (how soon they act) and
+  **defense** (how little they get hurt).
 
-You can't delete a class someone in the party has, or the last class. Stats,
-levels and spells for classes come with battles.
+You can't delete a class someone in the party has, or the last class.
+Leveling up and spells come in a later update.
+
+---
+
+## Enemies tab
+
+Enemies are what your party fights.
+
+- **+ small** makes a 48x48 enemy, **+ big** an 80x80 one. You can switch
+  sizes later (going small cuts off the right and bottom).
+- Draw the picture on the left. Black is the background and the outline.
+  The 3 **colors** are yours to pick: tap a box, then a color.
+- **stats**: HP, attack, defense, agility, and the XP and gold the party
+  gets for winning.
+- The hint under the size says how many 8x8 picture pieces it uses. Empty
+  and repeated pieces are free.
+
+### Battles
+
+The screen shows each member's HP, MP and level at the top, the enemy in
+the middle, and messages at the bottom. Each member picks **FIGHT** or
+**RUN**. Then everyone acts, fastest (highest agility) first. Running away
+works most of the time. HP stays down after a battle (inns come later).
+Losing shows GAME OVER; press A to start again.
 
 ---
 
@@ -351,6 +381,11 @@ The NES is small. These are the current limits:
 | characters | 32 |
 | classes | 8 |
 | party members | always 3 |
+| enemies | 64 |
+| enemy picture | 48x48 (small) or 80x80 (big) |
+| HP and MP | 999 |
+| strength, agility, defense, attack | 255 |
+| XP and gold one enemy gives | 9999 |
 | different character looks on one map | 5 (the party doesn't count) |
 | people + events per map | 32 |
 | pages per event | 8 |

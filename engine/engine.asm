@@ -50,6 +50,9 @@ H_CHARPAL  = HDR+38     ; 8 bytes: party palettes (leader, 2nd, 3rd), rest 0
 H_NAME     = HDR+46     ; party names, 3 x 9 bytes (up to 8 characters, 0-ended)
 H_PARTY1   = HDR+73     ; far ptr: 2nd party member's tiles (512 bytes)
 H_PARTY2   = HDR+76     ; far ptr: 3rd party member's tiles
+H_STATS    = HDR+79     ; party starting stats, 3 x 8 bytes
+H_ENEMIES  = HDR+103    ; far ptr: enemy table (32 bytes each)
+H_ENCOUNT  = HDR+106    ; number of enemies
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0
@@ -82,7 +85,8 @@ OP_ASK    = 8
 OP_WAIT   = 9
 OP_FADE   = 10
 OP_MOVE   = 11
-OP_COUNT  = 12
+OP_BATTLE = 12
+OP_COUNT  = 13
 PAGE_SIZE = 9           ; switch, value, variable, at least, trigger, slot, script ptr
 
 ; text control codes
@@ -326,6 +330,7 @@ RESET:
 
   jsr load_chr
   jsr load_metatiles
+  jsr party_init
   lda #$FF
   sta mv_ev
 
@@ -1732,6 +1737,8 @@ load_palettes:
   inx
   cpx #16
   bne @s
+; pal_ram -> PPU (faded). PPU must be off.
+pal_write:
   bit PPUSTATUS
   lda #$3F
   sta PPUADDR
@@ -3491,7 +3498,7 @@ str_yes:  .byte "YES", 0
 str_no:   .byte "NO", 0
 op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
           .word op_vset-1, op_vadd-1, op_vsub-1, op_ask-1
-          .word op_wait-1, op_fade-1, op_move-1
+          .word op_wait-1, op_fade-1, op_move-1, op_battle-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80
@@ -3514,3 +3521,5 @@ reset_stub:
 
 .segment "VECTORS"
   .word NMI, reset_stub, IRQ
+
+.include "battle.asm"

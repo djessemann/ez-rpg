@@ -5,6 +5,7 @@ import { NES_RGB, nesCss, artCanvas } from "../core/nes.js";
 import { LIMITS, DIRS, mapLooks } from "../core/export.js";
 import { EMPTY_ART, blankChar, removeTile, removeChar, mirrorArt, clone } from "../core/project.js";
 import { undoButtons } from "./undo.js";
+import { pixelEditor, colorBar } from "./pixel.js";
 
 export function renderArtTab(root, app) {
   const v = app.view;
@@ -14,79 +15,6 @@ export function renderArtTab(root, app) {
   if (v.artKind === "tiles") tilesPanel(stage, side, app);
   else if (v.artKind === "chars") charsPanel(stage, side, app);
   else palettesPanel(stage, side, app);
-}
-
-// ---------- shared pixel editor ----------
-function pixelEditor({ px, pal, transparent, color, onChange }) {
-  const S = 16;
-  const cv = h("canvas", { class: "px pixcv", width: 16 * S, height: 16 * S });
-  const ctx = cv.getContext("2d", { willReadFrequently: true });
-  let cur = px.split("");
-  const draw = () => {
-    for (let i = 0; i < 256; i++) {
-      const x = i % 16, y = (i / 16) | 0, val = +cur[i];
-      if (transparent && val === 0) ctx.fillStyle = (x + y) % 2 ? "#222" : "#333";
-      else ctx.fillStyle = nesCss(pal[val]);
-      ctx.fillRect(x * S, y * S, S, S);
-    }
-    ctx.strokeStyle = "rgba(255,255,255,0.12)";
-    ctx.beginPath();
-    for (let k = 1; k < 16; k++) { ctx.moveTo(k * S + 0.5, 0); ctx.lineTo(k * S + 0.5, 16 * S); ctx.moveTo(0, k * S + 0.5); ctx.lineTo(16 * S, k * S + 0.5); }
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(255,255,255,0.35)";
-    ctx.beginPath();
-    ctx.moveTo(8 * S + 0.5, 0); ctx.lineTo(8 * S + 0.5, 16 * S); ctx.moveTo(0, 8 * S + 0.5); ctx.lineTo(16 * S, 8 * S + 0.5);
-    ctx.stroke();
-  };
-  const at = (e) => {
-    const r = cv.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - r.left) / r.width) * 16), y = Math.floor(((e.clientY - r.top) / r.height) * 16);
-    return x >= 0 && x < 16 && y >= 0 && y < 16 ? y * 16 + x : -1;
-  };
-  let down = false;
-  const set = (e) => {
-    const i = at(e);
-    if (i < 0) return;
-    const c = color();
-    if (c.tool === "fill") return fill(i, String(c.color));
-    if (cur[i] !== String(c.color)) { cur[i] = String(c.color); draw(); }
-  };
-  const fill = (start, val) => {
-    const from = cur[start];
-    if (from === val) return;
-    const stack = [start];
-    while (stack.length) {
-      const i = stack.pop();
-      if (cur[i] !== from) continue;
-      cur[i] = val;
-      const x = i % 16, y = (i / 16) | 0;
-      if (x > 0) stack.push(i - 1);
-      if (x < 15) stack.push(i + 1);
-      if (y > 0) stack.push(i - 16);
-      if (y < 15) stack.push(i + 16);
-    }
-    draw();
-  };
-  cv.addEventListener("pointerdown", (e) => { down = true; cv.setPointerCapture(e.pointerId); set(e); });
-  cv.addEventListener("pointermove", (e) => { if (down && color().tool !== "fill") set(e); });
-  const end = () => { if (down) { down = false; onChange(cur.join("")); } };
-  cv.addEventListener("pointerup", end);
-  cv.addEventListener("pointercancel", end);
-  draw();
-  return cv;
-}
-
-function colorBar(app, pal, transparent) {
-  const v = app.view;
-  v.pixTool ??= "pencil";
-  return h("div", { class: "row", style: "margin-top:10px" },
-    h("div", { class: "swatches" }, [0, 1, 2, 3].map((c) => h("div", {
-      class: "swatch" + (v.color === c ? " on" : ""),
-      style: transparent && c === 0 ? "background:repeating-conic-gradient(#222 0 25%,#333 0 50%) 0 0/10px 10px" : `background:${nesCss(pal[c])}`,
-      title: transparent && c === 0 ? "transparent" : `color ${c}`,
-      onClick: () => { v.color = c; app.render(); },
-    }))),
-    seg([["pencil", "pencil"], ["fill", "fill"]], v.pixTool, (t) => { v.pixTool = t; app.render(); }));
 }
 
 // ---------- tiles ----------

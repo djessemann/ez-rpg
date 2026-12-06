@@ -358,7 +358,10 @@ function eventPanel(p, map, v, commit, rerender) {
   if (!script.length) box.append(h("p", { class: "hint" }, "Nothing yet."));
   // add a step
   const full = script.length >= LIMITS.steps;
-  const add = (label, make) => h("button", { class: "btn sm", disabled: full, onClick: () => { script.push(make()); commit(); } }, label);
+  const add = (label, make) => h("button", { class: "btn sm", disabled: full, onClick: () => {
+    const c = make();
+    if (c) { script.push(c); commit(); }
+  } }, label);
   box.append(h("div", { class: "row", style: "margin-top:8px" },
     add("+ show text", () => ({ op: "text", text: "" })),
     add("+ ask yes/no", () => { ensureSwitch(p, 0); return { op: "ask", text: "", sw: 0 }; }),
@@ -367,7 +370,11 @@ function eventPanel(p, map, v, commit, rerender) {
     add("+ go to map", () => ({ op: "warp", map: 0, x: p.start.x, y: p.start.y })),
     add("+ move person", () => ({ op: "move", who: "self", path: [] })),
     add("+ wait", () => ({ op: "wait", tenths: 10 })),
-    add("+ fade", () => ({ op: "fade", dir: "out" }))),
+    add("+ fade", () => ({ op: "fade", dir: "out" })),
+    add("+ start battle", () => {
+      if (!p.enemies.length) { alert("Make an enemy in the enemies tab first."); return null; }
+      return { op: "battle", enemy: 0 };
+    })),
     full ? h("p", { class: "hint" }, `A page can have ${LIMITS.steps} steps.`) : "");
   return box;
 }
@@ -435,6 +442,12 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
         h("button", { class: "btn sm", disabled: !path.length, onClick: () => { path.length = 0; commit(); } }, "clear")),
       h("p", { class: "hint" }, path.length ? `path: ${path.map((d) => ARROW[d]).join(" ")} (${path.length} of ${LIMITS.path})` : "Tap the arrows to set the path, one tile per tap."),
       h("p", { class: "hint" }, "They walk through anything and stop at the map's edge. People stay where they end up until you leave the map."));
+  }
+  if (c.op === "battle") {
+    return h("div", { class: "cmd" }, head("start battle"),
+      h("div", { class: "row" }, "against",
+        select(p.enemies.map((e, k) => [k, e.name]), c.enemy, (val) => { c.enemy = +val; commit(); })),
+      h("p", { class: "hint" }, "If the party wins (or runs away), the next steps happen. If everyone falls, it's game over and the game starts again."));
   }
   if (c.op === "var") {
     return h("div", { class: "cmd" }, head("change counter"),
