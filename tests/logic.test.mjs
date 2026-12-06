@@ -16,6 +16,8 @@ function withPerson(pages) {
 const boot = (p) => { const e = new Emu(buildRom(p, engineBytes()).rom); e.frames(40); return e; };
 const talk = (e) => { e.press("a", 2, 120); e.press("a", 2, 40); };
 const say = (text, ...more) => [{ op: "text", text }, ...more];
+// people step in place on a 32-frame timer: line up with an earlier frame
+const sameStep = (e, f0) => { while (((e.ram("frame") - f0) & 31) !== 0) e.frames(1); };
 const evIndex = (p) => p.maps[0].events.length - 1;
 // which page is active: compare the script pointer with each page's
 function activePage(e, p, n) {
@@ -85,12 +87,13 @@ const sw4 = (e) => e.ram("switches", 0) & 0x08;
 test("ask yes/no: yes turns the switch on and the window puts the map back", () => {
   const e = boot(asker());
   e.frames(10);
-  const before = e.fb.slice();
+  const before = e.fb.slice(), f0 = e.ram("frame");
   e.press("a", 2, 160);                 // talk: the question types out, the menu opens
   assert.equal(e.ram("mn_n"), 2, "a two-choice menu is open");
   e.press("a", 2, 40);                  // the cursor starts on yes
   e.frames(30);
   assert.equal(sw4(e), 0x08, "yes turned switch 4 on");
+  sameStep(e, f0);
   let diff = 0;
   for (let i = 0; i < before.length; i++) if (before[i] !== e.fb[i]) diff++;
   assert.equal(diff, 0, `${diff} pixels differ after the question closed`);
@@ -107,4 +110,28 @@ test("ask yes/no: no turns the switch off, and so does B", () => {
   e.press("a", 2, 160);
   e.press("b", 2, 40);
   assert.equal(sw4(e), 0, "B turned it off");
+});
+
+test("Start opens the pause menu; status shows the hero's name; B closes it all", () => {
+  const p = clone(STARTER);
+  p.chars[0].name = "Rin";
+  const e = boot(p);
+  e.frames(10);
+  const before = e.fb.slice(), f0 = e.ram("frame");
+  e.press("start", 2, 40);
+  assert.equal(e.ram("mn_n"), 1, "the pause menu is open");
+  e.press("a", 2, 40);                  // status
+  const ppu = e.nes.ppu;
+  // the name is printed on screen row 3, from column 16
+  const nameTiles = [0, 1, 2].map((i) => ppu.vramMem[0x2000 + 3 * 32 + 16 + i]);
+  assert.deepEqual(nameTiles, [..."Rin"].map((c) => c.charCodeAt(0)));
+  e.press("b", 2, 40);                  // back to the menu
+  e.press("b", 2, 40);                  // close
+  e.frames(10);
+  sameStep(e, f0);
+  let diff = 0;
+  for (let i = 0; i < before.length; i++) if (before[i] !== e.fb[i]) diff++;
+  assert.equal(diff, 0, `${diff} pixels differ after the menu closed`);
+  e.press("down", 2, 20);
+  assert.equal(e.ram("py"), 9, "the hero can walk again");
 });

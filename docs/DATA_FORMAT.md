@@ -30,6 +30,7 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | 19 | 3 | far ptr: map table |
 | 22 | 16 | character palettes (4 x 4 NES colors) |
 | 38 | 8 | byte 38: the hero's palette number (0-3); the rest are 0 |
+| 46 | 9 | the hero's name: up to 8 ASCII characters, 0-ended (status window) |
 
 ## Background tiles (pattern table 0)
 
@@ -170,3 +171,8 @@ returns the choice, or `$FF` if B backs out.
 | window | rows | columns | used for |
 |---|---|---|---|
 | 0 | 14-17 | 22-29 | yes/no, just above the text box |
+| 4 | 2-5 | 2-11 | pause menu (Start) |
+| 8 | 2-7 | 14-29 | status |
+
+(The window number is its offset in `win_tbl`.) In menus, B and Start both
+back out when backing out is allowed.

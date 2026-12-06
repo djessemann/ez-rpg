@@ -258,7 +258,11 @@ file you'd export, so what you see is what you get.
 | walk | arrow pad | arrow keys |
 | talk, next page (A) | **A** | X |
 | B | **B** | Z |
-| Start | — | Enter |
+| menu (Start) | **start** | Enter |
+
+Start opens a small menu. For now it has **STATUS**, which shows the hero's
+name (the name of the first character in the art tab). Levels and HP come
+with battles. B or Start closes it.
 
 Tap **restart** to start over from the beginning. There's no sound yet.
 

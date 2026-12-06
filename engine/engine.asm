@@ -47,6 +47,7 @@ H_METATILE = HDR+16
 H_MAPTABLE = HDR+19
 H_SPRPAL   = HDR+22     ; 16 bytes
 H_CHARPAL  = HDR+38     ; 8 bytes: byte 0 = hero palette, rest 0
+H_NAME     = HDR+46     ; hero's name, up to 8 characters, 0-ended (9 bytes)
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0
@@ -2048,8 +2049,13 @@ update_player:
 @idle:
   lda pad_new
   and #$80
-  beq @dpad
+  beq :+
   jmp try_talk
+:
+  lda pad_new
+  and #$10              ; Start
+  beq @dpad
+  jmp pause_menu
 @dpad:
   lda pad
   ldx #1
@@ -2611,8 +2617,13 @@ close_box:
 ; palette change under it covers exactly the box. Battles, shops, inns and
 ; the pause menu all use these.
 ; ---------------------------------------------------------------------
-; X = window id (WIN_* * 4) -> wn_r0..wn_c1, then draw it
+; X = window id (WIN_*) -> wn_r0..wn_c1, then draw it
 win_open:
+  jsr win_set
+  lda #1
+  bne win_draw
+; X = window id -> wn_r0..wn_c1 (doesn't draw)
+win_set:
   lda win_tbl,x
   sta wn_r0
   lda win_tbl+1,x
@@ -2621,8 +2632,7 @@ win_open:
   sta wn_c0
   lda win_tbl+3,x
   sta wn_c1
-  lda #1
-  bne win_draw
+  rts
 win_close:
   lda #0
 ; A = 1: draw the box, 0: put the map back
@@ -2832,7 +2842,7 @@ menu_run:
   and #$80              ; A
   bne @pick
   lda pad_new
-  and #$40              ; B
+  and #$50              ; B or Start
   beq :+
   lda mn_cancel
   bne @back
@@ -2868,6 +2878,47 @@ menu_run:
   lda #$FF
   rts
 
+; wait until A or B is pressed (nothing blinks)
+wait_ab:
+  jsr wait_frame
+  jsr read_pad
+  lda pad_new
+  and #$C0
+  beq wait_ab
+  rts
+
+; Start: a small menu at the top left. STATUS shows the hero's name for now
+; (the party's levels and HP come with battles). B or Start closes it.
+pause_menu:
+  ldx #WIN_PAUSE
+  jsr win_open
+  lda #<str_status
+  ldx #>str_status
+  ldy #0
+  jsr win_item
+@menu:
+  lda #1
+  sta mn_n
+  sta mn_cancel
+  jsr menu_run
+  cmp #$FF
+  beq @close
+  ldx #WIN_STATUS
+  jsr win_open
+  lda #0
+  jsr bankswitch
+  lda #<H_NAME
+  ldx #>H_NAME
+  ldy #0
+  jsr win_item
+  jsr wait_ab
+  jsr win_close
+  ldx #WIN_PAUSE
+  jsr win_set
+  jmp @menu
+@close:
+  jmp win_close
+
 mn_on:
   lda #T_CURSOR
   bne mn_put
@@ -2890,8 +2941,13 @@ mn_put:
 ; ---------------------------------------------------------------------
 .segment "RODATA"
 ; windows: top row, bottom row, left column, right column (screen tiles)
-WIN_YESNO = 0
+WIN_YESNO  = 0
+WIN_PAUSE  = 4
+WIN_STATUS = 8
 win_tbl:  .byte 14, 17, 22, 29    ; yes/no, just above the text box
+          .byte 2, 5, 2, 11       ; pause menu
+          .byte 2, 7, 14, 29      ; status
+str_status: .byte "STATUS", 0
 str_yes:  .byte "YES", 0
 str_no:   .byte "NO", 0
 op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1

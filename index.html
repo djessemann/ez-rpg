@@ -101,9 +101,12 @@
   .dpad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); }
   .dpad button, .ab button { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
                              border-radius: 0; touch-action: none; }
-  .dpad button:active, .ab button:active, .pad .held { background: var(--ink); color: #000; }
+  .dpad button:active, .ab button:active, .ss button:active, .pad .held, .ss .held { background: var(--ink); color: #000; }
   .ab { display: flex; gap: 12px; }
   .ab button { width: 64px; height: 64px; font-weight: 700; }
+  .ss { display: flex; justify-content: center; margin-top: 14px; user-select: none; -webkit-user-select: none; }
+  .ss button { font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 0;
+               width: 104px; height: 44px; touch-action: none; cursor: pointer; }
 </style>
 </head>
 <body>

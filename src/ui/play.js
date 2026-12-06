@@ -38,9 +38,10 @@ export function renderPlayTab(root, app) {
         padBtn("◀", Controller.BUTTON_LEFT), h("span"), padBtn("▶", Controller.BUTTON_RIGHT),
         h("span"), padBtn("▼", Controller.BUTTON_DOWN), h("span")),
       h("div", { class: "ab" }, padBtn("B", Controller.BUTTON_B), padBtn("A", Controller.BUTTON_A))),
+    h("div", { class: "ss" }, padBtn("start", Controller.BUTTON_START)),
     h("div", { class: "row", style: "margin-top:14px" },
       h("button", { class: "btn sm", onClick: () => app.render() }, "restart")),
-    h("p", { class: "hint" }, "Keyboard: arrows to walk, X = A (talk, next), Z = B."));
+    h("p", { class: "hint" }, "Keyboard: arrows to walk, X = A (talk, next), Z = B, Enter = start (menu)."));
 
   loadEngine().then((engine) => {
     let rom;

@@ -219,7 +219,7 @@ export function buildRom(project, engine) {
   }
 
   const blobs = [];
-  const header = blob("header", new Array(46).fill(0));
+  const header = blob("header", new Array(55).fill(0));
   blobs.push(header);
   const bgBlob = blob("background tiles", Array.from(bg));
   const mtBlob = blob("tile table", mt);
@@ -335,6 +335,9 @@ export function buildRom(project, engine) {
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable });
   for (let i = 0; i < 16; i++) h[22 + i] = sprPal[i];
   h[38] = p.chars[0].pal & 3;
+  // the hero's name (status window): up to 8 characters, 0-ended
+  const name = [...(p.chars[0].name || "hero").slice(0, 8)].map((ch) => { const c = ch.charCodeAt(0); return c >= 0x20 && c < 0x7f ? c : 0x20; });
+  name.forEach((c, i) => { h[46 + i] = c; });
 
   const used = pack(blobs);
 
