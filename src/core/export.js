@@ -23,13 +23,14 @@ export const LIMITS = {
   switches: 128,
   variables: 16,      // numbers 0-255 ("counters" in the editor)
   steps: 32,          // steps per page
+  path: 16,           // steps in one "move person" path
   maps: 64,
   textCols: 26,
   textLines: 3,
 };
 
 export const DIRS = ["down", "up", "left", "right"];
-const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8 };
+const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8, wait: 9, fade: 10, move: 11 };
 const BANKS = 15;
 const BANK_SIZE = 0x4000;
 const BANK_DATA = 0x3fe0;        // last 32 bytes hold the reset stub
@@ -313,7 +314,7 @@ export function buildRom(project, engine) {
         const atLeast = pg.vcond ? Math.max(0, Math.min(255, pg.vcond.min | 0)) : 0;
         const slot = pg.char == null ? 0xff : LOOK_SLOT0 + looks.indexOf(pg.char);
         bytes.push(sw, pg.cond?.on === false ? 0 : 1, vr, atLeast, pg.trigger === "touch" ? 1 : 0, slot);
-        const script = compileScript(pg.script ?? [], p, `${ew}, page ${pi + 1}`, blobs, fail);
+        const script = compileScript(pg.script ?? [], p, `${ew}, page ${pi + 1}`, blobs, fail, events.length);
         refs.push({ offset: bytes.length, target: script });
         bytes.push(0, 0, 0);
       });
@@ -365,7 +366,7 @@ export function buildRom(project, engine) {
   };
 }
 
-function compileScript(cmds, p, where, blobs, fail) {
+function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
   const bytes = [];
   const refs = [];
   if (cmds.length > LIMITS.steps) fail(`${where} has ${cmds.length} steps; the limit is ${LIMITS.steps}.`);
@@ -391,6 +392,19 @@ function compileScript(cmds, p, where, blobs, fail) {
       bytes.push(OP.ask);
       refs.push({ offset: bytes.length, target: t });
       bytes.push(0, 0, 0, c.sw);
+    } else if (c.op === "wait") {
+      bytes.push(OP.wait, Math.max(1, Math.min(255, c.tenths | 0)));
+    } else if (c.op === "fade") {
+      bytes.push(OP.fade, c.dir === "in" ? 1 : 0);
+    } else if (c.op === "move") {
+      const path = c.path ?? [];
+      if (path.length > LIMITS.path) fail(`${where}: a path can have ${LIMITS.path} steps.`);
+      let who;
+      if (c.who === "hero") who = 0xff;
+      else if (c.who === "self" || c.who == null) who = 0xfe;
+      else if (c.who >= 0 && c.who < evCount) who = c.who;
+      else fail(`${where}: "move person" moves someone who isn't on this map.`);
+      bytes.push(OP.move, who, path.length, ...path.map((d) => Math.max(0, DIRS.indexOf(d))));
     } else if (c.op === "var") {
       if (c.v < 0 || c.v >= LIMITS.variables) fail(`${where}: counter ${c.v + 1} doesn't exist.`);
       const op = { set: OP.vset, add: OP.vadd, sub: OP.vsub }[c.mode];

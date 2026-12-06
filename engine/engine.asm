@@ -77,7 +77,10 @@ OP_VSET   = 5
 OP_VADD   = 6
 OP_VSUB   = 7
 OP_ASK    = 8
-OP_COUNT  = 9
+OP_WAIT   = 9
+OP_FADE   = 10
+OP_MOVE   = 11
+OP_COUNT  = 12
 PAGE_SIZE = 9           ; switch, value, variable, at least, trigger, slot, script ptr
 
 ; text control codes
@@ -217,6 +220,15 @@ mn_n:      .res 1       ; menu: number of choices, current choice, B cancels?
 mn_sel:    .res 1
 mn_cancel: .res 1
 ask_sw:    .res 1
+cur_ev:    .res 1       ; the event whose script is running
+fade_lv:   .res 1       ; 0 = normal colors ... 4 = black
+wt_n:      .res 1
+mv_ev:     .res 1       ; person being moved by a script, $FF = none
+mv_ox:     .res 1       ; their offset while walking, px (signed)
+mv_oy:     .res 1
+mv_n:      .res 1
+mv_dir:    .res 1
+mv_k:      .res 1
 
 .segment "OAM"
 oam:       .res 256
@@ -243,6 +255,7 @@ ev_rhi:    .res MAX_EV
 switches:  .res 16      ; 128 on/off switches
 vars:      .res 16      ; 16 variables, 0-255
 char_pal:  .res 8
+pal_ram:   .res 32      ; the map's colors before fading
 
 .segment "CODE"
 
@@ -302,6 +315,8 @@ RESET:
 
   jsr load_chr
   jsr load_metatiles
+  lda #$FF
+  sta mv_ev
 
   lda #0
   jsr bankswitch
@@ -765,6 +780,12 @@ load_map:
   sta ev_rlo,x
   lda ptr+1
   sta ev_rhi,x
+  ldy #0                ; position: read once per map (scripts can move people)
+  lda (ptr),y
+  sta ev_x,x
+  iny
+  lda (ptr),y
+  sta ev_y,x
   lda #0
   sta ev_dir,x
   ldy #2
@@ -1661,32 +1682,79 @@ draw_full:
   rts
 
 load_palettes:
-  bit PPUSTATUS
-  lda #$3F
-  sta PPUADDR
-  lda #$00
-  sta PPUADDR
   lda map_bank
   jsr bankswitch
   ldy #2
+  ldx #0
 @b:
   lda (map_ptr),y
-  sta PPUDATA
+  sta pal_ram,x
   iny
-  cpy #18
+  inx
+  cpx #16
   bne @b
   lda #0
   jsr bankswitch
   ldx #0
 @s:
   lda H_SPRPAL,x
-  sta PPUDATA
+  sta pal_ram+16,x
   inx
   cpx #16
   bne @s
+  bit PPUSTATUS
+  lda #$3F
+  sta PPUADDR
+  lda #$00
+  sta PPUADDR
+  ldx #0
+@w:
+  jsr pal_fade_x
+  sta PPUDATA
+  inx
+  cpx #32
+  bne @w
   lda #0
   sta PPUADDR
   sta PPUADDR
+  rts
+
+; A = color pal_ram,x darkened fade_lv steps (each step: one brightness
+; row down; below the darkest row is black). Keeps X.
+pal_fade_x:
+  lda pal_ram,x
+  ldy fade_lv
+  beq @r
+  sta tmp4
+  and #$0F
+  cmp #$0D              ; $xD-$xF are black already
+  bcs @black
+  lda tmp4
+@d:
+  sec
+  sbc #$10
+  bcc @black
+  dey
+  bne @d
+  rts
+@black:
+  lda #$0F
+@r:
+  rts
+
+; all 32 colors, faded, -> VRAM buffer
+pal_queue:
+  ldx #$3F
+  ldy #$00
+  lda #32
+  jsr vb_header
+  ldx #0
+:
+  jsr pal_fade_x
+  jsr vb_byte
+  inx
+  cpx #32
+  bne :-
   rts
 
 ; pick the active page of every event (last page whose condition holds)
@@ -1703,13 +1771,7 @@ eval_events:
   sta ptr
   lda ev_rhi,x
   sta ptr+1
-  ldy #0
-  lda (ptr),y
-  sta ev_x,x
-  iny
-  lda (ptr),y
-  sta ev_y,x
-  iny
+  ldy #2
   lda (ptr),y
   sta tmp1              ; pages left
   lda #$FF
@@ -1908,6 +1970,28 @@ build_oam:
   dex
   bne :-
   ldx dm_x
+  cpx mv_ev             ; walking in a script: add the step offset
+  bne @nooff
+  lda mv_ox
+  bpl :+
+  dec sx+1
+:
+  clc
+  adc sx
+  sta sx
+  bcc :+
+  inc sx+1
+:
+  lda mv_oy
+  bpl :+
+  dec sy+1
+:
+  clc
+  adc sy
+  sta sy
+  bcc @nooff
+  inc sy+1
+@nooff:
   lda sx
   sec
   sbc cam_x
@@ -2190,6 +2274,7 @@ try_talk:
 
 ; X = event index
 start_event:
+  stx cur_ev
   lda ev_sb,x
   sta sc_bank
   lda ev_slo,x
@@ -2231,6 +2316,11 @@ run_script:
 
 op_end:
   jsr close_box
+  lda fade_lv           ; a script never leaves the screen dark
+  beq :+
+  lda #1
+  jsr fade_to
+:
   jmp eval_events
 
 op_text:
@@ -2334,6 +2424,196 @@ op_ask:
   lda ask_sw
   jsr switch_on
   jmp run_script
+
+; wait: tenths of a second (people keep stepping in place)
+op_wait:
+  jsr sc_fetch
+  sta wt_n
+@l:
+  lda wt_n
+  beq @d
+  lda #6
+  sta mv_k
+:
+  jsr build_oam
+  jsr wait_frame
+  dec mv_k
+  bne :-
+  dec wt_n
+  jmp @l
+@d:
+  jmp run_script
+
+; fade: 0 = out to black, 1 = back in
+op_fade:
+  jsr sc_fetch
+  jsr fade_to
+  jmp run_script
+
+; A = 0 fade out, 1 fade in. 4 steps, 4 frames each.
+fade_to:
+  cmp #0                ; (sc_fetch's flags don't match A)
+  bne @in
+@out:
+  lda fade_lv
+  cmp #4
+  beq @r
+  inc fade_lv
+  jsr @show
+  jmp @out
+@in:
+  lda fade_lv
+  beq @r
+  dec fade_lv
+  jsr @show
+  jmp @in
+@show:
+  jsr pal_queue
+  ldx #4
+:
+  jsr wait_frame
+  dex
+  bne :-
+@r:
+  rts
+
+; move: who ($FF hero, $FE the person running this, else event number),
+; step count, then one direction per step (0 down, 1 up, 2 left, 3 right).
+; Walks through anything; stops at the map edge. People stay where they
+; end up until the map is loaded again.
+op_move:
+  jsr close_box
+  jsr sc_fetch
+  cmp #$FE
+  bne :+
+  lda cur_ev
+:
+  sta mv_ev
+  jsr sc_fetch
+  sta mv_n
+@step:
+  lda mv_n
+  bne :+
+  jmp @done
+:
+  dec mv_n
+  jsr sc_fetch
+  and #3
+  sta mv_dir
+  tay
+  lda mv_ev
+  cmp #$FF
+  beq @hero
+  cmp ev_count
+  bcs @step             ; no such person
+  tax
+  tya
+  sta ev_dir,x
+  lda ev_x,x
+  clc
+  adc dir_dx,y
+  cmp map_w
+  bcs @step
+  lda ev_y,x
+  clc
+  adc dir_dy,y
+  cmp map_h
+  bcs @step
+  lda #0
+  sta mv_k
+@nf:
+  lda mv_k
+  clc
+  adc #2
+  sta mv_k
+  ldy mv_dir
+  lda dir_dx,y
+  jsr scale_k
+  sta mv_ox
+  ldy mv_dir
+  lda dir_dy,y
+  jsr scale_k
+  sta mv_oy
+  jsr build_oam
+  jsr wait_frame
+  lda mv_k
+  cmp #16
+  bne @nf
+  ldx mv_ev
+  ldy mv_dir
+  lda ev_x,x
+  clc
+  adc dir_dx,y
+  sta ev_x,x
+  lda ev_y,x
+  clc
+  adc dir_dy,y
+  sta ev_y,x
+  lda #0
+  sta mv_ox
+  sta mv_oy
+  jmp @step
+@hskip:
+  jmp @step
+@hero:
+  sty pdir
+  lda px
+  clc
+  adc dir_dx,y
+  cmp map_w
+  bcs @hskip
+  lda py
+  clc
+  adc dir_dy,y
+  cmp map_h
+  bcs @hskip
+  lda #1
+  sta moving
+  lda #0
+  sta step
+@hf:
+  lda step
+  clc
+  adc #2
+  sta step
+  jsr update_camera
+  jsr update_scroll
+  jsr build_oam
+  jsr wait_frame
+  lda step
+  cmp #16
+  bne @hf
+  ldy pdir
+  lda px
+  clc
+  adc dir_dx,y
+  sta px
+  lda py
+  clc
+  adc dir_dy,y
+  sta py
+  lda #0
+  sta moving
+  sta step
+  jsr update_camera
+  jmp @step
+@done:
+  lda #$FF
+  sta mv_ev
+  jmp run_script
+
+; A = -1, 0 or 1 -> A times mv_k
+scale_k:
+  beq @r
+  bmi @n
+  lda mv_k
+  rts
+@n:
+  lda #0
+  sec
+  sbc mv_k
+@r:
+  rts
 
 var_args:               ; -> X = variable (0-15), A = value
   jsr sc_fetch
@@ -2952,6 +3232,7 @@ str_yes:  .byte "YES", 0
 str_no:   .byte "NO", 0
 op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
           .word op_vset-1, op_vadd-1, op_vsub-1, op_ask-1
+          .word op_wait-1, op_fade-1, op_move-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80

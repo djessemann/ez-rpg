@@ -2,7 +2,7 @@
 import { h, select, seg, num, split } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS, mapLooks } from "../core/export.js";
-import { blankMap, removeMap, resizeMap, switchName, counterName } from "../core/project.js";
+import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 
 export function renderMapTab(root, app) {
@@ -295,7 +295,7 @@ function eventPanel(p, map, v, commit, rerender) {
     h("span", { class: "grow" }, `event at ${ev.x}, ${ev.y}`),
     h("button", { class: "btn sm", onClick: () => {
       if (!confirm("Delete this event?")) return;
-      map.events.splice(v.event, 1); v.event = null; commit();
+      removeEvent(map, v.event); v.event = null; commit();
     } }, "delete event")));
 
   // pages
@@ -354,19 +354,25 @@ function eventPanel(p, map, v, commit, rerender) {
   // commands
   box.append(h("h2", {}, "then do this"));
   const script = (pg.script ??= []);
-  script.forEach((c, i) => box.append(commandRow(p, script, c, i, commit, rerender)));
+  script.forEach((c, i) => box.append(commandRow(p, script, c, i, commit, rerender, map, v.event)));
   if (!script.length) box.append(h("p", { class: "hint" }, "Nothing yet."));
+  // add a step
+  const full = script.length >= LIMITS.steps;
+  const add = (label, make) => h("button", { class: "btn sm", disabled: full, onClick: () => { script.push(make()); commit(); } }, label);
   box.append(h("div", { class: "row", style: "margin-top:8px" },
-    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { script.push({ op: "text", text: "" }); commit(); } }, "+ show text"),
-    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { script.push({ op: "warp", map: 0, x: p.start.x, y: p.start.y }); commit(); } }, "+ go to map"),
-    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { ensureSwitch(p, 0); script.push({ op: "switch", sw: 0, on: true }); commit(); } }, "+ set switch"),
-    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { ensureCounter(p, 0); script.push({ op: "var", v: 0, mode: "add", n: 1 }); commit(); } }, "+ change counter"),
-    h("button", { class: "btn sm", disabled: script.length >= LIMITS.steps, onClick: () => { ensureSwitch(p, 0); script.push({ op: "ask", text: "", sw: 0 }); commit(); } }, "+ ask yes/no")),
-    script.length >= LIMITS.steps ? h("p", { class: "hint" }, `A page can have ${LIMITS.steps} steps.`) : "");
+    add("+ show text", () => ({ op: "text", text: "" })),
+    add("+ ask yes/no", () => { ensureSwitch(p, 0); return { op: "ask", text: "", sw: 0 }; }),
+    add("+ set switch", () => { ensureSwitch(p, 0); return { op: "switch", sw: 0, on: true }; }),
+    add("+ change counter", () => { ensureCounter(p, 0); return { op: "var", v: 0, mode: "add", n: 1 }; }),
+    add("+ go to map", () => ({ op: "warp", map: 0, x: p.start.x, y: p.start.y })),
+    add("+ move person", () => ({ op: "move", who: "self", path: [] })),
+    add("+ wait", () => ({ op: "wait", tenths: 10 })),
+    add("+ fade", () => ({ op: "fade", dir: "out" }))),
+    full ? h("p", { class: "hint" }, `A page can have ${LIMITS.steps} steps.`) : "");
   return box;
 }
 
-function commandRow(p, script, c, i, commit, rerender) {
+function commandRow(p, script, c, i, commit, rerender, map, self) {
   const tools = h("div", { class: "row", style: "margin-left:auto" },
     h("button", { class: "btn sm", disabled: i === 0, onClick: () => { [script[i - 1], script[i]] = [script[i], script[i - 1]]; commit(); } }, "up"),
     h("button", { class: "btn sm", disabled: i === script.length - 1, onClick: () => { [script[i + 1], script[i]] = [script[i], script[i + 1]]; commit(); } }, "down"),
@@ -403,6 +409,32 @@ function commandRow(p, script, c, i, commit, rerender) {
         h("span", { class: "hint" }, "yes turns on"),
         switchSelect(p, c.sw, (n) => { c.sw = n; commit(); })),
       h("p", { class: "hint" }, "No (or B) turns it off. Add a page that checks this switch to react to the answer."));
+  }
+  if (c.op === "wait") {
+    return h("div", { class: "cmd" }, head("wait"),
+      select([[5, "half a second"], [10, "1 second"], [20, "2 seconds"], [30, "3 seconds"], [50, "5 seconds"]], c.tenths,
+        (val) => { c.tenths = +val; commit(); }));
+  }
+  if (c.op === "fade") {
+    return h("div", { class: "cmd" }, head("fade"),
+      seg([["out", "fade out to black"], ["in", "fade back in"]], c.dir, (d) => { c.dir = d; commit(); }),
+      c.dir === "out" ? h("p", { class: "hint" }, "Stays dark through \"go to map\" until a fade in. If you forget, it fades back in when the event ends.") : "");
+  }
+  if (c.op === "move") {
+    const ARROW = { up: "\u2191", down: "\u2193", left: "\u2190", right: "\u2192" };
+    const whoOpts = [["self", "this person"], ["hero", "the hero"],
+      ...map.events.map((ev, k) => [k, `person at ${ev.x}, ${ev.y}`]).filter(([k]) => k !== self)];
+    const path = (c.path ??= []);
+    const step = (d) => { if (path.length < LIMITS.path) { path.push(d); commit(); } };
+    return h("div", { class: "cmd" }, head("move person"),
+      h("div", { class: "row" },
+        select(whoOpts, c.who ?? "self", (val) => { c.who = val === "self" || val === "hero" ? val : +val; commit(); })),
+      h("div", { class: "row", style: "margin-top:6px" },
+        ...["up", "down", "left", "right"].map((d) => h("button", { class: "btn sm", disabled: path.length >= LIMITS.path, onClick: () => step(d) }, ARROW[d])),
+        h("button", { class: "btn sm", disabled: !path.length, onClick: () => { path.pop(); commit(); } }, "undo step"),
+        h("button", { class: "btn sm", disabled: !path.length, onClick: () => { path.length = 0; commit(); } }, "clear")),
+      h("p", { class: "hint" }, path.length ? `path: ${path.map((d) => ARROW[d]).join(" ")} (${path.length} of ${LIMITS.path})` : "Tap the arrows to set the path, one tile per tap."),
+      h("p", { class: "hint" }, "They walk through anything and stop at the map's edge. People stay where they end up until you leave the map."));
   }
   if (c.op === "var") {
     return h("div", { class: "cmd" }, head("change counter"),

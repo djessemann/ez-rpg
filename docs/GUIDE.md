@@ -135,6 +135,14 @@ Every person or event has these settings:
   - **+ ask yes/no**: shows a question with YES and NO next to it. Yes turns
     the switch you pick on; no (or B) turns it off. To react to the answer,
     add a page that checks that switch.
+  - **+ move person**: someone walks a path you set with the arrow buttons,
+    one tile per tap (up to 16). Pick *this person*, *the hero*, or anyone
+    else on the map. They walk through anything and stop at the map's
+    edge. People stay where they end up until you leave the map.
+  - **+ wait**: pauses for half a second up to 5 seconds.
+  - **+ fade**: fades the screen out to black, or back in. It stays dark
+    through a "go to map" until you fade back in, which is how you make a
+    scene change. If an event ends while dark, it fades back in by itself.
   - Use **up**, **down** and **x** to reorder or remove steps.
 
 Tip: to find the x and y of a spot for "go to map," switch to that map and
@@ -322,6 +330,7 @@ The NES is small. These are the current limits:
 | switches | 128 |
 | counters | 16 |
 | steps per page | 32 |
+| steps in one "move person" path | 16 |
 | text | 26 letters per line, 3 lines per box |
 
 If you hit the 8x8 quarters limit, make tiles share more of the same art,

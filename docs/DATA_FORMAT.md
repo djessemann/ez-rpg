@@ -142,6 +142,17 @@ block movement; invisible ones don't.
 | `$06` | 3 | add to variable: number, amount (stops at 255) |
 | `$07` | 3 | subtract from variable: number, amount (stops at 0) |
 | `$08` | 5 | ask yes/no: far ptr to the question text, switch. Yes turns the switch on; no or B turns it off |
+| `$09` | 2 | wait: tenths of a second (1-255) |
+| `$0A` | 2 | fade: 0 out to black, 1 back in (4 steps of 4 frames) |
+| `$0B` | 3+n | move: who (`$FF` hero, `$FE` the event running the script, else an event number on this map), step count n (max 16), then n directions (0 down, 1 up, 2 left, 3 right) |
+
+Fading darkens every color one brightness row per step (`$x0-$xC` minus
+`$10`, black below that), so the level (`fade_lv`) also applies to the
+palettes a "go to map" loads. When a script ends faded, the engine fades
+back in.
+
+Event positions are read when a map loads, not when pages are checked, so
+people a script moved stay put until the map loads again.
 
 The engine runs steps through `op_table`, one entry per opcode.
 

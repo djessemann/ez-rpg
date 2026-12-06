@@ -33,7 +33,7 @@ export function resizeMap(p, mi, w, h, dryRun = false) {
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) cells[y * w + x] = x < m.w && y < m.h ? m.cells[y * m.w + x] : fill;
   m.cells = cells; m.w = w; m.h = h;
-  m.events = m.events.filter((ev) => !off(ev.x, ev.y));
+  for (let i = m.events.length - 1; i >= 0; i--) if (off(m.events[i].x, m.events[i].y)) removeEvent(m, i);
   return { lost };
 }
 
@@ -80,6 +80,17 @@ export function removeMap(p, i) {
   eachCommand(p, (c) => { if (c.op === "warp" && c.map > i) c.map--; });
   if (p.start.map > i) p.start.map--;
   return null;
+}
+
+// Delete a person or event and keep "move person" steps on that map pointing
+// at the right people (steps that moved the deleted one now move "this person").
+export function removeEvent(map, i) {
+  map.events.splice(i, 1);
+  for (const ev of map.events) for (const pg of ev.pages) for (const c of pg.script ?? []) {
+    if (c.op !== "move" || typeof c.who !== "number") continue;
+    if (c.who === i) c.who = "self";
+    else if (c.who > i) c.who--;
+  }
 }
 
 export function switchName(p, n) { return p.switches[n] || `switch ${n + 1}`; }
