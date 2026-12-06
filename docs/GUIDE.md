@@ -25,9 +25,13 @@ The app has four tabs along the top:
 | **play** | play your game right now, on the page |
 | **game** | name your game, export it, save or open project files |
 
-When you first open the app, you get a sample game: a small village and a
-house with three people in it. Play it, then change it. That's the fastest
-way to learn.
+When you first open the app, you get a sample game: a village, a house and
+a big field. The people in it show off the main tools: a kid who says
+something new each time you talk (a counter), a person in the field who
+asks yes/no and remembers your answer (switches and pages), and a sister
+who walks around before she talks (move person). Play it, then open each
+person in the map tab to see how they're built. That's the fastest way to
+learn.
 
 ---
 

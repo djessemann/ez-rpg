@@ -161,8 +161,8 @@ const project = {
   },
   tiles,
   chars,
-  switches: ["talked to elder"],
-  variables: [],
+  switches: ["talked to elder", "answered the field question", "likes the field"],
+  variables: ["times talked to the kid"],
   start: { map: 0, x: 8, y: 8, dir: "down" },
   maps: [
     {
@@ -192,6 +192,20 @@ const project = {
             },
           ],
         },
+        {
+          // a counter changes what the kid says
+          x: 12, y: 9,
+          pages: [
+            { trigger: "talk", char: 1, script: [
+              { op: "text", text: "Talk to me three times and I'll tell you a secret!" },
+              { op: "var", v: 0, mode: "add", n: 1 }] },
+            { vcond: { v: 0, min: 1 }, trigger: "talk", char: 1, script: [
+              { op: "text", text: "That's twice! One more time..." },
+              { op: "var", v: 0, mode: "add", n: 1 }] },
+            { vcond: { v: 0, min: 2 }, trigger: "talk", char: 1, script: [
+              { op: "text", text: "The secret: press start to open the menu!" }] },
+          ],
+        },
       ],
     },
     {
@@ -200,7 +214,10 @@ const project = {
       cells: house,
       events: [
         { x: 7, y: 8, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 0, x: 8, y: 5 }] }] },
-        { x: 9, y: 4, pages: [{ trigger: "talk", char: 3, script: [{ op: "text", text: "Oh, hello! Make yourself at home." }] }] },
+        { x: 9, y: 4, pages: [{ trigger: "talk", char: 3, script: [
+          { op: "text", text: "Oh, hello! Let me tidy up a bit." },
+          { op: "move", who: "self", path: ["left", "left", "right", "right"] },
+          { op: "text", text: "There. Make yourself at home." }] }] },
       ],
     },
     {
@@ -210,7 +227,19 @@ const project = {
       events: [
         { x: 24, y: 18, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 0, x: 8, y: 13 }] }] },
         { x: 25, y: 22, pages: [{ trigger: "talk", char: null, script: [{ op: "text", text: "North: the village.\nEast and west: the wide world. Bigger maps scroll as you walk." }] }] },
-        { x: 30, y: 24, pages: [{ trigger: "talk", char: 1, script: [{ op: "text", text: "This field is bigger than the screen. Go explore!" }] }] },
+        {
+          // yes/no: each answer leads to a different page
+          x: 30, y: 24,
+          pages: [
+            { trigger: "talk", char: 1, script: [
+              { op: "ask", text: "This field is bigger than the screen. Do you like it?", sw: 2 },
+              { op: "switch", sw: 1, on: true }] },
+            { cond: { sw: 1, on: true }, trigger: "talk", char: 1, script: [
+              { op: "text", text: "Oh. Well, keep exploring. It grows on you!" }] },
+            { cond: { sw: 2, on: true }, trigger: "talk", char: 1, script: [
+              { op: "text", text: "Me too! Bigger maps scroll as you walk." }] },
+          ],
+        },
       ],
     },
   ],

@@ -27,7 +27,7 @@ test("game starts where the project says", () => {
   assert.equal(e.ram("map_id"), 0);
   assert.equal(e.ram("px"), 8);
   assert.equal(e.ram("py"), 8);
-  assert.equal(e.ram("ev_count"), 4);
+  assert.equal(e.ram("ev_count"), STARTER.maps[0].events.length);
 });
 
 test("hero walks, and solid tiles and people block the way", () => {

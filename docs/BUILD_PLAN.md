@@ -176,8 +176,8 @@ save.
 | # | phase | what you can make after it |
 |---|---|---|
 | 0 | Undo and redo for drawing (done) | fix drawing mistakes |
-| 1 | Scrolling maps (+ vehicle groundwork) | big overworlds, towns bigger than one screen |
-| 2 | Menus, choices, and variables | yes/no questions, numbers, a pause menu |
+| 1 | Scrolling maps (+ vehicle groundwork) (done) | big overworlds, towns bigger than one screen |
+| 2 | Menus, choices, and variables (done) | yes/no questions, numbers, a pause menu |
 | 3 | Battles and the party | random fights, enemies, a party of 3, classes, levels |
 | 4 | Items and money | shops, inns, chests, equipment, keys |
 | 5 | Saving, title, and endings | a full game you can start, save, lose, and win |
@@ -210,7 +210,7 @@ never confusing. Deletes already ask "are you sure?"
 
 ---
 
-## Phase 1: Scrolling maps (+ vehicle groundwork)
+## Phase 1: Scrolling maps (+ vehicle groundwork) (done)
 
 **Goal:** maps bigger than one screen, with smooth scrolling, up to 128x128
 tiles. Lay the groundwork for vehicles now so they're easy later.
@@ -253,7 +253,7 @@ still work, and old one-screen projects still load and play. (Met by 1a.)
 
 ---
 
-## Phase 2: Menus, choices, and variables
+## Phase 2: Menus, choices, and variables (done)
 
 **Goal:** the shared building blocks for everything after this, without
 giving up the "pages, not if/else" rule.
@@ -277,6 +277,14 @@ Engine:
 Done when: the starter game has a person who asks a yes/no question and
 reacts differently afterward, a counter that changes what someone says, and
 a pause menu that opens and closes.
+
+What the starter game shows now:
+- Village kid: a counter goes up each talk; the second and third talks say
+  something new, and the third tells you about the Start menu.
+- Field: a person asks "Do you like it?" and answers differently for yes
+  and no on later talks.
+- House: the sister walks a few steps, then talks again.
+- Start opens the pause menu (status) anywhere on a map.
 
 ---
 

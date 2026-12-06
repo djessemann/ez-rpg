@@ -116,11 +116,12 @@ test("resizing keeps the top-left, fills new space, and protects the start", () 
   p.start = { map: 0, x: 30, y: 20, dir: "down" };
   assert.match(resizeMap(p, 0, 16, 15).error ?? "", /starts/);
   p.start = { map: 0, x: 8, y: 8, dir: "down" };
+  const n = m.events.length;
   m.events.push({ x: 35, y: 25, pages: [{ trigger: "talk", char: null, script: [] }] });
   assert.equal(resizeMap(p, 0, 16, 15, true).lost, 1);   // dry run reports it
-  assert.equal(m.events.length, 5);
+  assert.equal(m.events.length, n + 1);
   assert.equal(resizeMap(p, 0, 16, 15).lost, 1);
-  assert.equal(m.events.length, 4);
+  assert.equal(m.events.length, n);
   assert.ok(resizeMap(p, 0, 8, 15).error);         // too small
 });
 
