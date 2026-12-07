@@ -391,3 +391,33 @@ test("zones: deleting a zone or a group keeps maps and zones valid; export check
   p.zones[0].groups.push(40);
   assert.throws(() => buildRom(p, engineBytes()), /uses an enemy group that doesn't exist/);
 });
+
+test("max stats (playtest tool): level 30, top stats, full HP and MP, top spells", async () => {
+  const { maxStats } = await import("../src/core/debug.js");
+  const p = atTrainer(simple());
+  const e = boot(p);
+  e.press("right", 2, 12);                      // play a little first
+  maxStats(p, e.nes.cpu.mem, e.lbl);
+  const t = xpTable(p);
+  for (let k = 0; k < 3; k++) {
+    const st = classStats(p.classes[p.party[k].cls], LIMITS.level);
+    const w = (lo, hi) => e.ram(lo, k) + e.ram(hi, k) * 256;
+    assert.equal(e.ram("pm_lv", k), LIMITS.level);
+    assert.deepEqual([w("pm_hpl", "pm_hph"), w("pm_mhpl", "pm_mhph"), w("pm_mpl", "pm_mph"), w("pm_mmpl", "pm_mmph")], [st.hp, st.hp, st.mp, st.mp]);
+    assert.deepEqual([e.ram("pm_str", k), e.ram("pm_agi", k), e.ram("pm_def", k)], [st.str, st.agi, st.def]);
+    assert.equal(w("pm_xpl", "pm_xph"), t[LIMITS.level - 1]);
+  }
+  // the mage's spell list now has all 3 of their spells
+  e.press("left", 2, 12); e.press("up", 2, 12); e.press("down", 2, 12);   // face the trainer again
+  e.press("a", 2, 120); e.press("a", 2, 20);
+  for (let i = 0; i < 60 && !/FIGHT/.test(text(e, 23, 3, 10)); i++) e.press("a", 2, 20);
+  assert.equal(e.ram("bt_on"), 1, "a battle started");
+  e.press("a", 2, 30);                          // ARIN: FIGHT
+  e.press("a", 2, 30);                          // (which TOADCAP)
+  for (let i = 0; i < 20 && !/CORA/.test(text(e, 21, 2, 12)); i++) e.press("a", 2, 30);
+  e.press("right", 2, 6); e.press("a", 2, 30);  // CORA: SPELL
+  e.frames(10);
+  let list = "";
+  for (let r = 20; r < 28; r++) list += text(e, r, 0, 32);
+  for (const name of ["SPARK", "BLAZE", "MEND ALL"]) assert.match(list, new RegExp(name), `${name} in the list`);
+});

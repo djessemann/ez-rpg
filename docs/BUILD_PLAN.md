@@ -178,7 +178,7 @@ save.
 | 0 | Undo and redo for drawing (done) | fix drawing mistakes |
 | 1 | Scrolling maps (+ vehicle groundwork) (done) | big overworlds, towns bigger than one screen |
 | 2 | Menus, choices, and variables (done) | yes/no questions, numbers, a pause menu |
-| 3 | Battles and the party | random fights, enemies, a party of 3, classes, levels |
+| 3 | Battles and the party (done) | random fights, enemies, a party of 3, classes, levels |
 | 4 | Items and money | shops, inns, chests, equipment, keys |
 | 5 | Saving, title, and endings | a full game you can start, save, lose, and win |
 | 6 | Music import | nes-tracker songs, fanfares, sound effects |
@@ -188,7 +188,7 @@ save.
 Can be slipped in between any two phases:
 
 - **Playtest debug tools:** start on any map, flip switches while playing.
-  ("Max stats" gets added once battles exist.)
+  ("Max stats" is done, in phase 3.)
 
 ---
 
@@ -288,7 +288,7 @@ What the starter game shows now:
 
 ---
 
-## Phase 3: Battles and the party
+## Phase 3: Battles and the party (done)
 
 **Goal:** Dragon Quest-style first-person battles with a party of 3.
 
@@ -363,9 +363,9 @@ Progress:
   zones by area in squares of 8x8 tiles (with undo). The sample's field has
   a meadow (TOADCAPs, BATLINGs) and wilds (BATLINGs, the OGRE); the village
   and house have none. New sample monsters: BATLING (small) and OGRE (big).
-- Next: max stats.
-
-Also add the playtest debug tool **max stats** here.
+- Step 7 (done): the **max stats** test tool in the play tab: level 30,
+  top stats and spells, full HP and MP, written straight into the running
+  game. That finishes phase 3.
 
 ---
 

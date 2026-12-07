@@ -1,6 +1,8 @@
 // Play tab: builds the ROM and runs it in an NES emulator right on the page.
+// Test tools change the running game's memory (see core/debug.js).
 import { h, split } from "./dom.js";
-import { buildRom } from "../core/export.js";
+import { buildRom, LIMITS } from "../core/export.js";
+import { parseLabels, maxStats } from "../core/debug.js";
 import { NES, Controller } from "../../vendor/jsnes/index.js";
 
 let enginePromise = null;
@@ -10,6 +12,12 @@ export function loadEngine() {
     .then((b) => new Uint8Array(b));
   return enginePromise;
 }
+
+// engine labels, so test tools know where the party's stats live
+let labelPromise = null;
+const loadLabels = () => (labelPromise ??= fetch(new URL("../../engine/engine.lbl", import.meta.url))
+  .then((r) => { if (!r.ok) throw new Error("Couldn't load the engine labels."); return r.text(); })
+  .then(parseLabels));
 
 let running = null;
 export function stopPlay() {
@@ -28,7 +36,7 @@ const KEYS = {
 export function renderPlayTab(root, app) {
   stopPlay();
   const screen = h("canvas", { class: "px screen", width: 256, height: 240 });
-  const msg = h("div");
+  const msg = h("div"), note = h("p", { class: "hint" }, `max stats: everyone jumps to level ${LIMITS.level} with their class's top stats and spells, full HP and MP.`);
   const [stage, side] = split(root);
   stage.append(msg, screen);
   side.append(
@@ -41,7 +49,16 @@ export function renderPlayTab(root, app) {
     h("div", { class: "ss" }, padBtn("start", Controller.BUTTON_START)),
     h("div", { class: "row", style: "margin-top:14px" },
       h("button", { class: "btn sm", onClick: () => app.render() }, "restart")),
-    h("p", { class: "hint" }, "Keyboard: arrows to walk, X = A (talk, next), Z = B, Enter = start (menu)."));
+    h("p", { class: "hint" }, "Keyboard: arrows to walk, X = A (talk, next), Z = B, Enter = start (menu)."),
+    h("h2", {}, "test tools"),
+    h("div", { class: "row" },
+      h("button", { class: "btn sm", onClick: () => {
+        if (!running) return;
+        loadLabels().then((lbl) => { if (running) { maxStats(app.project, running.nes.cpu.mem, lbl); note.textContent = `Everyone is level ${LIMITS.level} with full HP and MP.`; } })
+          .catch((e) => { note.textContent = e.message; });
+      } }, "max stats")),
+    note,
+    h("p", { class: "hint" }, "Only for testing here; the exported game is not changed. Restart puts everything back."));
 
   loadEngine().then((engine) => {
     let rom;

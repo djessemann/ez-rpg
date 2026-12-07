@@ -298,6 +298,13 @@ stacked on the leader's spot and spread out as you walk.
 
 Tap **restart** to start over from the beginning. There's no sound yet.
 
+**Test tools** (only in the play tab, never in the exported game):
+
+- **max stats**: everyone jumps to level 30 with their class's level 30
+  stats and every spell they'd know by then, with full HP and MP. Members
+  who were down get back up. Handy for testing a far-off area or a boss
+  without grinding. **restart** puts everything back.
+
 If something in your project is broken, the play tab shows a message instead
 of the game. It tells you what to fix.
 

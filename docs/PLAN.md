@@ -66,9 +66,10 @@ The user guide is `docs/GUIDE.md`.
 
 1. **Scrolling maps.** Done: maps up to 128x128 with smooth scrolling, 32
    characters with 5 looks per map.
-2. **Battles.** Dragon Quest-style first-person battles: random encounters
-   per map zone, enemy groups, fight/spell/item/run, XP, gold, level ups.
-   Database editors: party member, stat growth, enemies, spells.
+2. **Battles.** Done: Dragon Quest-style first-person battles, random
+   encounters per map zone, enemy groups, fight/spell/run, XP, gold, level
+   ups. Editors for the party, classes and growth, enemies, groups, spells,
+   zones. (Items in battle come with phase 4.)
 3. **Items and money.** Items, equipment, shops, inns, chests, "give item"
    and "if has item" commands, a menu (status, items, equipment).
 4. **Music.** Import songs from nes-tracker save files (`.json`) as-is. The
