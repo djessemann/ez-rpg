@@ -194,7 +194,9 @@ export function removeItem(p, i) {
   eachPage(p, (pg) => { if (pg.icond?.item === i) used = true; });
   if (used) return "An event gives, takes or checks for this item. Change it first (map tab).";
   p.items.splice(i, 1);
-  for (const m of p.party) m.items = m.items.filter((id) => id !== i).map((id) => (id > i ? id - 1 : id));
+  const drop = (ids) => ids.filter((id) => id !== i).map((id) => (id > i ? id - 1 : id));
+  for (const m of p.party) m.items = drop(m.items);
+  eachCommand(p, (c) => { if (c.op === "shop") c.items = drop(c.items ?? []); });   // shops just stop selling it
   eachCommand(p, (c) => { if ((c.op === "give" || c.op === "take") && c.item > i) c.item--; });
   eachPage(p, (pg) => { if (pg.icond?.item > i) pg.icond.item--; });
   return null;

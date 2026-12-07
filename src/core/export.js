@@ -33,6 +33,7 @@ export const LIMITS = {
   items: 64,
   carry: 8,           // items one party member carries
   gold: 65535,
+  shop: 8,            // items one shop sells
   price: 65535,
   enemies: 64,
   groups: 64,         // enemy groups (who you fight together)
@@ -54,7 +55,7 @@ export const LIMITS = {
 
 export const DIRS = ["down", "up", "left", "right"];
 const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8, wait: 9, fade: 10, move: 11, battle: 12,
-  give: 13, take: 14, gold: 15 };
+  give: 13, take: 14, gold: 15, shop: 16, inn: 17 };
 const BANKS = 15;
 const CODE_BANK = 14;            // the engine's second bank: menu code, then the item table
 // item kinds -> the byte the engine reads
@@ -699,6 +700,15 @@ function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
     } else if (c.op === "gold") {
       const n = clampN(c.n, 0, LIMITS.gold);
       bytes.push(OP.gold, c.mode === "take" ? 1 : 0, n & 255, n >> 8);
+    } else if (c.op === "shop") {
+      const items = c.items ?? [];
+      if (!items.length) fail(`${where}: a shop needs at least one item to sell.`);
+      if (items.length > LIMITS.shop) fail(`${where}: a shop can sell up to ${LIMITS.shop} items.`);
+      for (const id of items) if (!p.items?.[id]) fail(`${where}: a shop sells an item that doesn't exist.`);
+      bytes.push(OP.shop, items.length, ...items);
+    } else if (c.op === "inn") {
+      const n = clampN(c.price, 0, LIMITS.gold);
+      bytes.push(OP.inn, n & 255, n >> 8);
     } else if (c.op === "var") {
       if (c.v < 0 || c.v >= LIMITS.variables) fail(`${where}: counter ${c.v + 1} doesn't exist.`);
       const op = { set: OP.vset, add: OP.vadd, sub: OP.vsub }[c.mode];

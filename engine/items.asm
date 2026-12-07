@@ -33,6 +33,18 @@ og_m:      .res 1
 ec_s:      .res 1
 eq_n:      .res 1       ; gear in the EQUIP list
 eq_map:    .res 8       ; list row -> slot
+ec_w:      .res 1       ; eq_wear: the slot being put on
+eq_base:   .res 1       ; eq_wear: the member's first slot
+who_w:     .res 1       ; the window pick_who uses
+r14v:      .res 2       ; run14: the bank 14 routine
+sh_n:      .res 1       ; shop: how many items
+sh_i:      .res 1
+sh_items:  .res 8       ; shop: what's for sale
+bu_sel:    .res 1       ; shop: the cursor in the buy list
+sl_sel:    .res 1       ; shop: the cursor in the sell list
+sl_val:    .res 2       ; shop: what an item sells for
+in_price:  .res 2       ; inn: the price of a night
+in_ok:     .res 1       ; inn: 1 if the party stayed
 pm_atk:    .res 3       ; attack: strength + weapon (eq_calc)
 pm_dfn:    .res 3       ; defense + armor, shield, helmet
 
@@ -317,6 +329,49 @@ op_gold:
   stx gold
   jmp run_script
 
+; shop (count, items): BUY / SELL / LEAVE, then the script goes on
+op_shop:
+  jsr sc_fetch
+  sta sh_n
+  lda #0
+  sta sh_i
+:
+  lda sh_i
+  cmp sh_n
+  beq :+
+  jsr sc_fetch
+  ldx sh_i
+  sta sh_items,x
+  inc sh_i
+  bne :-
+:
+  lda sh_n
+  beq :+
+  lda #<shop14
+  ldx #>shop14
+  jsr run14
+:
+  jmp run_script
+
+; inn (price 16-bit): "A night is N gold. Will you stay?" Staying fades
+; out, brings everyone back to full HP and MP (even someone who's down)
+; and fades in. Saying no, or not having the gold, stops the script.
+op_inn:
+  jsr sc_fetch
+  sta in_price
+  jsr sc_fetch
+  sta in_price+1
+  lda #<inn14           ; no windows over people: sprites stay up
+  sta r14v
+  lda #>inn14
+  sta r14v+1
+  jsr run14_go
+  lda in_ok
+  bne :+
+  jmp op_end
+:
+  jmp run_script
+
 ; ---------------------------------------------------------------------
 ; message helpers (they build on the battle message buffer, bt_buf)
 
@@ -345,7 +400,7 @@ say_buf:
 ; A/X = string: show just it, without waiting (a prompt under a menu)
 prompt:
   jsr bb_cs
-  lda #1
+  lda #2                ; printed at once, so the menu answers right away
   sta t_nowait
   jsr say_buf
   lda #0
@@ -472,8 +527,15 @@ amount:
 ; pause menu (Start): ITEM, STATUS. B or Start closes it.
 
 pause_menu:
-  lda #$FF              ; hide everyone while the menu is open: sprites
-  ldx #0                ; would draw over the windows
+  lda #<pause14
+  ldx #>pause14
+; A/X = a routine in bank 14: run it with everyone hidden (sprites would
+; draw over the windows), then put them back
+run14:
+  sta r14v
+  stx r14v+1
+  lda #$FF
+  ldx #0
 :
   sta oam,x
   inx
@@ -481,12 +543,15 @@ pause_menu:
   inx
   inx
   bne :-
+run14_go:
   lda #CODE_BANK
   jsr bankswitch
-  jsr pause14
+  jsr @go
   jsr build_oam
   lda map_bank
   jmp bankswitch
+@go:
+  jmp (r14v)
 
 .segment "CODE2"
 pause14:
@@ -511,12 +576,8 @@ pause14:
   ldx #WIN_PAUSE
   jsr win_set
   lda #3                ; back on the last choice
-  sta mn_n
-  lda #1
-  sta mn_cancel
-  lda ps_sel
-  sta mn_sel
-  jsr menu_go
+  ldy ps_sel
+  jsr menu_keep
   cmp #$FF
   bne :+
   jmp win_close
@@ -536,6 +597,14 @@ pause14:
   jsr st_show
   jmp @open
 
+; A = choices, Y = where the cursor starts: a menu B can back out of
+menu_keep:
+  sta mn_n
+  sty mn_sel
+  lda #1
+  sta mn_cancel
+  jmp menu_go
+
 ; A = choices: menu_run that B can back out of
 menu_b:
   sta mn_n
@@ -545,14 +614,17 @@ menu_b:
 
 ; pick a member in the WHO window (already open) -> A, or $FF
 pick_who:
-  ldx #WIN_WHO
+  ldx who_w
   jsr win_set
   lda #3
   jmp menu_b
 
 ; open the WHO window with the 3 names
 who_open:
-  ldx #WIN_WHO
+  lda #WIN_WHO
+  sta who_w
+who_open_w:
+  ldx who_w
   jsr win_open
   ldy #0
 @names:
@@ -800,6 +872,8 @@ drop_cur:
 ; open the item list for mu_who; it_n = how many
 items_open:
   ldx #WIN_ITEMS
+; ... in window X
+items_open_x:
   jsr win_open
   lda #0
   sta it_n
@@ -919,14 +993,8 @@ equip_menu:
   sta inv,x
   jmp @again
 @wear:
-  stx ec_s
-  jsr inv_at
-  jsr it_load
-  ldx mu_who            ; can this class wear it?
-  ldy pm_cls,x
-  lda bitmask,y
-  and IT_CANT
-  beq :+
+  jsr eq_wear
+  bcc @again
   jsr bb_clear          ; "BRUNO can't use STAFF."
   ldx mu_who
   jsr bb_name
@@ -936,24 +1004,46 @@ equip_menu:
   jsr bb_item
   jsr bb_dot
   jsr say_buf
-  jmp @again
+@again:
+  jsr win_close
+  jmp @list
+
+; can mu_who's class wear it_rec? Z set if yes
+can_wear:
+  ldx mu_who
+  ldy pm_cls,x
+  lda bitmask,y
+  and IT_CANT
+  rts
+
+; X = one of mu_who's slots: put it on, taking off what they wear of the
+; same kind. C set (and nothing changes) if their class can't wear it.
+; Ends with it_rec = the item.
+eq_wear:
+  stx ec_w
+  jsr inv_at
+  jsr it_load
+  jsr can_wear
+  beq :+
+  sec
+  rts
 :
-  lda IT_KIND           ; take off what's worn of the same kind
+  lda IT_KIND
   sta tmp4
   lda mu_who
   asl a
   asl a
   asl a
-  sta mu_slot           ; (reused: first slot of the member)
+  sta eq_base
   ldx #7
 @off:
   stx mu_to
   txa
-  ora mu_slot
+  ora eq_base
   tax
   lda inv,x
   bpl @no
-  stx ec_s+0
+  stx ec_s
   jsr inv_at
   jsr it_load
   lda IT_KIND
@@ -967,14 +1057,416 @@ equip_menu:
   ldx mu_to
   dex
   bpl @off
-  ldy mn_sel
-  ldx eq_map,y
+  ldx ec_w
   lda inv,x
   ora #$80
   sta inv,x
-@again:
+  jsr inv_at
+  jsr it_load
+  clc
+  rts
+
+; ---------------------------------------------------------------------
+; shops and inns (script steps, through run14)
+
+; BUY / SELL / LEAVE, with the party's gold showing. What's for sale is in
+; sh_items (sh_n of them), copied from the script by op_shop.
+shop14:
+  ldx #WIN_GOLD
+  jsr win_open
+  jsr gold_show
+  lda #0
+  sta ps_sel
+  sta bu_sel
+  ldx #WIN_PAUSE
+  jsr win_open
+  lda #<str_buy
+  ldx #>str_buy
+  ldy #0
+  jsr win_item
+  lda #<str_sell
+  ldx #>str_sell
+  ldy #1
+  jsr win_item
+  lda #<str_leave
+  ldx #>str_leave
+  ldy #2
+  jsr win_item
+@menu:
+  lda #<s_what
+  ldx #>s_what
+  jsr prompt
+  ldx #WIN_PAUSE
+  jsr win_set
+  lda #3
+  ldy ps_sel
+  jsr menu_keep
+  cmp #$FF
+  beq @leave
+  sta ps_sel
+  cmp #2
+  beq @leave
+  cmp #1
+  beq @sell
+  jsr buy
+  jmp @menu
+@sell:
+  jsr sell
+  jmp @menu
+@leave:
+  ldx #WIN_PAUSE
+  jsr win_set
   jsr win_close
+  ldx #WIN_GOLD
+  jsr win_set
+  jmp win_close
+
+; "GOLD" and the amount, in the gold window
+gold_show:
+  lda #<s_goldw
+  ldx #>s_goldw
+  jsr bb_cs
+  lda #9
+  sta pt_r
+  lda #3
+  sta pt_c
+  jsr pr_buf
+  jsr bb_clear
+  lda gold
+  sta bn_l
+  lda gold+1
+  sta bn_h
+  jsr bb_num5
+  lda #10
+  sta pt_r
+  lda #5
+  sta pt_c
+  jmp pr_buf
+
+; bn_l/bn_h right-aligned in 5 places
+bb_num5:
+  lda #1
+  sta bb_pad
+  ldx #0
+  jmp bn_go
+
+; it_rec's price -> bn_l/bn_h
+it_price:
+  lda it_rec+2
+  sta bn_l
+  lda it_rec+3
+  sta bn_h
+  rts
+
+; BUY: pick an item, then who carries it
+buy:
+  ldx #WIN_SHOP
+  jsr win_open
+  ldy #0
+@row:                   ; "CLUB        30"
+  sty mu_slot
+  lda sh_items,y
+  jsr it_load
+  jsr bb_clear
+  jsr bb_item
+:
+  lda #' '
+  jsr bb_chr
+  lda bb_i
+  cmp #9
+  bcc :-
+  jsr it_price
+  jsr bb_num5
+  lda #<bt_buf
+  ldx #>bt_buf
+  ldy mu_slot
+  jsr win_item
+  ldy mu_slot
+  iny
+  cpy sh_n
+  bne @row
+@pick:
+  ldx #WIN_SHOP
+  jsr win_set
+  lda sh_n
+  ldy bu_sel
+  jsr menu_keep
+  cmp #$FF
+  bne :+
+  ldx #WIN_SHOP
+  jsr win_set
+  jmp win_close
+:
+  sta bu_sel
+  tay
+  lda sh_items,y
+  jsr it_load
+  lda gold              ; enough gold?
+  cmp it_rec+2
+  lda gold+1
+  sbc it_rec+3
+  bcs :+
+  lda #<s_poor
+  ldx #>s_poor
+  jsr bb_cs
+  jsr say_buf
+  jmp @pick
+:
+  lda #<s_carry
+  ldx #>s_carry
+  jsr prompt
+  lda #WIN_WHO2
+  sta who_w
+  jsr who_open_w
+  jsr pick_who
+  pha
+  jsr win_close
+  pla
+  cmp #$FF
+  beq @pick
+  sta mu_who
+  tax
+  lda it_id
+  jsr inv_give
+  bcc :+
+  jsr bb_clear          ; "BRUNO can't carry any more."
+  ldx mu_who
+  jsr bb_name
+  lda #<s_nocarry
+  ldx #>s_nocarry
+  jsr bb_str
+  jsr say_buf
+  jmp @pick
+:
+  stx ec_w
+  lda gold              ; pay
+  sec
+  sbc it_rec+2
+  sta gold
+  lda gold+1
+  sbc it_rec+3
+  sta gold+1
+  jsr gold_show
+  jsr bb_clear          ; "BRUNO gets CLUB."
+  ldx mu_who
+  jsr bb_name
+  lda #<s_iget
+  ldx #>s_iget
+  jsr bb_str
+  jsr bb_item
+  jsr bb_dot
+  lda IT_KIND           ; gear they can wear: "Wear it now?"
+  cmp #K_WEAPON
+  bcc @said
+  jsr can_wear
+  bne @said
+  jsr bb_nl
+  lda #<s_wear
+  ldx #>s_wear
+  jsr bb_str
+  lda #1
+  sta t_nowait
+  jsr say_buf
+  lda #0
+  sta t_nowait
+  jsr yes_no
+  bne @else
+  ldx ec_w
+  jsr eq_wear
+  jmp @else
+@said:
+  jsr say_buf
+@else:
+  lda #<s_else
+  ldx #>s_else
+  jsr prompt
+  jmp @pick
+
+; SELL: whose item, which, then the offer (half the price)
+sell:
+  lda #WIN_WHO2
+  sta who_w
+  jsr who_open_w
+@who:
+  lda #<s_whose
+  ldx #>s_whose
+  jsr prompt
+  jsr pick_who
+  cmp #$FF
+  bne :+
+  jmp win_close
+:
+  sta mu_who
+  asl a
+  asl a
+  asl a
+  tax
+  lda inv,x
+  bne :+
+  jsr bb_clear          ; "BRUNO has nothing to sell."
+  ldx mu_who
+  jsr bb_name
+  lda #<s_nosell
+  ldx #>s_nosell
+  jsr bb_str
+  jsr say_buf
+  jmp @who
+:
+  lda #0
+  sta sl_sel
+@list:                  ; in the buy list's place (yes/no fits beside it)
+  ldx #WIN_SHOP
+  jsr items_open_x
+  lda it_n
+  bne :+
+  jsr win_close
+  jmp @who
+:
+  lda sl_sel            ; the cursor stays put (or on the last one)
+  cmp it_n
+  bcc @pick
+  ldx it_n
+  dex
+  stx sl_sel
+@pick:
+  ldx #WIN_SHOP
+  jsr win_set
+  lda it_n
+  ldy sl_sel
+  jsr menu_keep
+  cmp #$FF
+  bne :+
+  jsr win_close
+  jmp @who
+:
+  sta sl_sel
+  sta mu_slot
+  jsr cur_item
+  lda IT_KIND
+  beq @cant
+  lda it_rec+3
+  lsr a
+  sta sl_val+1
+  lda it_rec+2
+  ror a
+  sta sl_val
+  ora sl_val+1
+  bne :+
+@cant:
+  lda #<s_cantbuy
+  ldx #>s_cantbuy
+  jsr bb_cs
+  jsr say_buf
+  jmp @pick
+:
+  lda #<s_pay           ; "I'll pay 15 gold for / your CLUB."
+  ldx #>s_pay
+  jsr bb_cs
+  lda sl_val
+  sta bn_l
+  lda sl_val+1
+  sta bn_h
+  jsr bb_num
+  lda #<s_goldfor
+  ldx #>s_goldfor
+  jsr bb_str
+  jsr bb_nl
+  lda #<s_your
+  ldx #>s_your
+  jsr bb_str
+  jsr bb_item
+  jsr bb_dot
+  lda #1
+  sta t_nowait
+  jsr say_buf
+  lda #0
+  sta t_nowait
+  jsr yes_no
+  beq :+
+  jmp @pick
+:
+  jsr drop_cur
+  lda gold
+  clc
+  adc sl_val
+  sta gold
+  lda gold+1
+  adc sl_val+1
+  sta gold+1
+  bcc :+
+  lda #$FF              ; stops at 65535
+  sta gold
+  sta gold+1
+:
+  jsr gold_show
   jmp @list
+
+; the inn: price in in_price; in_ok = 1 if the party stayed
+inn14:
+  lda #0
+  sta in_ok
+  lda #<s_night         ; "A night is 10 gold. / Will you stay?"
+  ldx #>s_night
+  jsr bb_cs
+  lda in_price
+  sta bn_l
+  lda in_price+1
+  sta bn_h
+  jsr bb_num
+  lda #<s_gold
+  ldx #>s_gold
+  jsr bb_str
+  jsr bb_nl
+  lda #<s_stay
+  ldx #>s_stay
+  jsr bb_str
+  lda #1
+  sta t_nowait
+  jsr say_buf
+  lda #0
+  sta t_nowait
+  jsr yes_no
+  bne @r
+  lda gold
+  sec
+  sbc in_price
+  tax
+  lda gold+1
+  sbc in_price+1
+  bcs :+
+  lda #<s_poor
+  ldx #>s_poor
+  jsr bb_cs
+  jmp say_buf
+:
+  sta gold+1
+  stx gold
+  jsr close_box
+  lda #0
+  jsr fade_to
+  ldx #14               ; full HP and MP (MP sits 12 bytes after HP)
+@full:
+  lda pm_mhpl,x
+  sta pm_hpl,x
+  lda pm_mhph,x
+  sta pm_hph,x
+  dex
+  cpx #11
+  bne :+
+  ldx #2
+:
+  txa
+  bpl @full
+  ldx #60
+:
+  jsr wait_frame
+  dex
+  bne :-
+  lda #1
+  jsr fade_to
+  inc in_ok
+@r:
+  rts
 
 ; A = 0-255 -> bt_buf
 bb_num8:
@@ -1072,6 +1564,27 @@ st_cell:
 WIN_WHO    = 12
 WIN_ITEMS  = 16
 WIN_ACT    = 20
+WIN_GOLD   = 24
+WIN_SHOP   = 28
+WIN_WHO2   = 32
+str_buy:    .byte "BUY",0
+str_sell:   .byte "SELL",0
+str_leave:  .byte "LEAVE",0
+s_what:     .byte "What would you like?",0
+s_goldw:    .byte "GOLD",0
+s_poor:     .byte "You need more gold.",0
+s_carry:    .byte "Who will carry it?",0
+s_nocarry:  .byte " can't carry any more.",0
+s_wear:     .byte "Wear it now?",0
+s_else:     .byte "Anything else?",0
+s_whose:    .byte "Whose item will you sell?",0
+s_nosell:   .byte " has nothing to sell.",0
+s_cantbuy:  .byte "I can't buy that.",0
+s_pay:      .byte "I'll pay ",0
+s_goldfor:  .byte " gold for",0
+s_your:     .byte "your ",0
+s_night:    .byte "A night is ",0
+s_stay:     .byte "Will you stay?",0
 str_item:   .byte "ITEM",0
 str_status: .byte "STATUS",0
 str_equip:  .byte "EQUIP",0

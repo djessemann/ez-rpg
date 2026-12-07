@@ -173,6 +173,15 @@ Every person or event has these settings:
   - **+ gold**: gives gold ("The party gets 50 gold.") or takes it. Taking
     more than the party has skips the rest of the steps, so you can make
     someone ask for money.
+  - **+ shop**: a shop that sells up to 8 items (prices come from the
+    items tab). Players pick **BUY**, **SELL** or **LEAVE**. Buying asks
+    who carries it, and offers to put gear on. They can sell anything but
+    key items, for half the price. The steps after the shop happen when
+    they leave, so a "show text" after it can say "Come again!".
+  - **+ inn**: asks "A night is 10 gold. Will you stay?" (you set the
+    price). Staying brings everyone back to full HP and MP, even someone
+    who's down. If they say no or can't pay, the rest of the steps are
+    skipped, so put "Good morning!" after the inn step.
   - **+ start battle**: the party fights an enemy group (make enemies and
     groups in the enemies tab first). If they win or run away, the next steps happen. If everyone
     falls, it's game over and the game starts again. Good for bosses and
@@ -442,7 +451,7 @@ Losing shows GAME OVER; press A to start again.
   - **who can wear it** (gear only): tap a class to switch it off or on.
   - **key item**: can't be used up, dropped or sold. Events check for it
     with "when the party has" on a page.
-  - **price**: what it costs in shops (shops come in a later step).
+  - **price**: what it costs in shops. Shops buy it back for half.
 - **starting gold**: what the party has when the game starts.
 - **starting items**: what each member carries at the start, up to 8 each.
   Gear they start with is worn from the start, if their class can wear it

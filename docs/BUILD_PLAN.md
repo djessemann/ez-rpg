@@ -402,7 +402,11 @@ Steps (Dec 7):
   attack and defense with gear; battles use them. The sample party starts
   with a club, leather and a staff, and there's a buckler and iron cap for
   shops. Also fixed: a nameless "goes up by" line after level-ups.
-- Step 3: shops (buy and sell) and inns.
+- Step 3 (done): shops and inns, as two new steps. **+ shop** lists up to
+  8 items: BUY (who carries it, "Wear it now?" for gear), SELL (half
+  price, not key items), LEAVE. **+ inn** has a price; staying heals
+  everyone fully, even someone who's down. Menu prompts now print at once
+  so quick presses aren't lost.
 - Step 4: items in battle (ITEM command) and healing spells outside battle.
 - Step 5: the sample game: a shop, an inn, and a door that needs a key.
 

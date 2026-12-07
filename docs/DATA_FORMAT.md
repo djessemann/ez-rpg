@@ -184,6 +184,8 @@ block movement; invisible ones don't.
 | `$0D` | 2 | give item: to the first member with room, shows "ARIN gets HERB."; if no one has room, shows "No room for HERB." and the script ends |
 | `$0E` | 2 | take item: from the first slot holding it; if no one has it, the script ends (silently) |
 | `$0F` | 4 | gold: 0 give / 1 take, amount (16-bit). Giving shows "The party gets N gold." (stops at 65535); taking is silent, and ends the script if there isn't enough |
+| `$10` | 2+n | shop: count n (1-8), then n items. BUY / SELL / LEAVE; the script goes on when they leave (see "Shops and inns") |
+| `$11` | 3 | inn: price (16-bit). "A night is N gold. Will you stay?" Yes and enough gold: pay, fade out, everyone to full HP and MP (even if down), fade in, go on. No, B, or too little gold ("You need more gold."): the script ends |
 
 Fading darkens every color one brightness row per step (`$x0-$xC` minus
 `$10`, black below that), so the level (`fade_lv`) also applies to the
@@ -327,6 +329,29 @@ whose 2-7 x 12-23; a member's items 8-17 x 12-25; USE / GIVE / DROP 8-13
 x 2-11; status 2-15 x 2-29. None of the windows that are open together
 overlap, so closing one puts the map back without hurting the others.
 Sprites are hidden while the menu is open (they'd draw over the windows).
+Prompts under a menu ("Give it to whom?") print at once (`t_nowait` 2), so
+the menu answers right away.
+
+## Shops and inns
+
+Both run in bank 14 through `run14` (A/X = the routine): it hides the
+sprites, switches to bank 14, runs it, rebuilds the sprites and switches
+back to the map's bank. The inn enters at `run14_go` instead, which keeps
+the sprites up (its only window is yes/no).
+
+**Shop** (`op_shop` copies the items to `sh_items`, `sh_n`): the gold
+window (8-11 x 2-11) and BUY / SELL / LEAVE (the pause menu window, 2-7 x
+2-11). B or LEAVE ends it.
+- BUY: the list (2-11 x 12-29), "CLUB        30" per row. Too little gold:
+  "You need more gold." Then "Who will carry it?" (3 names, 12-17 x 2-11).
+  Full: "BRUNO can't carry any more." Otherwise pay, "BRUNO gets CLUB.",
+  and for gear their class can wear, "Wear it now?" (yes puts it on with
+  `eq_wear`, like EQUIP). Back to the list, cursor kept.
+- SELL: whose item (12-17 x 2-11), then their items in the buy list's
+  place. Key items and items worth 0: "I can't buy that." Otherwise "I'll
+  pay N gold for / your CLUB." (half the price, rounded down), yes/no.
+
+**Inn:** see `$11` above. It closes the text box before fading.
 
 ## Text
 
@@ -355,6 +380,9 @@ returns the choice, or `$FF` if B backs out.
 | 12 | 2-7 | 12-23 | whose items (3 names) |
 | 16 | 8-17 | 12-25 | a member's items |
 | 20 | 8-13 | 2-11 | use / give / drop |
+| 24 | 8-11 | 2-11 | shop: the party's gold |
+| 28 | 2-11 | 12-29 | shop: for sale; also a member's items when selling |
+| 32 | 12-17 | 2-11 | shop: whose (3 names) |
 
 (The window number is its offset in `win_tbl`.) In menus, B and Start both
 back out when backing out is allowed.

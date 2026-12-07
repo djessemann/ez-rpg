@@ -467,6 +467,8 @@ function eventPanel(p, map, v, commit, rerender) {
     add("+ give item", () => itemStep(p, { op: "give", item: 0 })),
     add("+ take item", () => itemStep(p, { op: "take", item: 0 })),
     add("+ gold", () => ({ op: "gold", mode: "give", n: 10 })),
+    add("+ shop", () => itemStep(p, { op: "shop", items: [0] })),
+    add("+ inn", () => ({ op: "inn", price: 10 })),
     add("+ start battle", () => {
       if (!p.enemies.length) { alert("Make an enemy in the enemies tab first."); return null; }
       if (!p.groups.length) newGroup(p, [0]);     // the first battle: a group of the first enemy
@@ -527,6 +529,24 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
         seg([["give", "give"], ["take", "take"]], c.mode, (m) => { c.mode = m; commit(); }),
         num(c.n, 0, LIMITS.gold, (n) => { c.n = n; commit(); }), "gold"),
       h("p", { class: "hint" }, c.mode === "give" ? "Says \"The party gets N gold.\"" : "Takes it quietly. If the party has less, the rest of the steps are skipped."));
+  }
+  if (c.op === "shop") {
+    const items = (c.items ??= []);
+    return h("div", { class: "cmd" }, head("shop"),
+      ...items.map((id, k) => h("div", { class: "row", style: "margin-top:4px" },
+        h("span", { class: "grow" }, p.items[id] ? `${p.items[id].name}: ${p.items[id].price} gold` : "?"),
+        h("button", { class: "btn sm", "aria-label": `remove ${p.items[id]?.name ?? "item"} from shop`, onClick: () => { items.splice(k, 1); commit(); } }, "x"))),
+      items.length < LIMITS.shop ? h("div", { class: "row", style: "margin-top:6px" },
+        select([["", "+ add item"], ...p.items.map((it, k) => [k, it.name])], "", (val) => {
+          if (val === "") return;
+          items.push(+val); commit();
+        }, { "aria-label": "add item to shop" })) : "",
+      h("p", { class: "hint" }, `Up to ${LIMITS.shop} items. Players can buy these and sell anything but key items, for half the price. Prices are set in the items tab. The steps after the shop happen when they leave.`));
+  }
+  if (c.op === "inn") {
+    return h("div", { class: "cmd" }, head("inn"),
+      h("div", { class: "row" }, "a night costs", num(c.price ?? 0, 0, LIMITS.gold, (n) => { c.price = n; commit(); }), "gold"),
+      h("p", { class: "hint" }, `Asks "A night is ${c.price ?? 0} gold. Will you stay?" Staying brings everyone back to full HP and MP, even someone who's down. If they say no or can't pay, the rest of the steps are skipped, so put "Good morning!" after this step.`));
   }
   if (c.op === "wait") {
     return h("div", { class: "cmd" }, head("wait"),

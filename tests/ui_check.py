@@ -235,6 +235,16 @@ async def main():
         assert len(ev["pages"]) == 2 and ev["pages"][0]["script"][0]["op"] == "give", f"chest not made: {ev}"
         await pg.screenshot(path=str(OUT / "ui_chest.png"), full_page=True)
         print("chest ok")
+        # shop and inn steps on that page
+        await pg.click("button:text-is('+ shop')")
+        await pg.select_option("select[aria-label='add item to shop']", "3")
+        await pg.click("button:text-is('+ inn')")
+        await pg.wait_for_timeout(400)
+        sc = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).maps[2].events.at(-1).pages[0].script")
+        assert sc[-2] == {"op": "shop", "items": [0, 3]} and sc[-1] == {"op": "inn", "price": 10}, f"shop/inn steps: {sc}"
+        await pg.locator("text=a night costs").scroll_into_view_if_needed()
+        await pg.screenshot(path=str(OUT / "ui_shop.png"))
+        print("shop + inn steps ok")
         await pg.click("button:text-is('paint')")
         width = lambda: pg.evaluate("document.querySelector('canvas.mapcv').getBoundingClientRect().width")
         w0 = await width()

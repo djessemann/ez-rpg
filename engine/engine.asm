@@ -100,7 +100,9 @@ OP_BATTLE = 12
 OP_GIVE   = 13
 OP_TAKE   = 14
 OP_GOLD   = 15
-OP_COUNT  = 16
+OP_SHOP   = 16
+OP_INN    = 17
+OP_COUNT  = 18
 PAGE_SIZE = 10          ; switch, value, variable, at least, trigger, slot, script ptr, item
 
 ; text control codes
@@ -2693,6 +2695,18 @@ op_ask:
   jsr show_text
   lda #0
   sta t_nowait
+  jsr yes_no
+  beq @yes
+  lda ask_sw
+  jsr switch_off
+  jmp run_script
+@yes:
+  lda ask_sw
+  jsr switch_on
+  jmp run_script
+
+; the yes/no window: A = 0 yes (Z set), 1 no, $FF B. Doesn't switch banks.
+yes_no:
   ldx #WIN_YESNO
   jsr win_open
   lda #<str_yes
@@ -2711,14 +2725,7 @@ op_ask:
   pha
   jsr win_close
   pla
-  beq @yes
-  lda ask_sw
-  jsr switch_off
-  jmp run_script
-@yes:
-  lda ask_sw
-  jsr switch_on
-  jmp run_script
+  rts
 
 ; wait: tenths of a second (people keep stepping in place)
 op_wait:
@@ -3503,12 +3510,15 @@ win_tbl:  .byte 14, 17, 22, 29    ; yes/no, just above the text box
           .byte 2, 7, 12, 23      ; whose (3 names)
           .byte 8, 17, 12, 25     ; a member's items (8)
           .byte 8, 13, 2, 11      ; use / give / drop
+          .byte 8, 11, 2, 11      ; shop: the party's gold
+          .byte 2, 11, 12, 29     ; shop: what's for sale (8)
+          .byte 12, 17, 2, 11     ; shop: whose (3 names)
 str_yes:  .byte "YES", 0
 str_no:   .byte "NO", 0
 op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
           .word op_vset-1, op_vadd-1, op_vsub-1, op_ask-1
           .word op_wait-1, op_fade-1, op_move-1, op_battle-1
-          .word op_give-1, op_take-1, op_gold-1
+          .word op_give-1, op_take-1, op_gold-1, op_shop-1, op_inn-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80
