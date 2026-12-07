@@ -348,7 +348,11 @@ Progress:
   battle" picks a group; pick which enemy to hit; letters for repeats;
   long messages wrap. Battle memory moved to cartridge RAM. The sample's
   practice fight is two TOADCAPs.
-- Next: level ups, then spells, then zones and random battles.
+- Step 4 (done): level ups. Classes get level 30 stats (levels between
+  step evenly); party members get a starting level; one XP curve for the
+  game, set by the XP for level 2 and level 30, with a graph in the party
+  tab. After a win: "ARIN reaches level 2!" and what went up.
+- Next: spells, then zones and random battles, then max stats.
 
 Also add the playtest debug tool **max stats** here.
 

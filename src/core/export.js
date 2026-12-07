@@ -20,6 +20,8 @@ export const LIMITS = {
   classes: 8,
   name: 8,            // party member and enemy names
   hp: 999,            // HP and MP
+  level: 30,          // top level
+  xp: 65535,          // most XP a member can have
   stat: 255,          // strength, agility, defense, attack
   reward: 9999,       // XP and gold one enemy gives
   enemies: 64,
@@ -56,6 +58,37 @@ export function mapLooks(m) {
     for (const pg of ev.pages ?? [])
       if (pg.char != null && !looks.includes(pg.char)) looks.push(pg.char);
   return looks;
+}
+
+// ---------- levels ----------
+
+export const STAT_KEYS = ["hp", "mp", "str", "agi", "def"];
+const statMax = (k) => (k === "hp" || k === "mp" ? LIMITS.hp : LIMITS.stat);
+const statMin = (k) => (k === "hp" ? 1 : 0);
+
+// A class's stats at a level: straight steps from its level 1 stats to its
+// level 30 stats (c.top). They never go down.
+export function classStats(c, level) {
+  const out = {};
+  for (const k of STAT_KEYS) {
+    const a = clampN(c[k], statMin(k), statMax(k));
+    const b = Math.max(a, clampN(c.top?.[k] ?? a, statMin(k), statMax(k)));
+    out[k] = Math.round(a + ((b - a) * (level - 1)) / (LIMITS.level - 1));
+  }
+  return out;
+}
+
+// XP needed to be at each level (index 0 = level 1 = 0 XP). Level 2 needs
+// p.leveling.first, level 30 p.leveling.last; in between it rises along a
+// curve (power 2.2) that gets steeper, close to Dragon Quest's shape.
+export function xpTable(p) {
+  const first = clampN(p.leveling?.first ?? 10, 1, LIMITS.xp);
+  const last = Math.max(first + LIMITS.level, clampN(p.leveling?.last ?? 30000, 1, LIMITS.xp));
+  const t = [0];
+  for (let l = 2; l <= LIMITS.level; l++)
+    t.push(Math.max(t[l - 2] + 1, Math.min(LIMITS.xp, Math.round(first + (last - first) * Math.pow((l - 2) / (LIMITS.level - 2), 2.2)))));
+  t[LIMITS.level - 1] = Math.min(LIMITS.xp, Math.max(t[LIMITS.level - 1], t[LIMITS.level - 2] + 1));
+  return t;
 }
 
 // Room an enemy takes in a battle: 4 small or 2 big fit side by side.
@@ -276,7 +309,7 @@ export function buildRom(project, engine) {
   }
 
   const blobs = [];
-  const header = blob("header", new Array(111).fill(0));
+  const header = blob("header", new Array(123).fill(0));
   blobs.push(header);
   const bgBlob = blob("background tiles", Array.from(bg));
   const mtBlob = blob("tile table", mt);
@@ -387,7 +420,8 @@ export function buildRom(project, engine) {
   if (!p.maps[s.map]) fail("The start position is on a map that doesn't exist.");
   if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 7, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  const xpNeed = xpTable(p);
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 8, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
   header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: partyBlobs[0] },
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable },
     { offset: 73, target: partyBlobs[1] }, { offset: 76, target: partyBlobs[2] });
@@ -397,12 +431,26 @@ export function buildRom(project, engine) {
     h[38 + k] = p.chars[memberChar(k)].pal & 3;
     const name = asciiName(m.name || `member ${k + 1}`);
     name.forEach((c, i) => { h[46 + k * 9 + i] = c; });
-    // starting stats (level 1): HP, MP (16-bit), strength, agility, defense, level
-    const c = p.classes[m.cls], o = 79 + k * 8;
-    const hp = clampN(c.hp, 1, LIMITS.hp), mp = clampN(c.mp, 0, LIMITS.hp);
-    h.splice(o, 8, hp & 255, hp >> 8, mp & 255, mp >> 8,
-      clampN(c.str, 0, LIMITS.stat), clampN(c.agi, 0, LIMITS.stat), clampN(c.def, 0, LIMITS.stat), 1);
+    // starting stats at their starting level: HP, MP (16-bit), strength,
+    // agility, defense, level; then starting XP and class
+    const lv = clampN(m.level ?? 1, 1, LIMITS.level), st = classStats(p.classes[m.cls], lv), o = 79 + k * 8;
+    h.splice(o, 8, st.hp & 255, st.hp >> 8, st.mp & 255, st.mp >> 8, st.str, st.agi, st.def, lv);
+    const xp = xpNeed[lv - 1];
+    h[114 + k * 2] = xp & 255; h[115 + k * 2] = xp >> 8;
+    h[120 + k] = m.cls;
   });
+
+  // levels: XP needed for levels 1-30 (16-bit each), then each class's
+  // stats at levels 1-30 (7 bytes a level: HP, MP 16-bit, str, agi, def)
+  const lvBytes = xpNeed.flatMap((x) => [x & 255, x >> 8]);
+  for (const c of p.classes)
+    for (let l = 1; l <= LIMITS.level; l++) {
+      const st = classStats(c, l);
+      lvBytes.push(st.hp & 255, st.hp >> 8, st.mp & 255, st.mp >> 8, st.str, st.agi, st.def);
+    }
+  const lvBlob = blob("levels", lvBytes);
+  blobs.push(lvBlob);
+  header.refs.push({ offset: 111, target: lvBlob });
 
   // enemies: a 32-byte record each, and a picture blob each
   const enemyTable = blob("enemy table", new Array(Math.max(1, enemies.length) * 32).fill(0));

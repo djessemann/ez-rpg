@@ -298,16 +298,22 @@ of the game. It tells you what to fix.
 Your party is always **3** people. The first one leads; the other two walk
 behind in order.
 
-- **party** (left): each member's **name** (up to 8 letters, shown in menus)
-  and **class**.
+- **party** (left): each member's **name** (up to 8 letters, shown in menus),
+  **class** and starting **level**. Their stats at that level show below.
+- **leveling** (left): how much XP it takes to reach **level 2** and
+  **level 30** (the top). The levels in between follow a curve that gets
+  steeper, like Dragon Quest's; the graph shows it. Everyone uses the same
+  curve. Compare it with the XP your enemies give: if a fight gives 8 XP
+  and level 10 needs 1278, that's about 160 fights.
 - **classes** (right): up to 8. A class is a kind of fighter, like
   "soldier" or "mage". Pick its **look**: the character it walks around as.
-  Draw new looks in the art tab first. Then set its starting **HP**, **MP**,
+  Draw new looks in the art tab first. Then set its **HP**, **MP**,
   **strength** (how hard they hit), **agility** (how soon they act) and
-  **defense** (how little they get hurt).
+  **defense** (how little they get hurt) at **level 1** and at **level
+  30**. Each level in between adds an even share. Stats never go down.
 
 You can't delete a class someone in the party has, or the last class.
-Leveling up and spells come in a later update.
+Spells come in a later update.
 
 ---
 
@@ -343,6 +349,8 @@ the middle, and messages at the bottom. Each member picks **FIGHT** (then
 which enemy, if there's more than one; B goes back) or **RUN**. When the
 same enemy appears twice, they're called A and B. Then everyone acts, fastest (highest agility) first. Running away
 works most of the time. HP stays down after a battle (inns come later).
+After a win, anyone with enough XP levels up: the message says their new
+level and what went up, and their HP and MP rise by as much as the max.
 Losing shows GAME OVER; press A to start again.
 
 ---
@@ -399,6 +407,8 @@ The NES is small. These are the current limits:
 | enemy groups | 64 |
 | enemies in a group | 4 small or 2 big, up to 3 different |
 | HP and MP | 999 |
+| top level | 30 |
+| XP | 65535 |
 | strength, agility, defense, attack | 255 |
 | XP and gold one enemy gives | 9999 |
 | different character looks on one map | 5 (the party doesn't count) |

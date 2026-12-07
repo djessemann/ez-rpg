@@ -28,6 +28,7 @@ pm_def:    .res 3
 pm_lv:     .res 3
 pm_xpl:    .res 3
 pm_xph:    .res 3
+pm_cls:    .res 3       ; class (for stats when leveling up)
 gold:      .res 2
 rng:       .res 2
 bt_on:     .res 1       ; 1 while a battle is on (tests and playtest tools read it)
@@ -104,6 +105,9 @@ bt_gdl:    .res 1
 bt_gdh:    .res 1
 bb_t:      .res 1
 bb_pad:    .res 1
+lu_k:      .res 1       ; leveling up: member, new stats (7), how much each went up
+lu_new:    .res 7
+lu_up:     .res 7
 
 EN_PIC  = en_rec+14     ; far ptr to the picture
 EN_NAME = en_rec+17     ; 9 bytes
@@ -137,6 +141,17 @@ party_init:
   sta pm_def,x
   lda H_STATS+7,y
   sta pm_lv,x
+  lda H_CLASS,x
+  sta pm_cls,x
+  txa
+  asl a
+  sty tmp0
+  tay
+  lda H_XP,y
+  sta pm_xpl,x
+  lda H_XP+1,y
+  sta pm_xph,x
+  ldy tmp0
   tya
   clc
   adc #8
@@ -905,6 +920,18 @@ bt_win:
   jsr bb_str
   jsr bt_say
 :
+  lda #0                ; level ups
+  sta lu_k
+:
+  ldx lu_k
+  jsr alive
+  beq :+
+  jsr bt_levelup
+:
+  inc lu_k
+  lda lu_k
+  cmp #3
+  bne :--
   jsr wait_button
 ; back to the map, exactly as it was
 bt_end:
@@ -968,6 +995,180 @@ bt_lose:
   and #$90              ; A or Start
   beq @w
   jmp RESET
+
+; Member lu_k levels up as many times as their XP allows (top level 30):
+; new stats from their class's table, "ARIN reaches level 2!" and what
+; went up.
+bt_levelup:
+  ldx lu_k
+  lda pm_lv,x
+  cmp #30
+  bcc :+
+  rts
+:
+  jsr lv_ptr
+  ldx lu_k
+  lda pm_lv,x           ; XP needed for the next level: entry [level]
+  asl a
+  tay
+  lda pm_xpl,x
+  cmp (ptr),y
+  iny
+  lda pm_xph,x
+  sbc (ptr),y
+  bcs :+
+  rts
+:
+  inc pm_lv,x
+  ; the class's row for the new level: 60 + class*210 + (level-1)*7
+  ldy pm_cls,x
+  lda cls_lo,y
+  clc
+  adc ptr
+  sta ptr
+  lda cls_hi,y
+  adc ptr+1
+  sta ptr+1
+  lda pm_lv,x
+  sec
+  sbc #1
+  sta tmp0
+  asl a
+  asl a
+  asl a
+  sec
+  sbc tmp0              ; x7
+  tay
+  ldx #0
+:
+  lda (ptr),y
+  sta lu_new,x
+  iny
+  inx
+  cpx #7
+  bne :-
+  ; how much each went up; current HP and MP go up as much as the max
+  ldx lu_k
+  lda lu_new
+  sec
+  sbc pm_mhpl,x
+  sta lu_up
+  lda lu_new+1
+  sbc pm_mhph,x
+  sta lu_up+1
+  lda lu_new
+  sta pm_mhpl,x
+  lda lu_new+1
+  sta pm_mhph,x
+  lda pm_hpl,x
+  clc
+  adc lu_up
+  sta pm_hpl,x
+  lda pm_hph,x
+  adc lu_up+1
+  sta pm_hph,x
+  lda lu_new+2
+  sec
+  sbc pm_mmpl,x
+  sta lu_up+2
+  lda lu_new+3
+  sbc pm_mmph,x
+  sta lu_up+3
+  lda lu_new+2
+  sta pm_mmpl,x
+  lda lu_new+3
+  sta pm_mmph,x
+  lda pm_mpl,x
+  clc
+  adc lu_up+2
+  sta pm_mpl,x
+  lda pm_mph,x
+  adc lu_up+3
+  sta pm_mph,x
+  lda lu_new+4
+  sec
+  sbc pm_str,x
+  sta lu_up+4
+  lda lu_new+4
+  sta pm_str,x
+  lda lu_new+5
+  sec
+  sbc pm_agi,x
+  sta lu_up+5
+  lda lu_new+5
+  sta pm_agi,x
+  lda lu_new+6
+  sec
+  sbc pm_def,x
+  sta lu_up+6
+  lda lu_new+6
+  sta pm_def,x
+  ; the news
+  jsr bt_status
+  jsr bb_clear
+  ldx lu_k
+  jsr bb_name
+  lda #<s_reaches
+  ldx #>s_reaches
+  jsr bb_str
+  ldx lu_k
+  lda pm_lv,x
+  sta bn_l
+  lda #0
+  sta bn_h
+  jsr bb_num
+  lda #'!'
+  jsr bb_chr
+  jsr bt_say
+  ldx #0
+@up:
+  stx bt_i
+  lda lu_up,x
+  sta bn_l
+  lda #0
+  cpx #4
+  bcs :+
+  lda lu_up+1,x         ; HP and MP are 16-bit
+:
+  sta bn_h
+  ora bn_l
+  beq @next
+  jsr bb_clear
+  ldx bt_i
+  lda up_lo,x
+  pha
+  lda up_hi,x
+  tax
+  pla
+  jsr bb_str
+  lda #<s_upby
+  ldx #>s_upby
+  jsr bb_str
+  jsr bb_num
+  lda #'.'
+  jsr bb_chr
+  jsr bt_say
+@next:
+  ldx bt_i
+  inx
+  cpx #2
+  bcs :+
+  inx                   ; HP, MP: skip their high byte
+:
+  cpx #7
+  bne @up
+  jmp bt_levelup        ; maybe another level
+
+; ptr -> the levels table, its bank switched in
+lv_ptr:
+  lda #0
+  jsr bankswitch
+  lda H_LEVELS+1
+  sta ptr
+  lda H_LEVELS+2
+  sta ptr+1
+  lda H_LEVELS
+  jmp bankswitch
 
 ; ---------------------------------------------------------------------
 ; loading (PPU off)
@@ -1953,6 +2154,19 @@ s_gameover: .byte "GAME OVER",0
 s_fight:    .byte "FIGHT",0
 s_run:      .byte "RUN",0
 s_which:    .byte "Attack which one?",0
+s_reaches:  .byte " reaches level ",0
+s_upby:     .byte " goes up by ",0
+s_maxhp:    .byte "Max HP",0
+s_maxmp:    .byte "Max MP",0
+s_str:      .byte "Strength",0
+s_agi:      .byte "Agility",0
+s_def:      .byte "Defense",0
+; stat names by lu_up index (0 HP, 2 MP, 4-6 strength, agility, defense)
+up_lo:      .byte <s_maxhp, 0, <s_maxmp, 0, <s_str, <s_agi, <s_def
+up_hi:      .byte >s_maxhp, 0, >s_maxmp, 0, >s_str, >s_agi, >s_def
+; where each class's rows start in the levels table: 60 + class * 210
+cls_lo:     .byte <60, <270, <480, <690, <900, <1110, <1320, <1530
+cls_hi:     .byte >60, >270, >480, >690, >900, >1110, >1320, >1530
 s_hp:       .byte "HP",0
 s_mp:       .byte "MP",0
 s_lv:       .byte "LV",0

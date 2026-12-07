@@ -104,12 +104,19 @@ export const memberChar = (p, k) => p.classes[p.party[k].cls]?.char ?? 0;
 
 export function addClass(p) {
   if (p.classes.length >= LIMITS.classes) return `A game can have up to ${LIMITS.classes} classes.`;
-  p.classes.push({ name: `class ${p.classes.length + 1}`, char: 0, ...CLASS_STATS });
+  p.classes.push({ name: `class ${p.classes.length + 1}`, char: 0, ...CLASS_STATS, top: topStats(CLASS_STATS) });
   return null;
 }
 
 // starting stats at level 1 for a new class
 export const CLASS_STATS = { hp: 20, mp: 0, str: 10, agi: 8, def: 6 };
+// a first guess at level 30 stats, from level 1 stats
+export const topStats = (c) => ({
+  hp: Math.min(LIMITS.hp, (c.hp ?? 20) * 8), mp: Math.min(LIMITS.hp, (c.mp ?? 0) * 8),
+  str: Math.min(LIMITS.stat, (c.str ?? 10) * 6), agi: Math.min(LIMITS.stat, (c.agi ?? 8) * 6), def: Math.min(LIMITS.stat, (c.def ?? 6) * 6),
+});
+// XP for level 2 and for level 30 (the curve in between is worked out)
+export const LEVELING = { first: 10, last: 20000 };
 
 // ---------- enemies ----------
 
@@ -192,6 +199,8 @@ export function normalize(p) {
   // old hero's look, and three members of it.
   if (!p.classes?.length) p.classes = [{ name: "hero", char: 0 }];
   for (const c of p.classes) for (const [k, v] of Object.entries(CLASS_STATS)) c[k] ??= v;   // v5
+  for (const c of p.classes) c.top ??= topStats(c);   // v7: levels
+  p.leveling ??= { ...LEVELING };
   p.enemies ??= [];
   // v6: battles are against groups. A v5 "start battle" step named one
   // enemy; it gets a group of just that enemy.
@@ -207,7 +216,8 @@ export function normalize(p) {
   const names = [p.chars[0]?.name || "hero", "ally", "friend"];
   for (let k = p.party.length; k < PARTY_SIZE; k++) p.party.push({ name: names[k], cls: 0 });
   p.party.length = PARTY_SIZE;
-  p.version = 6;
+  for (const m of p.party) m.level ??= 1;
+  p.version = 7;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Emu, engineBytes } from "./emu.mjs";
-import { buildRom, enemyPieces, groupProblem, LIMITS } from "../src/core/export.js";
+import { buildRom, enemyPieces, groupProblem, xpTable, classStats, LIMITS } from "../src/core/export.js";
 import { STARTER } from "../src/core/starter.js";
 import { clone, newEnemy, removeEnemy, resizeEnemy, newGroup, removeGroup, groupLabel, normalize } from "../src/core/project.js";
 
@@ -208,4 +208,49 @@ test("export checks battle steps and enemy pictures", () => {
   const q = clone(STARTER);
   q.enemies[0].px = "00";
   assert.throws(() => buildRom(q, engineBytes()), /TOADCAP" has a broken picture/);
+});
+
+test("levels: the XP curve climbs to the level 30 target; stats step up evenly", () => {
+  const t = xpTable({ leveling: { first: 10, last: 20000 } });
+  assert.equal(t.length, 30);
+  assert.deepEqual([t[0], t[1], t[29]], [0, 10, 20000]);
+  for (let i = 1; i < 30; i++) assert.ok(t[i] > t[i - 1], "always more XP for the next level");
+  // silly numbers still make a usable curve
+  const u = xpTable({ leveling: { first: 60000, last: 5 } });
+  for (let i = 1; i < 30; i++) assert.ok(u[i] > u[i - 1] && u[i] <= 65535);
+  const c = { hp: 20, mp: 0, str: 10, agi: 8, def: 6, top: { hp: 310, mp: 0, str: 10, agi: 4, def: 64 } };
+  assert.deepEqual(classStats(c, 1), { hp: 20, mp: 0, str: 10, agi: 8, def: 6 });
+  assert.deepEqual(classStats(c, 30), { hp: 310, mp: 0, str: 10, agi: 8, def: 64 }, "never goes down");
+  assert.equal(classStats(c, 2).hp, 30);
+});
+
+test("winning enough XP levels everyone up, with messages; starting level works", () => {
+  const p = atTrainer();
+  Object.assign(p.enemies[0], { hp: 1, xp: 60, atk: 0 });
+  p.party[2].level = 3;
+  const t = xpTable(p);
+  const e = boot(p);
+  assert.equal(e.ram("pm_lv", 2), 3, "CORA starts at level 3");
+  assert.equal(e.ram("pm_xpl", 2) + 256 * e.ram("pm_xph", 2), t[2], "with that level's XP");
+  e.press("a", 2, 120); e.press("a", 2, 20);
+  let msgs = new Set();
+  for (let i = 0; i < 6000 && (e.ram("bt_on") || i < 10); i++) {
+    if (i % 30 === 0) e.press("a", 2, 0); else e.frames(1);
+    for (const r of [21, 23, 25]) msgs.add(text(e, r, 3, 26).trim());
+  }
+  assert.equal(e.ram("bt_on"), 0);
+  const level = (xp) => t.filter((x) => x <= xp).length;
+  for (let k = 0; k < 3; k++) {
+    const xp = e.ram("pm_xpl", k) + 256 * e.ram("pm_xph", k);
+    const lv = level(xp), st = classStats(p.classes[p.party[k].cls], lv);
+    assert.ok(lv > 1);
+    assert.equal(e.ram("pm_lv", k), lv, `member ${k + 1} level`);
+    assert.equal(e.ram("pm_mhpl", k) + 256 * e.ram("pm_mhph", k), st.hp, "max HP from the table");
+    assert.equal(e.ram("pm_str", k), st.str);
+  }
+  const all = [...msgs].join("|");
+  assert.match(all, /ARIN reaches level \d+!/);
+  assert.match(all, /CORA reaches level \d+!/);
+  assert.match(all, /Max HP goes up by \d+\./);
+  assert.match(all, /Strength goes up by \d+\./);
 });

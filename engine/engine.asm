@@ -55,6 +55,9 @@ H_ENEMIES  = HDR+103    ; far ptr: enemy table (32 bytes each)
 H_ENCOUNT  = HDR+106    ; number of enemies
 H_GROUPS   = HDR+107    ; far ptr: enemy groups (5 bytes each)
 H_NGROUPS  = HDR+110    ; number of groups
+H_LEVELS   = HDR+111    ; far ptr: XP per level, then each class's stats per level
+H_XP       = HDR+114    ; starting XP, 3 x 16-bit
+H_CLASS    = HDR+120    ; each member's class
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0

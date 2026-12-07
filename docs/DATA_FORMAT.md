@@ -18,7 +18,7 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | offset | size | meaning |
 |---|---|---|
 | 0 | 4 | `"EZRP"` |
-| 4 | 1 | format version (7) |
+| 4 | 1 | format version (8) |
 | 5 | 1 | map count |
 | 6 | 1 | start map |
 | 7 | 1 | start x |
@@ -38,6 +38,9 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | 106 | 1 | number of enemies |
 | 107 | 3 | far ptr: enemy group table |
 | 110 | 1 | number of enemy groups |
+| 111 | 3 | far ptr: levels table |
+| 114 | 6 | each member's starting XP (16-bit) |
+| 120 | 3 | each member's class |
 
 ## Background tiles (pattern table 0)
 
@@ -204,8 +207,22 @@ memory lives in cartridge RAM at `$7000-$77FF` (`$6000-$6FFF` is the map
 row ring; `$7800-$7FFF` is kept for saves).
 
 **Party in RAM:** HP, max HP, MP, max MP (16-bit), strength, agility,
-defense, level, XP (16-bit) per member, and the party's gold (16-bit). Set
-from the header at power-on; HP and MP carry from battle to battle.
+defense, level, XP (16-bit), class per member, and the party's gold
+(16-bit). Set from the header at power-on (the exporter works out the
+stats for each member's starting level); HP and MP carry from battle to
+battle.
+
+**Levels table:** XP needed to be at levels 1-30 (30 x 16-bit; level 1 is
+0), then for each class its stats at levels 1-30, 7 bytes a level: max HP,
+max MP (16-bit), strength, agility, defense. Class c starts at byte
+60 + c x 210. The exporter fills it in: stats step evenly from the class's
+level 1 numbers to its level 30 numbers (never going down); XP follows
+first + (last - first) x ((level - 2) / 28)^2.2 from the editor's "XP for
+level 2" and "XP for level 30", always at least 1 more than the level
+before. After a win, each member still standing levels up while their XP
+reaches the next level's: the new row's max HP and MP replace the old,
+current HP and MP go up by the same amount, and "ARIN reaches level 2!" is
+followed by a line for each stat that went up.
 
 **Battle screen** (nametable 0, scroll 0,0, no sprites): three status boxes
 on rows 2-7 (name, HP, MP, level), the enemies side by side in rows 8-19,

@@ -51,7 +51,7 @@ test("each member's look, palette and name go into the ROM", () => {
   p.party[1].name = "Zed";
   const { rom } = buildRom(p, engineBytes());
   const H = 16;                                 // header at bank 0, $8000
-  assert.equal(rom[H + 4], 7, "format version");
+  assert.equal(rom[H + 4], 8, "format version");
   for (let k = 0; k < 3; k++) assert.equal(rom[H + 38 + k], p.chars[memberChar(p, k)].pal);
   const name = (k) => String.fromCharCode(...rom.slice(H + 46 + k * 9, H + 46 + k * 9 + 9)).replace(/\0.*$/, "");
   assert.deepEqual([0, 1, 2].map(name), ["ARIN", "Zed", "CORA"]);
@@ -89,7 +89,9 @@ test("old projects get one class and a party of 3", () => {
   const p = clone(STARTER);
   delete p.classes; delete p.party;
   normalize(p);
-  assert.deepEqual(p.classes, [{ name: "hero", char: 0, hp: 20, mp: 0, str: 10, agi: 8, def: 6 }]);
+  assert.deepEqual(p.classes, [{ name: "hero", char: 0, hp: 20, mp: 0, str: 10, agi: 8, def: 6,
+    top: { hp: 160, mp: 0, str: 60, agi: 48, def: 36 } }]);
+  assert.deepEqual(p.party.map((m) => m.level), [1, 1, 1]);
   assert.deepEqual(p.party.map((m) => m.cls), [0, 0, 0]);
   assert.equal(p.party[0].name, "hero");
   buildRom(p, engineBytes());
