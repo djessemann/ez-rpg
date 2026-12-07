@@ -470,6 +470,8 @@ function eventPanel(p, map, v, commit, rerender) {
     add("+ shop", () => itemStep(p, { op: "shop", items: [0] })),
     add("+ inn", () => ({ op: "inn", price: 10 })),
     add("+ save game", () => ({ op: "save" })),
+    add("+ game over", () => ({ op: "gameover" })),
+    add("+ the end", () => ({ op: "theend", text: "" })),
     add("+ start battle", () => {
       if (!p.enemies.length) { alert("Make an enemy in the enemies tab first."); return null; }
       if (!p.groups.length) newGroup(p, [0]);     // the first battle: a group of the first enemy
@@ -552,6 +554,16 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
   if (c.op === "save") {
     return h("div", { class: "cmd" }, head("save game"),
       h("p", { class: "hint" }, `Asks "Save in which log?" and shows the 3 logs. The player picks one, or presses B to skip saving. Either way the next steps run. A saved game comes back with "continue" on the title screen.`));
+  }
+  if (c.op === "gameover") {
+    return h("div", { class: "cmd" }, head("game over"),
+      h("p", { class: "hint" }, "Fades to black and shows GAME OVER. Then the game goes back to the last save, or to the title screen if they never saved. Steps after this one never run."));
+  }
+  if (c.op === "theend") {
+    return h("div", { class: "cmd" }, head("the end"),
+      h("textarea", { value: c.text, "aria-label": "ending text", placeholder: "The ending. Blank line = next page.",
+        onInput: (e) => { c.text = e.target.value; }, onChange: () => commit() }),
+      h("p", { class: "hint" }, "Fades to black and shows this text in the middle of the screen, 3 lines at a time, then THE END. Pressing A after that goes back to the title screen. Steps after this one never run."));
   }
   if (c.op === "wait") {
     return h("div", { class: "cmd" }, head("wait"),

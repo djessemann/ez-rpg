@@ -255,12 +255,19 @@ async def main():
         await pg.select_option("select[aria-label='add item to shop']", "3")
         await pg.click("button:text-is('+ inn')")
         await pg.click("button:text-is('+ save game')")
+        await pg.click("button:text-is('+ game over')")
+        await pg.click("button:text-is('+ the end')")
+        await pg.fill("textarea[aria-label='ending text']", "Peace came back.")
+        await pg.press("textarea[aria-label='ending text']", "Tab")
         await pg.wait_for_timeout(400)
         sc = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).maps[2].events.at(-1).pages[0].script")
-        assert sc[-3] == {"op": "shop", "items": [0, 3]} and sc[-2] == {"op": "inn", "price": 10} and sc[-1] == {"op": "save"}, f"shop/inn/save steps: {sc}"
+        assert sc[-5] == {"op": "shop", "items": [0, 3]} and sc[-4] == {"op": "inn", "price": 10} and sc[-3] == {"op": "save"}, f"shop/inn/save steps: {sc}"
+        assert sc[-2] == {"op": "gameover"} and sc[-1] == {"op": "theend", "text": "Peace came back."}, f"game over / the end steps: {sc}"
         await pg.locator("text=a night costs").scroll_into_view_if_needed()
         await pg.screenshot(path=str(OUT / "ui_shop.png"))
-        print("shop + inn + save steps ok")
+        await pg.locator("textarea[aria-label='ending text']").scroll_into_view_if_needed()
+        await pg.screenshot(path=str(OUT / "ui_end.png"))
+        print("shop + inn + save + game over + the end steps ok")
         await pg.click("button:text-is('paint')")
         width = lambda: pg.evaluate("document.querySelector('canvas.mapcv').getBoundingClientRect().width")
         w0 = await width()

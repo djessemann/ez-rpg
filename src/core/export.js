@@ -56,7 +56,7 @@ export const LIMITS = {
 
 export const DIRS = ["down", "up", "left", "right"];
 const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8, wait: 9, fade: 10, move: 11, battle: 12,
-  give: 13, take: 14, gold: 15, shop: 16, inn: 17, save: 18 };
+  give: 13, take: 14, gold: 15, shop: 16, inn: 17, save: 18, theend: 19, gameover: 20 };
 const BANKS = 15;
 const CODE_BANK = 14;            // the engine's second bank: menu code, then the item table
 // item kinds -> the byte the engine reads
@@ -233,9 +233,9 @@ export function textPages(str) {
   return pages.filter((pg) => pg.length);
 }
 
-export function encodeText(str) {
+export function encodeText(str, center = false) {
   const out = [];
-  textPages(str).forEach((pg, pi) => {
+  textPages(str).map((pg) => (center ? pg.map((l) => " ".repeat((LIMITS.textCols - l.length) >> 1) + l) : pg)).forEach((pg, pi) => {
     if (pi) out.push(0x0c);
     pg.forEach((line, li) => {
       if (li) out.push(0x0a);
@@ -248,6 +248,10 @@ export function encodeText(str) {
   out.push(0);
   return out;
 }
+
+// The ending's text: the same pages and lines, each line centered (the
+// engine types it on a blank screen).
+export const encodeEnding = (str) => encodeText(str, true);
 
 // ---------- map rows ----------
 
@@ -715,6 +719,14 @@ function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
       bytes.push(OP.shop, items.length, ...items);
     } else if (c.op === "save") {
       bytes.push(OP.save);
+    } else if (c.op === "gameover") {
+      bytes.push(OP.gameover);
+    } else if (c.op === "theend") {
+      const t = blob(`${where} ending`, encodeEnding(c.text ?? ""));
+      blobs.push(t);
+      bytes.push(OP.theend);
+      refs.push({ offset: bytes.length, target: t });
+      bytes.push(0, 0, 0);
     } else if (c.op === "inn") {
       const n = clampN(c.price, 0, LIMITS.gold);
       bytes.push(OP.inn, n & 255, n >> 8);

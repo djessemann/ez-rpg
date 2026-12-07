@@ -200,6 +200,8 @@ block movement; invisible ones don't.
 | `$0F` | 4 | gold: 0 give / 1 take, amount (16-bit). Giving shows "The party gets N gold." (stops at 65535); taking is silent, and ends the script if there isn't enough |
 | `$10` | 2+n | shop: count n (1-8), then n items. BUY / SELL / LEAVE; the script goes on when they leave (see "Shops and inns") |
 | `$12` | 1 | save game: "Save in which log?" over the 3 logs (window 36); A saves ("Saved in log 2."), B doesn't. The script goes on either way (see "Saves") |
+| `$13` | 4 | the end: far ptr to the ending text (lines already centered by the exporter). Fades to black, types it on rows 11, 13, 15 (a new page waits for A/B and clears), then THE END (row 14) until A or Start, then the title screen |
+| `$14` | 1 | game over: fades to black, GAME OVER until A or Start, then the last save (as after losing with setting 0), or the title screen |
 | `$11` | 3 | inn: price (16-bit). "A night is N gold. Will you stay?" Yes and enough gold: pay, fade out, everyone to full HP and MP (even if down), fade in, go on. No, B, or too little gold ("You need more gold."): the script ends |
 
 Fading darkens every color one brightness row per step (`$x0-$xC` minus
@@ -415,6 +417,9 @@ tiles are loaded back and it ends in `main_loop`.
   log being played was saved (map, x, y, facing from the log), or at the
   start if there isn't one. Then "The party wakes up." and, if they had
   gold, "Half the gold is gone." Levels, items, switches and counters stay.
+
+The title screen, GAME OVER and the ending all start from `blank_screen`:
+nametable 0 cleared, scroll 0, no sprites, the window colors, faded out.
 
 **Title screen** (`title14`, bank 14, run at power-on and after game over with no log):
 the game's name centered on row 10, then a menu at rows 16-19, columns

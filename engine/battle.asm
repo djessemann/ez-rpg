@@ -1691,31 +1691,7 @@ bt_lose:
   beq :+
   jmp lose_gold
 :
-  jsr bt_cls
-  lda #14
-  ldy #11
-  jsr ppu_rc
-  ldx #0
-:
-  lda s_gameover,x
-  beq :+
-  sta PPUDATA
-  inx
-  bne :-
-:
-  jsr ppu_on
-  lda #1
-  jsr fade_to
-@w:
-  jsr wait_frame
-  jsr read_pad
-  lda pad_new
-  and #$90              ; A or Start
-  beq @w
-  lda #0
-  jsr fade_to
-  jsr ppu_off
-  jmp lose_save
+  jmp game_over
 
 ; Member lu_k levels up as many times as their XP allows (top level 30):
 ; new stats from their class's table, "ARIN reaches level 2!" and what

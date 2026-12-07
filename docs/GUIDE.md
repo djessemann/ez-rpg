@@ -192,6 +192,14 @@ Every person or event has these settings:
     slots). The player picks one, or presses B to skip saving. The next
     steps run either way, so a "show text" after it can say "Good luck!".
     Give it to a king, a priest, or a glowing spot on the floor.
+  - **+ game over**: fades to black and shows GAME OVER, then goes back to
+    the last save (or the title screen if they never saved). For a wrong
+    choice or a trap.
+  - **+ the end**: the ending. Write the ending text; it fades to black and
+    shows it in the middle of the screen, 3 lines at a time (a blank line
+    starts a new page), then THE END. Pressing A goes back to the title
+    screen. Put it on the last thing the player does, like talking to the
+    king after the final boss.
   - **+ start battle**: the party fights an enemy group (make enemies and
     groups in the enemies tab first). If they win or run away, the next steps happen. If everyone
     falls, what happens is the **after losing** setting in the game tab. Good for bosses and

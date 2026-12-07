@@ -43,6 +43,195 @@ op_save:
   jmp run_script
 
 ; ---------------------------------------------------------------------
+; PPU off: a black screen to write on (nametable 0, scroll 0, no people,
+; the window colors, faded out). The title, GAME OVER and the ending use
+; it. Doesn't switch banks.
+blank_screen:
+  lda #0
+  sta sc_x
+  sta sc_y
+  sta cam_tx
+  sta cam_ty
+  lda #CTRL_VAL
+  sta sc_ctrl
+  lda #MASK_ON
+  sta map_mask
+  lda #$FF
+  ldx #0
+:
+  sta oam,x
+  inx
+  bne :-
+  jsr bt_cls
+  ldx #15
+:
+  lda bt_pal,x
+  sta pal_ram,x
+  lda #$0F
+  sta pal_ram+16,x
+  dex
+  bpl :-
+  lda #4
+  sta fade_lv
+  jmp pal_write
+
+; faded out, PPU off: GAME OVER until A or Start, then back to the last
+; save (lose_save). From losing a battle or the "game over" step.
+game_over:
+  jsr blank_screen
+  lda #14
+  ldy #11
+  jsr ppu_rc
+  ldx #0
+:
+  lda s_gameover,x
+  beq :+
+  sta PPUDATA
+  inx
+  bne :-
+:
+  jsr ppu_on
+  lda #1
+  jsr fade_to
+  jsr wait_as
+  lda #0
+  jsr fade_to
+  jsr ppu_off
+  jmp lose_save
+
+; wait for A or Start
+wait_as:
+  jsr wait_frame
+  jsr read_pad
+  lda pad_new
+  and #$90
+  beq wait_as
+  rts
+
+; the "game over" step
+op_gameover:
+  jsr close_box
+  lda #0
+  jsr fade_to
+  jsr ppu_off
+  jmp game_over
+
+; the "the end" step (text far ptr): fade to black, type the ending page
+; by page (3 lines on rows 11, 13, 15; the exporter centers each line),
+; then THE END until A or Start, then the title screen.
+op_theend:
+  jsr sc_fetch
+  sta tx_bank
+  jsr sc_fetch
+  sta tx_ptr
+  jsr sc_fetch
+  sta tx_ptr+1
+  jsr close_box
+  lda #0
+  jsr fade_to
+  jsr ppu_off
+  jsr blank_screen
+  jsr ppu_on
+  lda #1
+  jsr fade_to
+  jsr end_clear
+@loop:
+  lda tx_bank
+  jsr bankswitch
+  ldy #0
+  lda (tx_ptr),y
+  inc tx_ptr
+  bne :+
+  inc tx_ptr+1
+:
+  cmp #TC_END
+  beq @done
+  cmp #TC_LINE
+  beq @nl
+  cmp #TC_PAGE
+  beq @page
+  jsr end_char
+  jmp @loop
+@nl:
+  inc t_row
+  lda #0
+  sta t_col
+  jmp @loop
+@page:
+  jsr wait_button
+  jsr end_clear
+  jmp @loop
+@done:
+  jsr wait_button
+  jsr end_clear
+  lda #<s_theend
+  ldx #>s_theend
+  jsr bb_cs
+  lda #14
+  sta pt_r
+  lda #12
+  sta pt_c
+  jsr pr_buf
+  jsr wait_frame
+  jsr wait_as
+  lda #0
+  jsr fade_to
+  jmp RESET
+
+; A = letter at row 11 + 2 x t_row, column 3 + t_col (a frame per letter,
+; spaces are free)
+end_char:
+  pha
+  lda t_row
+  asl a
+  adc #11
+  pha
+  lda t_col
+  clc
+  adc #3
+  tay
+  pla
+  jsr scr_addr
+  lda #1
+  jsr vb_header
+  pla
+  pha
+  jsr vb_byte
+  inc t_col
+  pla
+  cmp #' '
+  beq :+
+  jmp wait_frame
+:
+  rts
+
+; blank the ending's 3 rows; back to the first line
+end_clear:
+  lda #11
+  sta pt_r
+@r:
+  jsr bb_clear
+  ldx #26
+  lda #' '
+:
+  jsr bb_chr
+  dex
+  bne :-
+  lda #3
+  sta pt_c
+  jsr pr_buf
+  jsr wait_frame
+  inc pt_r
+  inc pt_r
+  lda pt_r
+  cmp #17
+  bne @r
+  lda #0
+  sta t_row
+  sta t_col
+  rts
+
+; ---------------------------------------------------------------------
 ; after losing a battle (from bt_lose, faded out, PPU off). Whatever was
 ; running (a script, the battle) is dropped: the stack starts over and it
 ; ends in main_loop.
@@ -413,16 +602,8 @@ save14:
 
 title14:
   lda #0
-  sta sc_x
-  sta sc_y
-  sta cam_tx
-  sta cam_ty
   sta sv_cur
-  lda #CTRL_VAL
-  sta sc_ctrl
-  lda #MASK_ON
-  sta map_mask
-  jsr bt_cls
+  jsr blank_screen
   ldx #0                ; the name, centered on row 10
 :
   lda bt_buf,x
@@ -449,17 +630,6 @@ title14:
   inx
   bne :-
 :
-  ldx #15               ; window colors; starts faded out
-:
-  lda bt_pal,x
-  sta pal_ram,x
-  lda #$0F
-  sta pal_ram+16,x
-  dex
-  bpl :-
-  lda #4
-  sta fade_lv
-  jsr pal_write
   jsr ppu_on
 
   lda #1                ; CONTINUE only if a log holds a game
@@ -642,3 +812,4 @@ s_saved: .byte "Saved in log ",0
 .segment "RODATA"
 s_wake:     .byte "The party wakes up.",0
 s_halfgold: .byte "Half the gold is gone.",0
+s_theend:   .byte "THE END",0

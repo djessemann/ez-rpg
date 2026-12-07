@@ -106,7 +106,9 @@ OP_GOLD   = 15
 OP_SHOP   = 16
 OP_INN    = 17
 OP_SAVE   = 18
-OP_COUNT  = 19
+OP_THEEND = 19
+OP_GAMEOVER = 20
+OP_COUNT  = 21
 PAGE_SIZE = 10          ; switch, value, variable, at least, trigger, slot, script ptr, item
 
 ; text control codes
@@ -3690,7 +3692,7 @@ op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
           .word op_vset-1, op_vadd-1, op_vsub-1, op_ask-1
           .word op_wait-1, op_fade-1, op_move-1, op_battle-1
           .word op_give-1, op_take-1, op_gold-1, op_shop-1, op_inn-1
-          .word op_save-1
+          .word op_save-1, op_theend-1, op_gameover-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80

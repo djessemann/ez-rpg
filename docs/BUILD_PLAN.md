@@ -450,8 +450,10 @@ Steps (Dec 7):
   **Game over, back to the last save**: GAME OVER, then the last save (or
   the title screen). Also: people no longer show through the text box,
   the hero never blinks, and blinking is spread out between people.
-- Step 3: a **the end** step and an ending text screen; a **game over**
-  step.
+- Step 3 (done): a **the end** step (ending text typed in the middle of a
+  black screen, a page at a time, then THE END, then the title screen) and
+  a **game over** step (GAME OVER, then the last save or the title
+  screen).
 - Step 4: drawing the title screen in the editor.
 - Step 5: the sample game gets a save spot and an ending.
 
