@@ -31,6 +31,11 @@ pm_xph:    .res 3
 pm_cls:    .res 3       ; class (for stats when leveling up)
 gold:      .res 2
 rng:       .res 2
+zn_kind:   .res 1       ; this map's random battles: 0 none, 1 one zone, 2 painted
+zn_a:      .res 1       ; ... the zone, or a far ptr to the painted squares
+zn_b:      .res 1
+zn_c:      .res 1
+zn_bw:     .res 1       ; squares across (8 tiles each)
 bt_on:     .res 1       ; 1 while a battle is on (tests and playtest tools read it)
 
 ; Working memory for battles, in cartridge RAM (see nes.cfg).
@@ -183,6 +188,131 @@ op_battle:
   jsr sc_fetch
   jsr battle
   jmp run_script
+
+; ---------------------------------------------------------------------
+; random battles
+
+; After load_map reads map_id and map_w: this map's zone setting -> zn_*
+zone_load:
+  jsr zn_base
+  lda map_id
+  asl a
+  asl a
+  clc
+  adc #<160             ; after the 16 zones (10 bytes each)
+  bcc :+
+  inc ptr+1
+:
+  clc
+  adc ptr
+  sta ptr
+  lda ptr+1
+  adc #>160
+  sta ptr+1
+  ldy #3
+:
+  lda (ptr),y
+  sta zn_kind,y
+  dey
+  bpl :-
+  lda map_w
+  clc
+  adc #7
+  lsr a
+  lsr a
+  lsr a
+  sta zn_bw
+  rts
+
+; ptr -> the zone table, its bank switched in
+zn_base:
+  lda #0
+  jsr bankswitch
+  lda H_ZONES+1
+  sta ptr
+  lda H_ZONES+2
+  sta ptr+1
+  lda H_ZONES
+  jmp bankswitch
+
+; The leader finished a step onto px, py with no event there: in a zone,
+; maybe a fight (the zone's chance per step), against one of its groups.
+encounter:
+  lda zn_kind
+  bne :+
+  rts
+:
+  cmp #1
+  bne @grid
+  lda zn_a
+  jmp @zone
+@grid:                  ; square (px/8, py/8): row * zn_bw + column
+  lda zn_a
+  jsr bankswitch
+  lda zn_b
+  sta ptr
+  lda zn_c
+  sta ptr+1
+  lda py
+  lsr a
+  lsr a
+  lsr a
+  tax
+  lda px
+  lsr a
+  lsr a
+  lsr a
+:
+  dex
+  bmi :+
+  clc
+  adc zn_bw
+  jmp :-
+:
+  tay
+  lda (ptr),y           ; zone + 1, or 0
+  pha
+  lda map_bank
+  jsr bankswitch
+  pla
+  bne :+
+  rts
+:
+  sec
+  sbc #1
+@zone:
+  sta tmp0              ; zone * 10
+  asl a
+  asl a
+  clc
+  adc tmp0
+  asl a
+  sta tmp0
+  jsr zn_base
+  ldy tmp0
+  iny
+  lda (ptr),y           ; how many groups
+  beq @no
+  sta tmp1
+  jsr rand8
+  dey
+  cmp (ptr),y           ; chance out of 256
+  bcs @no
+  lda tmp1
+  jsr rand_below
+  clc
+  adc tmp0
+  adc #2
+  tay
+  lda (ptr),y           ; the group
+  pha
+  lda map_bank
+  jsr bankswitch
+  pla
+  jmp battle
+@no:
+  lda map_bank
+  jmp bankswitch
 
 ; ---------------------------------------------------------------------
 ; A = group number. Returns after a win or running away. A loss goes to

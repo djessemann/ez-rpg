@@ -11,7 +11,7 @@ export function newProject() { return clone(STARTER); }
 const fillTile = (p) => Math.max(0, p.tiles.findIndex((t) => !t.solid));
 
 export function blankMap(p, name, w = LIMITS.mapW, h = LIMITS.mapH) {
-  return { name, w, h, cells: new Array(w * h).fill(fillTile(p)), events: [] };
+  return { name, w, h, cells: new Array(w * h).fill(fillTile(p)), events: [], battles: noBattles() };
 }
 
 // Change a map's size, keeping the top-left corner where it is. New space
@@ -167,13 +167,37 @@ export function newGroup(p, enemies = [0]) {
 }
 
 export function removeGroup(p, i) {
+  const z = p.zones.findIndex((z) => z.groups.includes(i));
+  if (z >= 0) return `The battle zone "${p.zones[z].name}" still sends this group. Take it out of the zone first.`;
   let used = false;
   eachCommand(p, (c) => { if (c.op === "battle" && c.group === i) used = true; });
   if (used) return "A \"start battle\" step still uses this group. Change it first.";
   p.groups.splice(i, 1);
   eachCommand(p, (c) => { if (c.op === "battle" && c.group > i) c.group--; });
+  for (const z of p.zones) z.groups = z.groups.map((g) => (g > i ? g - 1 : g));
   return null;
 }
+
+// ---------- battle zones ----------
+
+export function newZone(p) {
+  if (p.zones.length >= LIMITS.zones) return `A game can have up to ${LIMITS.zones} battle zones.`;
+  p.zones.push({ name: `zone ${p.zones.length + 1}`, rate: 2, groups: p.groups.length ? [0] : [] });
+  return null;
+}
+
+// Maps that used the zone lose it (those squares get no battles).
+export function removeZone(p, i) {
+  p.zones.splice(i, 1);
+  for (const m of p.maps) {
+    const b = m.battles;
+    if (b.mode === "map") { if (b.zone === i) b.mode = "off"; else if (b.zone > i) b.zone--; }
+    b.grid = b.grid.map((z) => (z === i ? -1 : z > i ? z - 1 : z));
+  }
+}
+
+// a map with no random battles: grid is 16x16 squares of 8x8 tiles, -1 = none
+export const noBattles = () => ({ mode: "off", zone: 0, grid: new Array(256).fill(-1) });
 
 // "TOADCAP x2, SLIME": a group's name in menus
 export function groupLabel(p, g) {
@@ -224,6 +248,8 @@ export function normalize(p) {
   p.spells ??= [];                                    // v8: spells
   for (const c of p.classes) c.spells ??= [];
   for (const e of p.enemies) { e.spell ??= -1; e.often ??= 1; }
+  p.zones ??= [];                                     // v9: battle zones
+  for (const m of p.maps) m.battles ??= noBattles();
   p.leveling ??= { ...LEVELING };
   p.enemies ??= [];
   // v6: battles are against groups. A v5 "start battle" step named one
@@ -241,7 +267,7 @@ export function normalize(p) {
   for (let k = p.party.length; k < PARTY_SIZE; k++) p.party.push({ name: names[k], cls: 0 });
   p.party.length = PARTY_SIZE;
   for (const m of p.party) m.level ??= 1;
-  p.version = 8;
+  p.version = 9;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

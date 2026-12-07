@@ -24,6 +24,9 @@ export const LIMITS = {
   spells: 32,
   classSpells: 6,     // spells one class learns
   power: 255,         // a spell's strength
+  zones: 16,          // kinds of battle zone
+  zoneGroups: 8,      // enemy groups one zone can send
+  zoneBlock: 8,       // zones are painted in squares of 8x8 map tiles
   xp: 65535,          // most XP a member can have
   stat: 255,          // strength, agility, defense, attack
   reward: 9999,       // XP and gold one enemy gives
@@ -93,6 +96,11 @@ export function xpTable(p) {
   t[LIMITS.level - 1] = Math.min(LIMITS.xp, Math.max(t[LIMITS.level - 1], t[LIMITS.level - 2] + 1));
   return t;
 }
+
+// chance of a fight per step, out of 256: rarely 1 in 32, sometimes 1 in
+// 16, often 1 in 8
+export const ZONE_RATES = { 1: 8, 2: 16, 3: 32 };
+export const zoneBlocks = (m) => [Math.ceil((m.w ?? LIMITS.mapW) / LIMITS.zoneBlock), Math.ceil((m.h ?? LIMITS.mapH) / LIMITS.zoneBlock)];
 
 // a spell's kind byte: bit 0 all (else one), bit 1 the caster's own side,
 // bit 2 heals. Damage always hits the other side, healing your own.
@@ -316,7 +324,7 @@ export function buildRom(project, engine) {
   }
 
   const blobs = [];
-  const header = blob("header", new Array(127).fill(0));
+  const header = blob("header", new Array(130).fill(0));
   blobs.push(header);
   const bgBlob = blob("background tiles", Array.from(bg));
   const mtBlob = blob("tile table", mt);
@@ -428,7 +436,7 @@ export function buildRom(project, engine) {
   if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
   const xpNeed = xpTable(p);
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 9, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 10, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
   header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: partyBlobs[0] },
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable },
     { offset: 73, target: partyBlobs[1] }, { offset: 76, target: partyBlobs[2] });
@@ -519,6 +527,43 @@ export function buildRom(project, engine) {
   blobs.push(groupTable);
   header.refs.push({ offset: 107, target: groupTable });
   h[110] = groups.length;
+
+  // battle zones: 16 x [chance per step, group count, 8 groups], then per
+  // map [kind, a, b, c]: kind 0 no random battles, 1 one zone (a), 2 zones
+  // painted in 8x8-tile squares (a,b,c = far ptr to one byte per square,
+  // zone + 1 or 0, row by row)
+  const zones = p.zones ?? [];
+  if (zones.length > LIMITS.zones) fail(`Too many battle zones: ${zones.length} of ${LIMITS.zones}.`);
+  const znBytes = new Array(LIMITS.zones * 10 + p.maps.length * 4).fill(0);
+  const znRefs = [];
+  zones.forEach((z, i) => {
+    const gs = z.groups ?? [];
+    if (gs.length > LIMITS.zoneGroups) fail(`Battle zone "${z.name}" has more than ${LIMITS.zoneGroups} enemy groups.`);
+    if (gs.some((g) => !groups[g])) fail(`Battle zone "${z.name}" uses an enemy group that doesn't exist.`);
+    znBytes.splice(i * 10, 2 + gs.length, ZONE_RATES[z.rate] ?? 16, gs.length, ...gs);
+  });
+  p.maps.forEach((m, mi) => {
+    const b = m.battles ?? { mode: "off" }, o = LIMITS.zones * 10 + mi * 4;
+    const zoneOk = (z) => z == null || z < 0 || zones[z];
+    if (b.mode === "map") {
+      if (!zones[b.zone]) fail(`Map "${m.name}" uses a battle zone that doesn't exist.`);
+      znBytes[o] = 1; znBytes[o + 1] = b.zone;
+    } else if (b.mode === "area") {
+      const [bw, bh] = zoneBlocks(m), grid = [];
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+        const z = b.grid?.[y * 16 + x] ?? -1;
+        if (!zoneOk(z)) fail(`Map "${m.name}" uses a battle zone that doesn't exist.`);
+        grid.push(z >= 0 ? z + 1 : 0);
+      }
+      const gb = blob(`map ${mi} zones`, grid);
+      blobs.push(gb);
+      znBytes[o] = 2;
+      znRefs.push({ offset: o + 1, target: gb });
+    }
+  });
+  const znBlob = blob("battle zones", znBytes, znRefs);
+  blobs.push(znBlob);
+  header.refs.push({ offset: 127, target: znBlob });
 
   const used = pack(blobs);
 

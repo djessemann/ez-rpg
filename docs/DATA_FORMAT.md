@@ -18,7 +18,7 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | offset | size | meaning |
 |---|---|---|
 | 0 | 4 | `"EZRP"` |
-| 4 | 1 | format version (9) |
+| 4 | 1 | format version (10) |
 | 5 | 1 | map count |
 | 6 | 1 | start map |
 | 7 | 1 | start x |
@@ -43,6 +43,7 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | 120 | 3 | each member's class |
 | 123 | 3 | far ptr: spells |
 | 126 | 1 | number of spells |
+| 127 | 3 | far ptr: battle zones |
 
 ## Background tiles (pattern table 0)
 
@@ -210,6 +211,18 @@ caster or all its side.
 enemy numbers. Rules (checked by the exporter): small enemies take 1 room,
 big ones 2, at most 4 room; at most 3 different enemies; their pieces fit in
 128 tiles together.
+
+**Battle zones:** 16 records of 10 bytes: chance of a battle per step out
+of 256 (rarely 8, sometimes 16, often 32), how many groups (0-8), then up
+to 8 group numbers. Then 4 bytes per map: kind, a, b, c. Kind 0: no random
+battles. Kind 1: the whole map is zone a. Kind 2: zones painted by area;
+a/b/c is a far ptr to one byte per square of 8x8 map tiles, row by row,
+ceil(width/8) squares wide and ceil(height/8) tall, each zone + 1 or 0 for
+none. `load_map` copies the map's 4 bytes into `zn_kind`/`zn_a`/`zn_b`/
+`zn_c` (and the row width into `zn_bw`). After each step that lands on no
+event (`check_touch`), `encounter` finds the square's zone, rolls the
+chance, and starts a battle with one of the zone's groups at random. A
+zone with no groups never starts one.
 
 **Loading a battle:** the engine finds the group's different enemies
 ("kinds", up to 3) and copies each kind's pieces over the map art, one kind

@@ -51,7 +51,7 @@ test("each member's look, palette and name go into the ROM", () => {
   p.party[1].name = "Zed";
   const { rom } = buildRom(p, engineBytes());
   const H = 16;                                 // header at bank 0, $8000
-  assert.equal(rom[H + 4], 9, "format version");
+  assert.equal(rom[H + 4], 10, "format version");
   for (let k = 0; k < 3; k++) assert.equal(rom[H + 38 + k], p.chars[memberChar(p, k)].pal);
   const name = (k) => String.fromCharCode(...rom.slice(H + 46 + k * 9, H + 46 + k * 9 + 9)).replace(/\0.*$/, "");
   assert.deepEqual([0, 1, 2].map(name), ["ARIN", "Zed", "CORA"]);

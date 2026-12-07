@@ -166,14 +166,21 @@ async def main():
         hp = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).enemies[0].hp")
         assert hp == 40, f"enemy HP not saved: {hp}"
         # groups: the starter's group shows 2 enemies; add a third, take one out
-        assert await pg.locator(".lineup canvas").count() == 2, "group lineup should show 2 enemies"
+        first = pg.locator(".lineup").first.locator("canvas")
+        assert await first.count() == 2, "group lineup should show 2 enemies"
         await pg.select_option("select[aria-label='add enemy to group 1']", "0")
         await pg.wait_for_timeout(100)
-        assert await pg.locator(".lineup canvas").count() == 3, "adding to the group didn't work"
-        await pg.locator(".lineup canvas").first.click()
+        assert await first.count() == 3, "adding to the group didn't work"
+        await first.first.click()
         await pg.wait_for_timeout(100)
         n = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).groups[0].enemies.length")
         assert n == 2, f"group not saved: {n}"
+        # zones: make zone 1 come often and send group 4 too
+        await pg.click(".box:has(input[aria-label='zone 1 name']) >> button:has-text('often')")
+        await pg.select_option("select[aria-label='add group to zone 1']", "3")
+        await pg.wait_for_timeout(400)
+        z = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).zones[0]")
+        assert z["rate"] == 3 and z["groups"][-1] == 3, f"zone not saved: {z}"
         await pg.screenshot(path=str(OUT / "ui_enemies.png"), full_page=True)
         print("enemies tab ok")
         # big map: zoom, and a second finger cancels the stroke and pans
@@ -182,6 +189,21 @@ async def main():
         await pg.select_option("select >> nth=0", label="field")
         await pg.wait_for_timeout(400)
         await pg.screenshot(path=str(OUT / "ui_bigmap.png"), full_page=True)
+        # battles tool: paint the top-left square with "no battles", then undo
+        await pg.click("button:text-is('battles')")
+        await pg.click("button:text-is('no battles')")
+        bb = await pg.locator("canvas.mapcv").bounding_box()
+        grid0 = "JSON.parse(localStorage.getItem('ez-rpg-v1')).maps[2].battles.grid[0]"
+        assert await pg.evaluate(grid0) == 0, "field's top-left square should start as zone 1"
+        await pg.mouse.click(bb["x"] + 40, bb["y"] + 40)
+        await pg.wait_for_timeout(400)
+        assert await pg.evaluate(grid0) == -1, "painting a battle square didn't save"
+        await pg.screenshot(path=str(OUT / "ui_battles.png"), full_page=True)
+        await pg.click("button:has-text('undo')")
+        await pg.wait_for_timeout(400)
+        assert await pg.evaluate(grid0) == 0, "undo didn't restore the battle square"
+        print("battles tool ok")
+        await pg.click("button:text-is('paint')")
         width = lambda: pg.evaluate("document.querySelector('canvas.mapcv').getBoundingClientRect().width")
         w0 = await width()
         await pg.click("button:has-text('zoom +')")

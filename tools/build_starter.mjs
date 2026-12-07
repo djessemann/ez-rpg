@@ -55,6 +55,8 @@ const hero = frames("art/starter/hero.txt");
 const soldier = frames("art/starter/soldier.txt");
 const mage = frames("art/starter/mage.txt");
 const toadcap = frames("art/starter/toadcap.txt").toadcap;
+const batling = frames("art/starter/batling.txt").batling;
+const ogre = frames("art/starter/ogre.txt").ogre;
 
 // villager: same body, black hair instead of the helmet
 const hairRows = { down_0: 4, up_0: 8, right_0: 4, right_1: 4 };
@@ -156,9 +158,17 @@ for (let i = 0; i < field.length; i++) if (field[i] === T.tree && (
   [[24, 19, 33], [44, 3, 23]].some(([x, a, b]) => i % FW === x && i / FW >= a && i / FW <= b + 1) ||
   (Math.floor(i / FW) === 23 && i % FW >= 5 && i % FW <= 44))) field[i] = T.path;
 
+// zone squares, 16 across (unused squares -1)
+function zoneGrid(rows) {
+  const g = new Array(256).fill(-1);
+  rows.forEach((r, y) => r.forEach((z, x) => { g[y * 16 + x] = z; }));
+  return g;
+}
+const off = () => ({ mode: "off", zone: 0, grid: new Array(256).fill(-1) });
+
 const project = {
   format: "ez-rpg",
-  version: 8,
+  version: 9,
   title: "my rpg",
   palettes: {
     bg: [[0x0f, 0x00, 0x10, 0x30], [0x0f, 0x09, 0x1a, 0x29], [0x0f, 0x01, 0x11, 0x21], [0x0f, 0x07, 0x17, 0x37]],
@@ -175,6 +185,8 @@ const project = {
   ],
   enemies: [
     { name: "TOADCAP", size: "small", px: join(toadcap), pal: [0x06, 0x16, 0x37], hp: 14, atk: 11, def: 4, agi: 6, xp: 4, gold: 5, spell: -1, often: 1 },
+    { name: "BATLING", size: "small", px: join(batling), pal: [0x03, 0x13, 0x30], hp: 9, atk: 10, def: 2, agi: 14, xp: 3, gold: 2, spell: -1, often: 1 },
+    { name: "OGRE", size: "big", px: join(ogre), pal: [0x0a, 0x1a, 0x39], hp: 70, atk: 22, def: 12, agi: 4, xp: 40, gold: 30, spell: -1, often: 1 },
   ],
   spells: [
     { name: "HEAL", mp: 3, effect: "heal", target: "one", power: 14 },
@@ -183,7 +195,18 @@ const project = {
     { name: "MEND ALL", mp: 8, effect: "heal", target: "all", power: 16 },
   ],
   groups: [
-    { enemies: [0, 0] },
+    { enemies: [0, 0] },        // the practice fight in the village
+    { enemies: [1, 1] },
+    { enemies: [0, 1] },
+    { enemies: [1, 1, 1] },
+    { enemies: [2] },
+    { enemies: [2, 1, 1] },
+  ],
+  // field: gentle meadow fights near the village, tougher ones (with the
+  // OGRE) in the east and the south. Squares are 8x8 tiles.
+  zones: [
+    { name: "meadow", rate: 2, groups: [1, 2] },
+    { name: "wilds", rate: 3, groups: [3, 4, 5] },
   ],
   party: [{ name: "ARIN", cls: 0, level: 1 }, { name: "BRUNO", cls: 1, level: 1 }, { name: "CORA", cls: 2, level: 1 }],
   leveling: { first: 8, last: 20000 },
@@ -195,6 +218,7 @@ const project = {
       name: "village",
       w: 16, h: 15,
       cells: village,
+      battles: off(),
       events: [
         { x: 8, y: 4, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 1, x: 7, y: 7 }] }] },
         { x: 8, y: 14, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 2, x: 24, y: 19 }] }] },
@@ -246,6 +270,7 @@ const project = {
       name: "house",
       w: 16, h: 15,
       cells: house,
+      battles: off(),
       events: [
         { x: 7, y: 8, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 0, x: 8, y: 5 }] }] },
         { x: 9, y: 4, pages: [{ trigger: "talk", char: 3, script: [
@@ -258,6 +283,13 @@ const project = {
       name: "field",
       w: FW, h: FH,
       cells: field,
+      battles: { mode: "area", zone: 0, grid: zoneGrid([
+        [0, 0, 0, 0, 0, 1],
+        [0, 0, 0, 0, 0, 1],
+        [0, 0, 0, -1, 0, 1],      // no fights by the village door
+        [0, 0, 0, 0, 1, 1],
+        [1, 1, 1, 1, 1, 1],
+      ]) },
       events: [
         { x: 24, y: 18, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 0, x: 8, y: 13 }] }] },
         { x: 25, y: 22, pages: [{ trigger: "talk", char: null, script: [{ op: "text", text: "North: the village.\nEast and west: the wide world. Bigger maps scroll as you walk." }] }] },

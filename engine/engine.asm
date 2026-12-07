@@ -59,6 +59,7 @@ H_LEVELS   = HDR+111    ; far ptr: XP per level, then each class's stats per lev
 H_XP       = HDR+114    ; starting XP, 3 x 16-bit
 H_CLASS    = HDR+120    ; each member's class
 H_SPELLS   = HDR+123    ; far ptr: spell table (12 bytes each), then classes' spell lists
+H_ZONES    = HDR+127    ; far ptr: battle zones, then each map's zone setting
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0
@@ -744,6 +745,9 @@ load_map:
   sta map_h
   jsr load_looks
   jsr party_place
+  jsr zone_load         ; this map's random battles (switches banks)
+  lda map_bank
+  jsr bankswitch
 
   ; max camera = (size - screen) * 16
   lda map_w
@@ -2519,7 +2523,7 @@ check_touch:
   sta tmp2
   jsr find_event
   bcs start_event
-  rts
+  jmp encounter         ; no event here: maybe a random battle
 
 try_talk:
   ldx pdir

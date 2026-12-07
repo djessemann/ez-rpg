@@ -87,7 +87,7 @@ clears undo.
 - With a mouse, the spot under the pointer (like "12, 30") shows next to
   the zoom buttons. Handy for doors.
 
-### The three tools
+### The four tools
 
 **paint** — Pick a tile from the list under the map, then draw. Some tiles
 are **solid** (the hero can't walk through them, like walls and trees) and
@@ -104,6 +104,16 @@ the **art** tab.
   - **+ sign**: invisible, but talks when you face it and press A. Use these
     for signs, bookshelves, pots, anything you can "read" or "check."
 - If something's already there, tap it to edit it.
+
+**battles** — Where enemies attack at random while you walk. Pick one:
+
+- **off**: no random battles (towns, houses).
+- **whole map**: one battle zone everywhere on the map.
+- **by area**: paint zones onto the map in squares of 8 by 8 tiles. Pick a
+  zone (or **no battles**) under "paint with", then tap or drag. Each square
+  shows its zone's number; dark squares have no battles. Undo works here.
+
+Set up the zones themselves (which enemies, how often) in the enemies tab.
 
 **start** — Tap where the hero should start the game, and pick which way
 they face.
@@ -353,6 +363,22 @@ the enemy you're editing.
 - Tap an enemy in the group to take it out.
 - The black strip shows how they'll stand in battle.
 
+### Battle zones
+
+A zone is a kind of place where enemies attack as you walk, like "meadow"
+or "cave". Zones are listed under the groups.
+
+- **+ zone** makes one. Give it a name.
+- **how often**: **rarely** (about 1 battle every 32 steps), **sometimes**
+  (every 16) or **often** (every 8). It's random, so it varies.
+- **+ add group** adds an enemy group the zone can send, up to 8. Each
+  battle is one of them, picked at random. Add a group twice to make it
+  come up more.
+- Put zones on maps with the map tab's **battles** tool.
+
+The sample's field has a meadow near the village (TOADCAPs and BATLINGs)
+and wilds farther out (more BATLINGs and the big OGRE).
+
 ### Battles
 
 The screen shows each member's HP, MP and level at the top, the enemies in
@@ -418,6 +444,8 @@ The NES is small. These are the current limits:
 | enemy picture | 48x48 (small) or 80x80 (big) |
 | enemy groups | 64 |
 | enemies in a group | 4 small or 2 big, up to 3 different |
+| battle zones | 16 |
+| groups one zone sends | 8 |
 | HP and MP | 999 |
 | top level | 30 |
 | spells | 32 |

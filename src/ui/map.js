@@ -1,8 +1,9 @@
-// Map tab: paint tiles, place people and events, set the start position.
+// Map tab: paint tiles, place people and events, set the start position,
+// and paint where random battles happen.
 import { h, select, seg, num, split } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
-import { LIMITS, mapLooks } from "../core/export.js";
-import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel } from "../core/project.js";
+import { LIMITS, mapLooks, zoneBlocks, ZONE_RATES } from "../core/export.js";
+import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel, newZone, noBattles } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 
 export function renderMapTab(root, app) {
@@ -34,7 +35,7 @@ export function renderMapTab(root, app) {
     } }, "delete")));
 
   side.append(h("div", { class: "row", style: "margin-top:10px" },
-    seg([["paint", "paint"], ["event", "people + events"], ["start", "start"]], v.tool, (t) => { v.tool = t; rerender(); })));
+    seg([["paint", "paint"], ["event", "people + events"], ["battles", "battles"], ["start", "start"]], v.tool, (t) => { v.tool = t; rerender(); })));
 
   // ---- size ----
   side.append(sizeRow(app, map, v, commit));
@@ -52,7 +53,18 @@ export function renderMapTab(root, app) {
   stage.append(view);
   const tiles = tileImages(p, map);
   const drawCell = (x, y) => drawMapCell(ctx, p, map, v, tiles, x, y);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) drawCell(x, y);
+  map.battles ??= noBattles();
+  const B = LIMITS.zoneBlock, zoning = v.tool === "battles" && map.battles.mode === "area";
+  // one battle square: its tiles, then the zone overlay on top
+  const drawSquare = (bx, by) => {
+    for (let y = by * B; y < Math.min(H, by * B + B); y++) for (let x = bx * B; x < Math.min(W, bx * B + B); x++) drawCell(x, y);
+    drawZoneSquare(ctx, map, bx, by);
+  };
+  const drawAll = () => {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) drawCell(x, y);
+    if (zoning) { const [bw, bh] = zoneBlocks(map); for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) drawZoneSquare(ctx, map, bx, by); }
+  };
+  drawAll();
 
   let scale = 1;
   const fitScale = () => {
@@ -109,9 +121,15 @@ export function renderMapTab(root, app) {
   const paint = (e) => {
     const c = cellAt(e);
     if (!c) return;
+    if (zoning) {                               // battles: one 8x8-tile square at a time
+      const bx = Math.floor(c.x / B), by = Math.floor(c.y / B), i = by * 16 + bx, z = v.zoneBrush ?? -1;
+      if (map.battles.grid[i] !== z) { map.battles.grid[i] = z; drawSquare(bx, by); }
+      return;
+    }
     const i = c.y * W + c.x;
     if (map.cells[i] !== v.tile) { map.cells[i] = v.tile; drawCell(c.x, c.y); }
   };
+  const target = () => (zoning ? [map.battles, "grid"] : [map, "cells"]);
   const pinchState = () => {
     const [a, b] = [...pts.values()];
     return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -122,8 +140,9 @@ export function renderMapTab(root, app) {
     if (pts.size === 2) {
       if (painting) {                          // undo the half-made stroke
         painting = false;
-        map.cells = before;
-        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) drawCell(x, y);
+        const [obj, key] = target();
+        obj[key] = before;
+        drawAll();
       }
       tap = null;
       const st = pinchState();
@@ -133,9 +152,10 @@ export function renderMapTab(root, app) {
     if (pts.size > 2 || e.button > 0) return;
     const c = cellAt(e);
     if (!c) return;
-    if (v.tool === "paint") {
+    if (v.tool === "paint" || zoning) {
       painting = true;
-      before = map.cells.slice();
+      const [obj, key] = target();
+      before = obj[key].slice();
       paint(e);
     } else tap = { c, x: e.clientX, y: e.clientY };
   });
@@ -159,7 +179,8 @@ export function renderMapTab(root, app) {
     if (pinch) { if (pts.size === 0) { pinch = null; remember(); } return; }
     if (painting) {
       painting = false;
-      if (app.record({ list: "maps", owner: map, obj: map, key: "cells", before, after: map.cells, where: { tab: "map" } })) commit();
+      const [obj, key] = target();
+      if (app.record({ list: "maps", owner: map, obj, key, before, after: obj[key], where: { tab: "map" } })) commit();
       return;
     }
     if (!tap || e.type === "pointercancel") return;
@@ -180,9 +201,10 @@ export function renderMapTab(root, app) {
 
   // ---- tool panels ----
   stage.append(h("div", { class: "row", style: "margin-top:8px;justify-content:space-between" },
-    zoomBtns, v.tool === "paint" ? undoButtons(app) : ""));
+    zoomBtns, v.tool === "paint" || zoning ? undoButtons(app) : ""));
   if (v.tool === "paint") side.append(tilePicker(p, v, rerender));
   else if (v.tool === "event") side.append(eventPanel(p, map, v, commit, rerender));
+  else if (v.tool === "battles") side.append(battlesPanel(app, map, commit));
   else side.append(h("p", { class: "hint" },
     "Tap the map to choose where the hero starts. Facing: ",
     seg([["down", "down"], ["up", "up"], ["left", "left"], ["right", "right"]], p.start.dir, (d) => { p.start.dir = d; commit(); })));
@@ -222,6 +244,63 @@ function drawMapCell(ctx, p, map, v, tiles, x, y) {
   if (v.tool === "event" && v.event == null && v.cell && v.cell.x === x && v.cell.y === y) {
     ctx.strokeStyle = "#fff"; ctx.strokeRect(X + 0.5, Y + 0.5, 15, 15);
   }
+}
+
+// Battle squares overlay, drawn only in black and white: a thin frame per
+// square, the zone's number in the middle, and squares with no random
+// battles darkened.
+function drawZoneSquare(ctx, map, bx, by) {
+  const S = LIMITS.zoneBlock * 16, X = bx * S, Y = by * S;
+  const w = Math.min(S, map.w * 16 - X), hh = Math.min(S, map.h * 16 - Y);
+  const z = map.battles.grid[by * 16 + bx] ?? -1;
+  if (z < 0) { ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(X, Y, w, hh); }
+  ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = 1;
+  ctx.strokeRect(X + 0.5, Y + 0.5, w - 1, hh - 1);
+  if (z >= 0) {
+    ctx.font = "bold 40px ui-monospace, Menlo, Consolas, monospace";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.lineWidth = 6; ctx.strokeStyle = "#000"; ctx.fillStyle = "#fff";
+    ctx.strokeText(String(z + 1), X + w / 2, Y + hh / 2);
+    ctx.fillText(String(z + 1), X + w / 2, Y + hh / 2);
+    ctx.lineWidth = 1;
+  }
+}
+
+// how often a zone's battles come, in plain words
+export const zoneRateSays = (rate) => `about 1 battle every ${Math.round(256 / (ZONE_RATES[rate] ?? 16))} steps`;
+
+// Random battles on this map: none, one zone everywhere, or zones painted
+// by area in squares of 8x8 tiles.
+function battlesPanel(app, map, commit) {
+  const p = app.project, v = app.view, b = map.battles;
+  const zoneName = (i) => `${i + 1}: ${p.zones[i].name}`;
+  const setMode = (mode) => {
+    if (mode !== "off" && !p.zones.length) {
+      const err = newZone(p);
+      if (err) return alert(err);
+    }
+    b.mode = mode;
+    b.zone = Math.min(b.zone ?? 0, p.zones.length - 1);
+    commit();
+  };
+  const out = h("div", {},
+    h("h2", {}, "random battles"),
+    seg([["off", "off"], ["map", "whole map"], ["area", "by area"]], b.mode, setMode));
+  if (b.mode === "off") {
+    out.append(h("p", { class: "hint" }, "No enemies attack while walking on this map. Good for towns and houses."));
+  } else if (b.mode === "map") {
+    const z = p.zones[b.zone];
+    out.append(h("div", { class: "row", style: "margin-top:10px" }, "zone",
+      select(p.zones.map((_, i) => [i, zoneName(i)]), b.zone, (val) => { b.zone = +val; commit(); }, { "aria-label": "battle zone" })),
+      h("p", { class: "hint" }, `Enemies from this zone attack anywhere on the map, ${z ? zoneRateSays(z.rate) : ""}. Set up zones in the enemies tab.`));
+  } else {
+    v.zoneBrush = Math.min(v.zoneBrush ?? 0, p.zones.length - 1);
+    out.append(h("div", { class: "hint", style: "margin-top:10px" }, "paint with"),
+      h("div", { class: "seg wrap" }, [[-1, "no battles"], ...p.zones.map((_, i) => [i, zoneName(i)])].map(([val, label]) =>
+        h("button", { class: val === v.zoneBrush ? "on" : "", onClick: () => { v.zoneBrush = val; app.render(); } }, label))),
+      h("p", { class: "hint" }, `Tap or drag on the map to paint squares of ${LIMITS.zoneBlock} by ${LIMITS.zoneBlock} tiles. The number is the zone. Dark squares have no battles. Set up zones (which enemies, how often) in the enemies tab.`));
+  }
+  return out;
 }
 
 // Map size. Growing adds space on the right and bottom; shrinking cuts it.

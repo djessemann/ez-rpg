@@ -5,10 +5,17 @@ import assert from "node:assert/strict";
 import { Emu, engineBytes } from "./emu.mjs";
 import { buildRom, enemyPieces, groupProblem, xpTable, classStats, spellKind, LIMITS } from "../src/core/export.js";
 import { STARTER } from "../src/core/starter.js";
-import { clone, newEnemy, removeEnemy, resizeEnemy, newGroup, removeGroup, groupLabel, normalize, newSpell, removeSpell } from "../src/core/project.js";
+import { clone, newEnemy, removeEnemy, resizeEnemy, newGroup, removeGroup, groupLabel, normalize, newSpell, removeSpell, noBattles, newZone, removeZone } from "../src/core/project.js";
 
 const boot = (p) => { const e = new Emu(buildRom(p, engineBytes()).rom); e.frames(40); return e; };
 // face the practice-battle soldier (village 5,12) from above
+// the sample with just the TOADCAP, its practice group, and no zones
+const simple = () => {
+  const p = clone(STARTER);
+  p.enemies = [p.enemies[0]]; p.groups = [p.groups[0]]; p.zones = [];
+  for (const m of p.maps) m.battles = noBattles();
+  return p;
+};
 const atTrainer = (p = clone(STARTER)) => { p.start = { map: 0, x: 5, y: 11, dir: "down" }; return p; };
 const trainer = (p) => p.maps[0].events.find((ev) => ev.pages[0].script.some((c) => c.op === "battle"));
 const vram = (e, from, n) => Array.from(e.nes.ppu.vramMem.slice(from, from + n));
@@ -103,7 +110,7 @@ test("enemy pictures: blank pieces are free, repeats are stored once", () => {
 });
 
 test("enemies: add, resize, delete keep groups valid", () => {
-  const p = clone(STARTER);
+  const p = simple();
   assert.equal(newEnemy(p, "big"), null);
   assert.equal(p.enemies[1].px.length, LIMITS.bigEnemy ** 2);
   resizeEnemy(p.enemies[0], "big");
@@ -119,7 +126,7 @@ test("enemies: add, resize, delete keep groups valid", () => {
 });
 
 test("groups: delete keeps battle steps valid; labels; old projects", () => {
-  const p = clone(STARTER);
+  const p = simple();
   assert.equal(groupLabel(p, p.groups[0]), "TOADCAP x2");
   assert.equal(newGroup(p, [0]), null);
   assert.match(removeGroup(p, 0), /start battle/);
@@ -128,7 +135,7 @@ test("groups: delete keeps battle steps valid; labels; old projects", () => {
   assert.equal(removeGroup(p, 0), null);
   assert.equal(step.group, 0);
   // a v5 project: the battle step named an enemy
-  const old = clone(STARTER);
+  const old = simple();
   delete old.groups;
   const s5 = trainer(old).pages[0].script.find((c) => c.op === "battle");
   delete s5.group; s5.enemy = 0;
@@ -140,7 +147,7 @@ test("groups: delete keeps battle steps valid; labels; old projects", () => {
 });
 
 test("groups: room, kinds and pieces are checked", () => {
-  const p = clone(STARTER);
+  const p = simple();
   newEnemy(p, "big"); newEnemy(p, "small"); newEnemy(p, "small");
   const ok = (ids) => groupProblem(p, { enemies: ids });
   assert.equal(ok([0, 0, 0, 0]), null, "4 small");
@@ -170,7 +177,7 @@ test("groups: room, kinds and pieces are checked", () => {
 });
 
 test("a battle against 3 kinds: each in its own colors, and picking a target", () => {
-  const p = atTrainer();
+  const p = atTrainer(simple());
   const big = clone(p.enemies[0]); big.name = "BIGCAP"; resizeEnemy(big, "big"); big.pal = [0x02, 0x12, 0x31];
   const blue = clone(p.enemies[0]); blue.name = "BLUECAP"; blue.pal = [0x09, 0x19, 0x38];
   p.enemies.push(big, blue);
@@ -202,10 +209,10 @@ test("a battle against 3 kinds: each in its own colors, and picking a target", (
 });
 
 test("export checks battle steps and enemy pictures", () => {
-  const p = clone(STARTER);
+  const p = simple();
   trainer(p).pages[0].script.find((c) => c.op === "battle").group = 5;
   assert.throws(() => buildRom(p, engineBytes()), /start battle" uses an enemy group that doesn't exist/);
-  const q = clone(STARTER);
+  const q = simple();
   q.enemies[0].px = "00";
   assert.throws(() => buildRom(q, engineBytes()), /TOADCAP" has a broken picture/);
 });
@@ -338,4 +345,49 @@ test("spells: deleting one updates classes and enemies; export checks", () => {
   assert.equal(newSpell(q), null);
   assert.equal(spellKind({ effect: "heal", target: "all" }), 7);
   assert.equal(spellKind({ effect: "damage", target: "one" }), 0);
+});
+
+// walk back and forth along a row until a battle starts (or give up)
+// (one tile at a time: two steps one way, two back)
+function wander(e, steps, a = "left", b = "right") {
+  for (let i = 0; i < steps; i++) {
+    e.hold(i % 4 < 2 ? a : b, 4);
+    e.frames(12);
+    if (e.ram("bt_on")) return i;
+  }
+  return -1;
+}
+
+test("random battles: walking in a zone starts fights; the safe square never does", () => {
+  const p = clone(STARTER);
+  p.start = { map: 2, x: 27, y: 28, dir: "down" };     // meadow, below the village
+  let e = boot(p);
+  assert.ok(wander(e, 300) >= 0, "a fight started in the meadow");
+  for (let i = 0; i < 600 && e.ram("bt_on"); i++) e.press("down", 2, 2), e.press("a", 2, 20);   // RUN or fight it out
+  // the square by the village door has no zone
+  p.start = { map: 2, x: 27, y: 20, dir: "down" };
+  e = boot(p);
+  assert.equal(wander(e, 150), -1, "no fights next to the door");
+  // a map with no battles at all
+  p.maps[2].battles.mode = "off";
+  p.start = { map: 2, x: 27, y: 28, dir: "down" };
+  e = boot(p);
+  assert.equal(wander(e, 150), -1, "no fights when random battles are off");
+  // one zone for the whole map
+  p.maps[2].battles = { ...p.maps[2].battles, mode: "map", zone: 1 };
+  e = boot(p);
+  assert.ok(wander(e, 300) >= 0, "a fight with the whole map as one zone");
+});
+
+test("zones: deleting a zone or a group keeps maps and zones valid; export checks", () => {
+  const p = clone(STARTER);
+  assert.match(removeGroup(p, 4), /wilds" still sends this group/);
+  removeZone(p, 0);
+  assert.equal(p.zones.length, 1);
+  assert.equal(p.maps[2].battles.grid[0], -1, "meadow squares lose their zone");
+  assert.equal(p.maps[2].battles.grid[5], 0, "wilds moved down to zone 1");
+  buildRom(p, engineBytes());
+  assert.equal(newZone(p), null);
+  p.zones[0].groups.push(40);
+  assert.throws(() => buildRom(p, engineBytes()), /uses an enemy group that doesn't exist/);
 });

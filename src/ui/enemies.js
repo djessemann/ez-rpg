@@ -1,11 +1,12 @@
 // Enemies tab: each enemy's picture (small 48x48 or big 80x80, 3 colors on
 // black), its stats, and what it gives when beaten. Below: enemy groups,
-// the sets of enemies a battle is against. Battle zones join this tab in a
-// later step of phase 3.
+// the sets of enemies a battle is against, and battle zones (which groups
+// attack while walking, and how often; painted on maps in the map tab).
 import { h, seg, num, split, select } from "./dom.js";
 import { drawArt, nesCss } from "../core/nes.js";
 import { LIMITS, enemySize, enemyPieces, enemyWidth, groupProblem } from "../core/export.js";
-import { newEnemy, removeEnemy, resizeEnemy, clone, newGroup, removeGroup } from "../core/project.js";
+import { newEnemy, removeEnemy, resizeEnemy, clone, newGroup, removeGroup, groupLabel, newZone, removeZone } from "../core/project.js";
+import { zoneRateSays } from "./map.js";
 import { undoButtons } from "./undo.js";
 import { pixelEditor, colorBar, nesGrid } from "./pixel.js";
 
@@ -91,7 +92,7 @@ export function renderEnemiesTab(root, app) {
       e.spell >= 0 ? seg([[1, "sometimes"], [2, "often"], [3, "mostly"]], e.often ?? 1, (val) => { e.often = val; commit(); }) : null),
     h("p", { class: "hint" }, e.spell >= 0 ? "Sometimes is 1 turn in 4, often 2 in 4, mostly 3 in 4. Enemies never run out of MP. Damage spells hit the party; healing spells heal the enemies." : "Make spells in the party tab.")));
 
-  side.append(groupsSection(app, commit));
+  side.append(groupsSection(app, commit), zonesSection(app, commit));
 
   stage.append(
     pixelEditor({ px: e.px, pal: pal4(e), transparent: false, size: n, color: () => ({ color: v.color, tool: v.pixTool }),
@@ -148,4 +149,38 @@ function groupsSection(app, commit) {
     }),
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "btn sm", onClick: addGroup }, "+ group")));
+}
+
+// Battle zones: a zone sends one of its groups at random while you walk.
+function zonesSection(app, commit) {
+  const p = app.project;
+  const label = (gi) => `group ${gi + 1}: ${groupLabel(p, p.groups[gi])}`;
+  return h("div", {},
+    h("h2", {}, `battle zones (${p.zones.length} of ${LIMITS.zones})`),
+    h("p", { class: "hint" }, `Enemies attack at random while you walk in a zone. Each battle is one of the zone's groups, picked at random. Put zones on maps with the battles tool in the map tab.`),
+    p.zones.map((z, zi) => h("div", { class: "box" },
+      h("div", { class: "row" },
+        h("span", {}, `${zi + 1}`),
+        h("input", { type: "text", class: "grow", value: z.name, maxlength: 16, "aria-label": `zone ${zi + 1} name`,
+          onChange: (ev) => { z.name = ev.target.value.slice(0, 16) || z.name; commit(); } }),
+        h("button", { class: "btn sm", onClick: () => {
+          if (!confirm(`Delete the battle zone "${z.name}"? Maps that use it lose those battles.`)) return;
+          removeZone(p, zi); app.clearHistory(); commit();
+        } }, "delete")),
+      h("div", { class: "row", style: "margin-top:8px" }, "how often",
+        seg([[1, "rarely"], [2, "sometimes"], [3, "often"]], z.rate, (val) => { z.rate = val; commit(); })),
+      h("div", { class: "hint", style: "margin-top:4px" }, zoneRateSays(z.rate) + "."),
+      z.groups.map((gi, k) => h("div", { class: "row", style: "margin-top:6px" },
+        h("span", { class: "grow" }, p.groups[gi] ? label(gi) : "?"),
+        h("button", { class: "btn sm", "aria-label": "remove", onClick: () => { z.groups.splice(k, 1); commit(); } }, "x"))),
+      z.groups.length ? null : h("p", { class: "hint" }, "No groups yet, so no battles happen here."),
+      h("div", { class: "row", style: "margin-top:6px" },
+        select([["", "+ add group"], ...p.groups.map((_, gi) => [gi, label(gi)])], "", (val) => {
+          if (val === "") return;
+          if (z.groups.length >= LIMITS.zoneGroups) { alert(`A zone can send up to ${LIMITS.zoneGroups} groups.`); return app.render(); }
+          z.groups.push(+val); commit();
+        }, { "aria-label": `add group to zone ${zi + 1}` }),
+        h("span", { class: "hint" }, `${z.groups.length} of ${LIMITS.zoneGroups}`)))),
+    h("div", { class: "row", style: "margin-top:8px" },
+      h("button", { class: "btn sm", onClick: () => { const err = newZone(p); if (err) return alert(err); commit(); } }, "+ zone")));
 }

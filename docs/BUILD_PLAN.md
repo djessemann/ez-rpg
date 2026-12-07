@@ -4,7 +4,7 @@ How we get from today's v0 to everything in `docs/PLAN.md`. This file is the
 working plan. `PLAN.md` describes how the system works. `DECISIONS.md` holds
 the settled choices this plan follows. Don't reopen those here.
 
-Last updated: December 6, 2026.
+Last updated: December 7, 2026.
 
 ## Where we are
 
@@ -357,8 +357,13 @@ Progress:
   mostly. The battle menu is FIGHT / SPELL / RUN. The sample's hero learns
   HEAL at level 2; the mage starts with SPARK and learns BLAZE and MEND ALL.
   Casting outside battle waits for the pause menu work.
-- Next: zones and random battles (with the sample overworld's small and big
-  enemies), then max stats.
+- Step 6 (done): battle zones and random battles. Up to 16 zones in the
+  enemies tab (name, how often, up to 8 groups); the map tab's **battles**
+  tool turns random battles off, uses one zone for the whole map, or paints
+  zones by area in squares of 8x8 tiles (with undo). The sample's field has
+  a meadow (TOADCAPs, BATLINGs) and wilds (BATLINGs, the OGRE); the village
+  and house have none. New sample monsters: BATLING (small) and OGRE (big).
+- Next: max stats.
 
 Also add the playtest debug tool **max stats** here.
 
