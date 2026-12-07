@@ -419,7 +419,7 @@ Steps (Dec 7):
 
 ---
 
-## Phase 5: Saving, title, and endings
+## Phase 5: Saving, title, and endings (done)
 
 Editor:
 - Title screen: arrange tiles, plus the game name.
@@ -458,7 +458,10 @@ Steps (Dec 7):
   new one-screen map) to show behind the title; the name sits in a box, or
   can be hidden. On that map, the map tab outlines where the name, menu
   and saved games list go.
-- Step 5: the sample game gets a save spot and an ending.
+- Step 5 (done): the sample game gets a journal keeper who saves, a title
+  picture, and a hermit at the end of the field's east road: a fight you
+  can't run from (a new **running away: not allowed** setting on battle
+  steps), then the ending.
 
 ---
 

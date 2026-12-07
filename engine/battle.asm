@@ -76,6 +76,7 @@ bt_cmd:    .res 3       ; each member's choice: 0 fight, 1 spell, 2 run, 3 item
 bt_tg:     .res 3       ; ... who they attack or cast on
 bt_sp:     .res 3       ; ... and which spell (or item)
 bt_run:    .res 1       ; someone picked RUN
+bt_norun:  .res 1       ; 1: this battle can't be run from (a script's choice)
 bt_sl:     .res 6       ; spell menu: the spells shown, and how many
 bt_sn:     .res 1
 bt_spl:    .res 1
@@ -182,10 +183,17 @@ party_init:
   sta rng
   rts
 
-; script step: start battle (group number)
+; script step: start battle (group number; bit 7 set = no running away)
 op_battle:
   jsr close_box
   jsr sc_fetch
+  ldx #0
+  cmp #$80
+  bcc :+
+  inx
+:
+  stx bt_norun
+  and #$7F
   jsr battle
   jmp run_script
 
@@ -306,6 +314,8 @@ encounter:
   tay
   lda (ptr),y           ; the group
   pha
+  lda #0                ; random battles can always be run from
+  sta bt_norun
   lda map_bank
   jsr bankswitch
   pla
@@ -401,6 +411,15 @@ battle:
   ldx #>s_runs
   jsr bb_str
   jsr bt_say
+  lda bt_norun
+  beq :+
+  jsr bb_clear
+  lda #<s_noescape
+  ldx #>s_noescape
+  jsr bb_str
+  jsr bt_say
+  jmp @acts
+:
   lda #192              ; 3 in 4 tries work
   jsr rand_below
   cmp #48
@@ -412,6 +431,7 @@ battle:
   ldx #>s_blocked
   jsr bb_str
   jsr bt_say
+@acts:
   jsr bt_enemies_act
   bcc @round
   jmp bt_lose
@@ -2857,6 +2877,7 @@ s_gold:     .byte " gold.",0
 s_party:    .byte "The party",0
 s_runs:     .byte " runs away...",0
 s_blocked:  .byte "But it can't get away!",0
+s_noescape: .byte "There's no escape!",0
 s_allfall:  .byte "Everyone has fallen...",0
 s_gameover: .byte "GAME OVER",0
 s_fight:    .byte "FIGHT",0

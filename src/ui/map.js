@@ -620,7 +620,12 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
     return h("div", { class: "cmd" }, head("start battle"),
       h("div", { class: "row" }, "against",
         select(p.groups.map((g, k) => [k, `group ${k + 1}: ${groupLabel(p, g)}`]), c.group, (val) => { c.group = +val; commit(); })),
-      h("p", { class: "hint" }, "Make and change groups in the enemies tab. If the party wins (or runs away), the next steps happen. If everyone falls, it's game over and the game starts again."));
+      h("div", { class: "row" }, "running away",
+        seg([[true, "allowed"], [false, "not allowed"]], c.run !== false, (val) => { c.run = val; commit(); })),
+      h("p", { class: "hint" }, c.run === false
+        ? "The party can't run from this battle. When they win, the next steps happen. Good for a boss."
+        : "Make and change groups in the enemies tab. If the party wins or runs away, the next steps happen."),
+      h("p", { class: "hint" }, "If everyone falls, what happens is set under \"after losing\" in the game tab."));
   }
   if (c.op === "var") {
     return h("div", { class: "cmd" }, head("change counter"),

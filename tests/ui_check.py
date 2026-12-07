@@ -143,18 +143,24 @@ async def main():
         await pg.screenshot(path=str(OUT / "ui_game.png"), full_page=True)
         await pg.click("button:text-is('wake up, lose half the gold')")
         print("after losing ok")
-        # title picture: make one, land in the map tab on it, paint, play
+        # title picture: the sample has one; "paint it" opens it with the
+        # paint tool. Then pick none, and make a new one.
         await pg.click(".tabs button:has-text('game')")
+        await pg.click("button:text-is('paint it')")
+        await pg.wait_for_selector("text=This map is the title screen's picture")
+        await pg.wait_for_selector(".seg button.on:text-is('paint')")
+        await pg.screenshot(path=str(OUT / "ui_title_map.png"), full_page=True)
+        await pg.click(".tabs button:has-text('game')")
+        await pg.select_option("select[aria-label='title picture']", "")
         await pg.click("button:text-is('+ new picture')")
         await pg.wait_for_selector("text=This map is the title screen's picture")
         await pg.wait_for_timeout(600)
         tm = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.titleMap, p.maps.length, p.maps.at(-1).name]; })()")
-        assert tm[0] == tm[1] - 1 and tm[2] == "title picture", f"title picture: {tm}"
-        await pg.screenshot(path=str(OUT / "ui_title_map.png"), full_page=True)
+        assert tm[0] == tm[1] - 1 and tm[2].startswith("title picture"), f"title picture: {tm}"
         await pg.click(".tabs button:has-text('game')")
         await pg.wait_for_timeout(300)
         await pg.screenshot(path=str(OUT / "ui_game_title.png"), full_page=True)
-        await pg.select_option("select[aria-label='title picture']", "")
+        await pg.select_option("select[aria-label='title picture']", "4")
         await pg.wait_for_timeout(200)
         print("title picture ok")
         # party tab: rename a member, change a class's look

@@ -196,7 +196,7 @@ block movement; invisible ones don't.
 | `$09` | 2 | wait: tenths of a second (1-255) |
 | `$0A` | 2 | fade: 0 out to black, 1 back in (4 steps of 4 frames) |
 | `$0B` | 3+n | move: who (`$FF` hero, `$FE` the event running the script, else an event number on this map), step count n (max 16), then n directions (0 down, 1 up, 2 left, 3 right) |
-| `$0C` | 2 | start battle: enemy group number. Returns after a win or running away; a loss ends at the game-over screen |
+| `$0C` | 2 | start battle: enemy group number, bit 7 set = no running away (`bt_norun`: RUN then says "There's no escape!" and the enemies act). Returns after a win or running away; a loss goes as "After losing" says |
 | `$0D` | 2 | give item: to the first member with room, shows "ARIN gets HERB."; if no one has room, shows "No room for HERB." and the script ends |
 | `$0E` | 2 | take item: from the first slot holding it; if no one has it, the script ends (silently) |
 | `$0F` | 4 | gold: 0 give / 1 take, amount (16-bit). Giving shows "The party gets N gold." (stops at 65535); taking is silent, and ends the script if there isn't enough |

@@ -708,7 +708,7 @@ function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
       bytes.push(OP.move, who, path.length, ...path.map((d) => Math.max(0, DIRS.indexOf(d))));
     } else if (c.op === "battle") {
       if (!p.groups?.[c.group]) fail(`${where}: "start battle" uses an enemy group that doesn't exist.`);
-      bytes.push(OP.battle, c.group);
+      bytes.push(OP.battle, c.group | (c.run === false ? 0x80 : 0));   // bit 7: no running away
     } else if (c.op === "give" || c.op === "take") {
       if (!p.items?.[c.item]) fail(`${where}: "${c.op} item" uses an item that doesn't exist.`);
       bytes.push(OP[c.op], c.item);

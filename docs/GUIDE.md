@@ -38,7 +38,11 @@ The shed in the village is locked: its key is in a chest at the west end
 of the field path, and inside the shed there's a SWORD. The shed door
 shows how to make a locked door: three pages on a step-on trigger (no key:
 a message, then "move person" sends the hero back; "when the party has" the
-key: it opens; after that, a switch makes it a plain doorway). Play it, then open each
+key: it opens; after that, a switch makes it a plain doorway). The
+journal keeper (top right of the village) saves the game. The hermit at the
+north end of the field's east road is the last fight (running away not
+allowed), and beating them plays the ending. The title screen's picture
+is its own map, "title picture". Play it, then open each
 person in the map tab to see how they're built. That's the fastest way to
 learn.
 
@@ -201,9 +205,11 @@ Every person or event has these settings:
     screen. Put it on the last thing the player does, like talking to the
     king after the final boss.
   - **+ start battle**: the party fights an enemy group (make enemies and
-    groups in the enemies tab first). If they win or run away, the next steps happen. If everyone
-    falls, what happens is the **after losing** setting in the game tab. Good for bosses and
-    practice fights. (Random battles are set with the battles tool.)
+    groups in the enemies tab first). If they win or run away, the next
+    steps happen. Set **running away** to **not allowed** for a boss, so
+    the next steps only happen after a win. If everyone falls, what
+    happens is the **after losing** setting in the game tab. (Random
+    battles are set with the battles tool.)
   - Use **up**, **down** and **x** to reorder or remove steps.
 
 Tip: to find the x and y of a spot for "go to map," switch to that map and

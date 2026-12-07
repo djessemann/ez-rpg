@@ -100,6 +100,7 @@ test("old one-screen projects still load and get a size", () => {
   p.version = 1;
   p.maps.forEach((m) => { delete m.w; delete m.h; });
   p.maps.splice(2);                                // the field and shed are new
+  delete p.titleMap; delete p.titleName;           // so is the title picture
   p.maps[0].events = p.maps[0].events.filter((ev) => ev.y !== 14 && !(ev.x === 12 && ev.y === 12));
   normalize(p);
   assert.equal(p.maps[0].w, 16);

@@ -9,11 +9,13 @@ import { clone, newEnemy, removeEnemy, resizeEnemy, newGroup, removeGroup, group
 
 const boot = (p) => { const e = new Emu(buildRom(p, engineBytes()).rom); e.frames(40); return e; };
 // face the practice-battle soldier (village 5,12) from above
-// the sample with just the TOADCAP, its practice group, and no zones
+// the sample with just the TOADCAP, its practice group, and no zones (and
+// without the hermit, whose fight is against the OGRE)
 const simple = () => {
   const p = clone(STARTER);
   p.enemies = [p.enemies[0]]; p.groups = [p.groups[0]]; p.zones = [];
   for (const m of p.maps) m.battles = noBattles();
+  for (const m of p.maps) m.events = m.events.filter((ev) => !ev.pages.some((pg) => pg.script.some((c) => c.op === "battle" && c.group > 0)));
   return p;
 };
 const atTrainer = (p = clone(STARTER)) => { p.start = { map: 0, x: 5, y: 11, dir: "down" }; return p; };

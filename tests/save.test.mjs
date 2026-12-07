@@ -26,6 +26,7 @@ const toLogs = (e) => { e.press("a", 2, 40); e.press("a", 2, 40); };
 test("title: the game's name, and only NEW GAME when nothing is saved", () => {
   const p = clone(STARTER);
   p.title = "The Long Road";
+  p.titleMap = null;                            // on black
   const e = title(romOf(p));
   assert.equal(row(e, 10, 9, 13), "The Long Road", "centered on row 10");
   assert.equal(row(e, 17, 12, 8), "NEW GAME");
@@ -98,9 +99,9 @@ test("CONTINUE: B goes back, an empty log can't be picked, NEW GAME starts fresh
   assert.equal(t.ram("mn_sel"), 2);
   t.press("up", 2, 4); t.press("a", 2, 40);     // log 2 is empty
   assert.equal(t.ram("mn_n"), 3, "still picking");
-  assert.equal(t.ram("map_id"), 0);
+  assert.equal(t.ram("map_id"), STARTER.titleMap, "still on the title screen");
   t.press("b", 2, 40);
-  assert.equal(row(t, 22, 4, 22), "", "the list is gone");
+  assert.doesNotMatch(row(t, 22, 4, 22), /LOG/, "the list is gone");
   assert.equal(t.ram("mn_n"), 2);
   t.press("down", 2, 4); t.press("a", 2, 80);   // NEW GAME
   assert.equal(gold(t), STARTER.gold);

@@ -131,9 +131,9 @@ test("people don't show through the text box or the yes/no window", () => {
 
 test("5 people side by side: each one blinks briefly, not one for long", () => {
   const p = clone(STARTER);
-  for (let x = 2; x <= 6; x++) p.maps[0].events.push({ x, y: 3, pages: [{ trigger: "talk", char: 2, script: [] }] });
+  for (let x = 2; x <= 6; x++) p.maps[0].events.push({ x, y: 1, pages: [{ trigger: "talk", char: 2, script: [] }] });
   const e = boot(p);
-  const line = 3 * 16 + 4, dark = { 2: "", 3: "", 4: "", 5: "", 6: "" };
+  const line = 1 * 16 + 4, dark = { 2: "", 3: "", 4: "", 5: "", 6: "" };
   for (let f = 0; f < 120; f++) {
     e.frames(1);
     let n = 0; const shown = new Set();     // the NES shows the first 8 sprites on a line

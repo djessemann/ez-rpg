@@ -84,6 +84,7 @@ const chars = [
   character("mage", 3, mage),
   still("chest", 1, chest.closed),
   still("open chest", 1, chest.open),
+  character("hermit", 2, mage),
 ];
 
 // ---- maps ----
@@ -147,6 +148,27 @@ const shed = grid([
   "################",
 ]);
 
+// the title screen's picture: the village gate at the top, the woods and
+// the lake below. The name box covers rows 4-5 (middle), the menu rows
+// 8-9 and the saved games list rows 10-12, so the scenery sits around them.
+const titlePic = grid([
+  "TTTTTTTTTTTTTTTT",
+  "TT.T..RRRR..T.TT",
+  "T.....RRRR.....T",
+  "T..T..BBDB..T..T",
+  "TT......=.....TT",
+  "T.......=......T",
+  "T.T.....=....T.T",
+  "TT......=.....TT",
+  "T.......=......T",
+  "T.T.....=....T.T",
+  "TT......=.....TT",
+  "T.......=......T",
+  "T..WWW..=..WWW.T",
+  "TWWWWWW.=.WWWWWT",
+  "TTWWWWW.=.WWWWTT",
+]);
+
 // field: a bigger map that scrolls. 48 x 40, drawn with code.
 const FW = 48, FH = 40;
 const field = new Array(FW * FH).fill(T.grass);
@@ -181,6 +203,8 @@ for (let x = 5; x <= 44; x++) fset(x, 23, T.path);
 for (let y = 3; y <= 23; y++) fset(44, y, T.path);
 // a clearing for the chest with the OLD KEY, west end of the path
 for (const [x, y] of [[5, 24], [4, 24], [5, 25]]) fset(x, y, T.grass);
+// the hermit's spot, north end of the east path
+for (const [x, y] of [[44, 2], [43, 2], [45, 2]]) fset(x, y, T.grass);
 // keep the paths walkable
 for (let i = 0; i < field.length; i++) if (field[i] === T.tree && (
   [[24, 19, 33], [44, 3, 23]].some(([x, a, b]) => i % FW === x && i / FW >= a && i / FW <= b + 1) ||
@@ -199,7 +223,7 @@ const project = {
   version: 13,
   title: "my rpg",
   afterLosing: "gold",
-  titleMap: null,
+  titleMap: 4,
   titleName: true,
   palettes: {
     bg: [[0x0f, 0x00, 0x10, 0x30], [0x0f, 0x09, 0x1a, 0x29], [0x0f, 0x01, 0x11, 0x21], [0x0f, 0x07, 0x17, 0x37]],
@@ -340,6 +364,14 @@ const project = {
             { cond: { sw: 4, on: true }, trigger: "touch", char: null, script: [{ op: "warp", map: 3, x: 7, y: 7 }] },
           ],
         },
+        {
+          // saving the game
+          x: 14, y: 3,
+          pages: [{ trigger: "talk", char: 1, script: [
+            { op: "text", text: "I keep the village journal. Shall I write down your journey?" },
+            { op: "save" },
+            { op: "text", text: "A hermit waits where the east road ends. Rest and get strong before you go!" }] }],
+        },
       ],
     },
     {
@@ -398,6 +430,15 @@ const project = {
               { op: "text", text: "Me too! Bigger maps scroll as you walk." }] },
           ],
         },
+        {
+          // the last fight (no running away), then the ending
+          x: 44, y: 2,
+          pages: [{ trigger: "talk", char: 8, script: [
+            { op: "text", text: "So you made it all the way out here. Show me what you've got!" },
+            { op: "battle", group: 4, run: false },
+            { op: "text", text: "Well fought! The wide world is yours to explore." },
+            { op: "theend", text: "ARIN, BRUNO and CORA set off into the wide world.\n\nThanks for playing!" }] }],
+        },
       ],
     },
     {
@@ -415,6 +456,14 @@ const project = {
           ],
         },
       ],
+    },
+    {
+      // shown behind the title screen (titleMap); nobody stands on it
+      name: "title picture",
+      w: 16, h: 15,
+      cells: titlePic,
+      battles: off(),
+      events: [],
     },
   ],
 };
