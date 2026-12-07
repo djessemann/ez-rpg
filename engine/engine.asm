@@ -64,6 +64,7 @@ H_ITEMS    = HDR+130    ; far ptr: item table (16 bytes each)
 H_NITEMS   = HDR+133    ; number of items
 H_GOLD     = HDR+134    ; starting gold (16-bit)
 H_INV      = HDR+136    ; starting items, 3 x 8 (item + 1, 0 = none)
+H_TITLE    = HDR+160    ; the game's name, up to 24 characters, 0-ended
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0
@@ -102,7 +103,8 @@ OP_TAKE   = 14
 OP_GOLD   = 15
 OP_SHOP   = 16
 OP_INN    = 17
-OP_COUNT  = 18
+OP_SAVE   = 18
+OP_COUNT  = 19
 PAGE_SIZE = 10          ; switch, value, variable, at least, trigger, slot, script ptr, item
 
 ; text control codes
@@ -330,6 +332,19 @@ RESET:
   bne @oam
 
   jsr mmc1_init
+  lda #$70              ; cartridge work RAM ($7000-$77FF) starts clear
+  sta ptr+1             ; (the saves above it are kept)
+  lda #0
+  sta ptr
+  tay
+@wr:
+  sta (ptr),y
+  iny
+  bne @wr
+  inc ptr+1
+  ldx ptr+1
+  cpx #$78
+  bne @wr
 
 @v2:
   bit PPUSTATUS
@@ -352,6 +367,30 @@ RESET:
   lda #$FF
   sta mv_ev
 
+  ; the title screen: the game's name -> bt_buf, then CONTINUE / NEW GAME
+  lda #0
+  jsr bankswitch
+  ldx #24
+:
+  lda H_TITLE,x
+  sta bt_buf,x
+  dex
+  bpl :-
+  lda H_MAPCOUNT
+  sta sv_maps
+  lda #CODE_BANK
+  jsr bankswitch
+  jsr title14           ; A = 1 if a log was loaded
+  beq @new
+  lda map_id            ; continue where the log was saved
+  jsr load_map
+  lda px
+  cmp map_w
+  bcs @new              ; (the game changed since: start over)
+  lda py
+  cmp map_h
+  bcc @go
+@new:
   lda #0
   jsr bankswitch
   lda H_STARTX
@@ -362,8 +401,11 @@ RESET:
   sta pdir
   lda H_STARTMAP
   jsr load_map
+@go:
   jsr build_oam
   jsr ppu_on
+  lda #1
+  jsr fade_to
 
 main_loop:
   jsr wait_frame
@@ -3524,12 +3566,14 @@ win_tbl:  .byte 14, 17, 22, 29    ; yes/no, just above the text box
           .byte 8, 11, 2, 11      ; shop: the party's gold
           .byte 2, 11, 12, 29     ; shop: what's for sale (8)
           .byte 12, 17, 2, 11     ; shop: whose (3 names)
+          .byte 2, 7, 2, 27       ; save: the 3 logs
 str_yes:  .byte "YES", 0
 str_no:   .byte "NO", 0
 op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
           .word op_vset-1, op_vadd-1, op_vsub-1, op_ask-1
           .word op_wait-1, op_fade-1, op_move-1, op_battle-1
           .word op_give-1, op_take-1, op_gold-1, op_shop-1, op_inn-1
+          .word op_save-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80
@@ -3559,6 +3603,7 @@ CODE_BANK = 14          ; the second engine bank (menus), see items.asm
 
 .include "battle.asm"
 .include "items.asm"
+.include "saves.asm"
 
 .segment "CODE2"
 code2_end:

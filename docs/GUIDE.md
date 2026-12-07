@@ -188,9 +188,13 @@ Every person or event has these settings:
     price). Staying brings everyone back to full HP and MP, even someone
     who's down. If they say no or can't pay, the rest of the steps are
     skipped, so put "Good morning!" after the inn step.
+  - **+ save game**: asks "Save in which log?" and shows 3 logs (save
+    slots). The player picks one, or presses B to skip saving. The next
+    steps run either way, so a "show text" after it can say "Good luck!".
+    Give it to a king, a priest, or a glowing spot on the floor.
   - **+ start battle**: the party fights an enemy group (make enemies and
     groups in the enemies tab first). If they win or run away, the next steps happen. If everyone
-    falls, it's game over and the game starts again. Good for bosses and
+    falls, it's game over and the game goes back to the title screen. Good for bosses and
     practice fights. (Random battles are set with the battles tool.)
   - Use **up**, **down** and **x** to reorder or remove steps.
 
@@ -326,6 +330,11 @@ file you'd export, so what you see is what you get.
 | B | **B** | Z |
 | menu (Start) | **start** | Enter |
 
+The game starts on the **title screen**: your game's name and **NEW
+GAME**. Once something is saved, **CONTINUE** shows up too. It lists the 3
+logs (the leader's name and level, or EMPTY); pick one to carry on from
+where it was saved.
+
 Start opens the menu (B or Start backs out):
 
 - **ITEM**: pick whose items, then an item, then **USE**, **GIVE** or
@@ -344,7 +353,10 @@ Start opens the menu (B or Start backs out):
 Your party of 3 walks in a line behind the leader. After a door they start
 stacked on the leader's spot and spread out as you walk.
 
-Tap **restart** to start over from the beginning. There's no sound yet.
+Tap **restart** to start over from the title screen. Saved games stay in
+this browser, so restart works like switching the game off and on, and
+**CONTINUE** brings your save back. **erase saves** empties all 3 logs.
+There's no sound yet.
 
 **Test tools** (only in the play tab, never in the exported game):
 
@@ -475,7 +487,8 @@ takes or checks for it, change that event first.
 
 ## Game tab
 
-- **title**: your game's name. It's also used for the file names.
+- **title**: your game's name. The title screen shows the first 24
+  letters. It's also used for the file names.
 - **export**: tap **download .nes rom** to get your game file. The meters
   show how much space you've used.
 - **switches** and **counters**: rename them here.
@@ -504,6 +517,9 @@ The `.nes` file works in:
 - **Phone**: Delta (iPhone), or any NES emulator on Android.
 - **Computer**: Mesen or FCEUX.
 - **Real NES**: copy it to a flash cart, like an Everdrive.
+
+Saved games are kept by the emulator (or the flash cart) in a `.sav` file
+next to the game, like the battery in a real cartridge.
 
 ---
 

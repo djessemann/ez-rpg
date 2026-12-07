@@ -1945,6 +1945,7 @@ WIN_ACT    = 20
 WIN_GOLD   = 24
 WIN_SHOP   = 28
 WIN_WHO2   = 32
+WIN_LOGS   = 36       ; (saves.asm)
 str_buy:    .byte "BUY",0
 str_sell:   .byte "SELL",0
 str_leave:  .byte "LEAVE",0

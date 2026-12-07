@@ -110,6 +110,11 @@ async def main():
         await pg.screenshot(path=str(OUT / "ui_pals.png"), full_page=True)
         await pg.click(".tabs button:has-text('play')")
         await pg.wait_for_timeout(1500)
+        await pg.screenshot(path=str(OUT / "ui_title.png"), full_page=True)
+        await pg.keyboard.down("KeyX")                  # NEW GAME
+        await pg.wait_for_timeout(120)
+        await pg.keyboard.up("KeyX")
+        await pg.wait_for_timeout(1200)
         await pg.keyboard.down("ArrowRight")
         await pg.wait_for_timeout(400)
         await pg.keyboard.up("ArrowRight")
@@ -125,6 +130,9 @@ async def main():
         await pg.click("button:text-is('max stats')")
         await pg.wait_for_selector("text=Everyone is level 30")
         print("max stats ok")
+        kept = await pg.evaluate("(localStorage.getItem('ez-rpg-saves-v1') || '').length")
+        assert kept == 512, f"playtest saves not kept: {kept}"
+        print("playtest saves kept")
         await pg.click(".tabs button:has-text('game')")
         await pg.wait_for_timeout(800)
         await pg.screenshot(path=str(OUT / "ui_game.png"), full_page=True)
@@ -239,12 +247,13 @@ async def main():
         await pg.click("button:text-is('+ shop')")
         await pg.select_option("select[aria-label='add item to shop']", "3")
         await pg.click("button:text-is('+ inn')")
+        await pg.click("button:text-is('+ save game')")
         await pg.wait_for_timeout(400)
         sc = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).maps[2].events.at(-1).pages[0].script")
-        assert sc[-2] == {"op": "shop", "items": [0, 3]} and sc[-1] == {"op": "inn", "price": 10}, f"shop/inn steps: {sc}"
+        assert sc[-3] == {"op": "shop", "items": [0, 3]} and sc[-2] == {"op": "inn", "price": 10} and sc[-1] == {"op": "save"}, f"shop/inn/save steps: {sc}"
         await pg.locator("text=a night costs").scroll_into_view_if_needed()
         await pg.screenshot(path=str(OUT / "ui_shop.png"))
-        print("shop + inn steps ok")
+        print("shop + inn + save steps ok")
         await pg.click("button:text-is('paint')")
         width = lambda: pg.evaluate("document.querySelector('canvas.mapcv').getBoundingClientRect().width")
         w0 = await width()

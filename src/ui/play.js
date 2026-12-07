@@ -19,9 +19,29 @@ const loadLabels = () => (labelPromise ??= fetch(new URL("../../engine/engine.lb
   .then((r) => { if (!r.ok) throw new Error("Couldn't load the engine labels."); return r.text(); })
   .then(parseLabels));
 
+// The game's battery saves ($7800-$797F: 3 logs) are kept in the browser,
+// so "continue" works after restart, like switching a cartridge off and on.
+const SAVES_KEY = "ez-rpg-saves-v1";
+const SAVE_AT = 0x7800, SAVE_LEN = 384;
+function loadSaves(mem) {
+  try {
+    const b = atob(localStorage.getItem(SAVES_KEY) || "");
+    if (b.length === SAVE_LEN) for (let i = 0; i < SAVE_LEN; i++) mem[SAVE_AT + i] = b.charCodeAt(i);
+  } catch { /* no saves */ }
+}
+function keepSaves(run) {
+  const mem = run.nes.cpu.mem;
+  let s = "";
+  for (let i = 0; i < SAVE_LEN; i++) s += String.fromCharCode(mem[SAVE_AT + i]);
+  if (s === run.saved) return;
+  run.saved = s;
+  try { localStorage.setItem(SAVES_KEY, btoa(s)); } catch { /* storage full */ }
+}
+
 let running = null;
 export function stopPlay() {
   if (!running) return;
+  keepSaves(running);
   cancelAnimationFrame(running.raf);
   window.removeEventListener("keydown", running.kd);
   window.removeEventListener("keyup", running.ku);
@@ -48,7 +68,12 @@ export function renderPlayTab(root, app) {
       h("div", { class: "ab" }, padBtn("B", Controller.BUTTON_B), padBtn("A", Controller.BUTTON_A))),
     h("div", { class: "ss" }, padBtn("start", Controller.BUTTON_START)),
     h("div", { class: "row", style: "margin-top:14px" },
-      h("button", { class: "btn sm", onClick: () => app.render() }, "restart")),
+      h("button", { class: "btn sm", onClick: () => app.render() }, "restart"),
+      h("button", { class: "btn sm", onClick: () => {
+        if (!confirm("Erase the 3 saved games? This can't be undone.")) return;
+        localStorage.removeItem(SAVES_KEY);
+        app.render();
+      } }, "erase saves")),
     h("p", { class: "hint" }, "Keyboard: arrows to walk, X = A (talk, next), Z = B, Enter = start (menu)."),
     h("h2", {}, "test tools"),
     h("div", { class: "row" },
@@ -58,7 +83,8 @@ export function renderPlayTab(root, app) {
           .catch((e) => { note.textContent = e.message; });
       } }, "max stats")),
     note,
-    h("p", { class: "hint" }, "Only for testing here; the exported game is not changed. Restart puts everything back."));
+    h("p", { class: "hint" }, "Only for testing here; the exported game is not changed. Restart puts everything back."),
+    h("p", { class: "hint" }, "Saved games stay in this browser, so restart works like switching the game off and on."));
 
   loadEngine().then((engine) => {
     let rom;
@@ -90,7 +116,8 @@ function start(canvas, rom) {
   let s = "";
   for (const b of rom) s += String.fromCharCode(b);
   nes.loadROM(s);
-  const run = { nes, raf: 0, last: performance.now(), acc: 0 };
+  loadSaves(nes.cpu.mem);
+  const run = { nes, raf: 0, last: performance.now(), acc: 0, saved: null, n: 0 };
   run.kd = (e) => { if (KEYS[e.code] != null) { e.preventDefault(); nes.buttonDown(1, KEYS[e.code]); } };
   run.ku = (e) => { if (KEYS[e.code] != null) nes.buttonUp(1, KEYS[e.code]); };
   window.addEventListener("keydown", run.kd);
@@ -100,6 +127,7 @@ function start(canvas, rom) {
     run.last = now;
     let n = 0;
     while (run.acc >= 1000 / 60 && n < 4) { nes.frame(); run.acc -= 1000 / 60; n++; }
+    if ((run.n += n) >= 30) { run.n = 0; keepSaves(run); }
     if (n) ctx.putImageData(img, 0, 0);
     run.raf = requestAnimationFrame(tick);
   };

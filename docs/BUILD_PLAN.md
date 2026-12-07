@@ -437,6 +437,20 @@ Engine:
 Done when: you can start, save, turn the emulator off and on, continue, and
 finish the game.
 
+Steps (Dec 7):
+- Step 1 (done): saving and a title screen. A **save game** step ("Save in
+  which log?", 3 logs, B skips). Logs live in the cartridge's battery RAM
+  with a checksum. Power-on shows the game's name with CONTINUE (when
+  something is saved) and NEW GAME; CONTINUE lists the logs (leader's name
+  and level). The playtest keeps saves in the browser, with **erase
+  saves**. Game over now goes back to the title screen.
+- Step 2: what happens after losing (game tab setting): back to the last
+  save, or back to where you last saved with half your gold.
+- Step 3: a **the end** step and an ending text screen; a **game over**
+  step.
+- Step 4: drawing the title screen in the editor.
+- Step 5: the sample game gets a save spot and an ending.
+
 ---
 
 ## Phase 6: Music import

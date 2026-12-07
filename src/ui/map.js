@@ -469,6 +469,7 @@ function eventPanel(p, map, v, commit, rerender) {
     add("+ gold", () => ({ op: "gold", mode: "give", n: 10 })),
     add("+ shop", () => itemStep(p, { op: "shop", items: [0] })),
     add("+ inn", () => ({ op: "inn", price: 10 })),
+    add("+ save game", () => ({ op: "save" })),
     add("+ start battle", () => {
       if (!p.enemies.length) { alert("Make an enemy in the enemies tab first."); return null; }
       if (!p.groups.length) newGroup(p, [0]);     // the first battle: a group of the first enemy
@@ -547,6 +548,10 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
     return h("div", { class: "cmd" }, head("inn"),
       h("div", { class: "row" }, "a night costs", num(c.price ?? 0, 0, LIMITS.gold, (n) => { c.price = n; commit(); }), "gold"),
       h("p", { class: "hint" }, `Asks "A night is ${c.price ?? 0} gold. Will you stay?" Staying brings everyone back to full HP and MP, even someone who's down. If they say no or can't pay, the rest of the steps are skipped, so put "Good morning!" after this step.`));
+  }
+  if (c.op === "save") {
+    return h("div", { class: "cmd" }, head("save game"),
+      h("p", { class: "hint" }, `Asks "Save in which log?" and shows the 3 logs. The player picks one, or presses B to skip saving. Either way the next steps run. A saved game comes back with "continue" on the title screen.`));
   }
   if (c.op === "wait") {
     return h("div", { class: "cmd" }, head("wait"),

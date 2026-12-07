@@ -72,7 +72,7 @@ test("damage shows in the status box and stays after the battle", () => {
   }
 });
 
-test("losing shows game over, and A starts the game again", () => {
+test("losing shows game over, then the title screen; NEW GAME starts again", () => {
   const p = atTrainer();
   Object.assign(p.enemies[0], { hp: 999, atk: 255, def: 255, agi: 255 });
   const e = boot(p);
@@ -80,7 +80,9 @@ test("losing shows game over, and A starts the game again", () => {
   for (let i = 0; i < 300 && !text(e, 14, 11, 9).startsWith("GAME OVER"); i++) e.press("a", 2, 30);
   assert.equal(text(e, 14, 11, 9), "GAME OVER");
   e.frames(60);
-  e.press("a", 2, 120);
+  e.press("a", 2, 60);
+  assert.equal(text(e, 17, 12, 8), "NEW GAME", "the title screen");
+  e.press("a", 2, 60);
   assert.deepEqual([e.ram("map_id"), e.ram("px"), e.ram("py")], [0, 5, 11], "back at the start");
   assert.equal(e.ram("pm_hpl", 0), 24, "HP back to full");
   assert.equal(e.ram("bt_on"), 0);

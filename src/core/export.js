@@ -19,6 +19,7 @@ export const LIMITS = {
   chars: 32,          // character looks
   classes: 8,
   name: 8,            // party member and enemy names
+  title: 24,          // the game's name on the title screen
   hp: 999,            // HP and MP
   level: 30,          // top level
   spells: 32,
@@ -55,7 +56,7 @@ export const LIMITS = {
 
 export const DIRS = ["down", "up", "left", "right"];
 const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8, wait: 9, fade: 10, move: 11, battle: 12,
-  give: 13, take: 14, gold: 15, shop: 16, inn: 17 };
+  give: 13, take: 14, gold: 15, shop: 16, inn: 17, save: 18 };
 const BANKS = 15;
 const CODE_BANK = 14;            // the engine's second bank: menu code, then the item table
 // item kinds -> the byte the engine reads
@@ -339,7 +340,7 @@ export function buildRom(project, engine) {
   }
 
   const blobs = [];
-  const header = blob("header", new Array(160).fill(0));
+  const header = blob("header", new Array(192).fill(0));
   blobs.push(header);
   const bgBlob = blob("background tiles", Array.from(bg));
   const mtBlob = blob("tile table", mt);
@@ -454,11 +455,15 @@ export function buildRom(project, engine) {
   if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
   const xpNeed = xpTable(p);
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 11, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 12, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
   header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: partyBlobs[0] },
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable },
     { offset: 73, target: partyBlobs[1] }, { offset: 76, target: partyBlobs[2] });
   for (let i = 0; i < 16; i++) h[22 + i] = sprPal[i];
+  // the game's name for the title screen (up to 24 characters, 0-ended)
+  [...String(p.title ?? "").trim().slice(0, LIMITS.title)].forEach((ch, i) => {
+    const c = ch.charCodeAt(0); h[160 + i] = c >= 0x20 && c < 0x7f ? c : 0x20;
+  });
   // party: palettes, then names (up to 8 characters, 0-ended, 9 bytes each)
   p.party.forEach((m, k) => {
     h[38 + k] = p.chars[memberChar(k)].pal & 3;
@@ -706,6 +711,8 @@ function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
       if (items.length > LIMITS.shop) fail(`${where}: a shop can sell up to ${LIMITS.shop} items.`);
       for (const id of items) if (!p.items?.[id]) fail(`${where}: a shop sells an item that doesn't exist.`);
       bytes.push(OP.shop, items.length, ...items);
+    } else if (c.op === "save") {
+      bytes.push(OP.save);
     } else if (c.op === "inn") {
       const n = clampN(c.price, 0, LIMITS.gold);
       bytes.push(OP.inn, n & 255, n >> 8);

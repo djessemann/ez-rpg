@@ -20,15 +20,21 @@ export const BTN = {
   up: Controller.BUTTON_UP, down: Controller.BUTTON_DOWN, left: Controller.BUTTON_LEFT, right: Controller.BUTTON_RIGHT,
 };
 
+// new Emu(rom) starts a new game from the title screen. Options:
+// title: true stops at the title screen instead; sram: the saves ($7800-
+// $7FFF, from e.sram()) as if the cartridge had been switched off and on.
 export class Emu {
-  constructor(rom) {
+  constructor(rom, { title = false, sram = null } = {}) {
     this.fb = null;
     this.nes = new NES({ onFrame: (fb) => { this.fb = fb.slice ? fb.slice() : Array.from(fb); }, onAudioSample: () => {} });
     let s = "";
     for (const b of rom) s += String.fromCharCode(b);
     this.nes.loadROM(s);
+    if (sram) this.nes.cpu.mem.set(sram, 0x7800);
     this.lbl = labels();
+    if (!title) { this.frames(30); this.press("a", 2, 10); }   // NEW GAME
   }
+  sram() { return Uint8Array.from(this.nes.cpu.mem.slice(0x7800, 0x8000)); }
   frames(n) { for (let i = 0; i < n; i++) this.nes.frame(); }
   press(btn, hold = 4, after = 30) {
     this.nes.buttonDown(1, BTN[btn]);

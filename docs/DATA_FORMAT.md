@@ -1,7 +1,7 @@
-# ROM data format (v11)
+# ROM data format (v12)
 
 What `src/core/export.js` writes into PRG banks 0-14 and what
-`engine/engine.asm` (with `battle.asm` and `items.asm`) reads. Change all
+`engine/engine.asm` (with `battle.asm`, `items.asm` and `saves.asm`) reads. Change all
 of them together.
 
 ## Banks
@@ -25,7 +25,7 @@ of them together.
 | offset | size | meaning |
 |---|---|---|
 | 0 | 4 | `"EZRP"` |
-| 4 | 1 | format version (11) |
+| 4 | 1 | format version (12) |
 | 5 | 1 | map count |
 | 6 | 1 | start map |
 | 7 | 1 | start x |
@@ -55,6 +55,8 @@ of them together.
 | 133 | 1 | number of items |
 | 134 | 2 | starting gold |
 | 136 | 24 | starting items: 8 per member, item + 1 (0 = none), packed to the front |
+| 160 | 25 | the game's name for the title screen: up to 24 ASCII characters, 0-ended |
+| 185 | 7 | (unused, 0) |
 
 ## Background tiles (pattern table 0)
 
@@ -185,6 +187,7 @@ block movement; invisible ones don't.
 | `$0E` | 2 | take item: from the first slot holding it; if no one has it, the script ends (silently) |
 | `$0F` | 4 | gold: 0 give / 1 take, amount (16-bit). Giving shows "The party gets N gold." (stops at 65535); taking is silent, and ends the script if there isn't enough |
 | `$10` | 2+n | shop: count n (1-8), then n items. BUY / SELL / LEAVE; the script goes on when they leave (see "Shops and inns") |
+| `$12` | 1 | save game: "Save in which log?" over the 3 logs (window 36); A saves ("Saved in log 2."), B doesn't. The script goes on either way (see "Saves") |
 | `$11` | 3 | inn: price (16-bit). "A night is N gold. Will you stay?" Yes and enough gold: pay, fade out, everyone to full HP and MP (even if down), fade in, go on. No, B, or too little gold ("You need more gold."): the script ends |
 
 Fading darkens every color one brightness row per step (`$x0-$xC` minus
@@ -368,6 +371,41 @@ window (8-11 x 2-11) and BUY / SELL / LEAVE (the pause menu window, 2-7 x
 
 **Inn:** see `$11` above. It closes the text box before fading.
 
+## Saves and the title screen
+
+The cartridge has 8KB of battery RAM. `$6000-$6FFF` is the map row ring and
+`$7000-$77FF` working memory (cleared at power-on); `$7800-$7FFF` keeps the
+saves. There are 3 logs of 128 bytes at `$7800`, `$7880`, `$7900`:
+
+| offset | size | meaning |
+|---|---|---|
+| 0 | 3 | `"EZ"`, 1 (save format) |
+| 3 | 1 | checksum: `$A5` plus bytes 4-110, added up with carry (see `sv_sum`) |
+| 4 | 1 | map |
+| 5 | 3 | x, y, facing |
+| 8 | 47 | the party: HP, max HP, MP, max MP (16-bit, as 3 lo then 3 hi bytes each), strength, agility, defense, level, XP lo, XP hi, class (3 each), then gold (2) |
+| 55 | 24 | the items (`inv`) |
+| 79 | 16 | the switches |
+| 95 | 16 | the counters |
+
+The copy order is the table `sv_lo`/`sv_hi`/`sv_len` in `saves.asm`; the
+party block is the engine's RAM from `pm_hpl` to `gold`, in that order. A
+log counts only if the marker, the checksum and the map (less than the map
+count) all check out. Saving clears the marker first and writes it last.
+
+**Title screen** (`title14`, bank 14, run at power-on and after game over):
+the game's name centered on row 10, then a menu at rows 16-19, columns
+10-21: CONTINUE (only if a log counts) and NEW GAME. CONTINUE lists the 3
+logs at rows 20-24, columns 3-28 ("LOG 1  ARIN      LV 3" or "LOG 2
+EMPTY"); A on a used log loads it, B goes back. A loaded log puts the party
+where it was saved (if that spot is off its map, at the start instead).
+The log being played (`sv_cur`, log + 1) is where the save step's cursor
+starts; otherwise it starts on the first empty log.
+
+The playtest keeps `$7800-$797F` in the browser (`localStorage`
+"ez-rpg-saves-v1"); exported ROMs set the iNES battery flag, so emulators
+keep a `.sav` file.
+
 ## Text
 
 ASCII `$20-$7E`. `$0A` new line, `$0C` new page (waits for A/B, clears the
@@ -398,6 +436,7 @@ returns the choice, or `$FF` if B backs out.
 | 24 | 8-11 | 2-11 | shop: the party's gold |
 | 28 | 2-11 | 12-29 | shop: for sale; also a member's items when selling |
 | 32 | 12-17 | 2-11 | shop: whose (3 names) |
+| 36 | 2-7 | 2-27 | save game: the 3 logs |
 
 (The window number is its offset in `win_tbl`.) In menus, B and Start both
 back out when backing out is allowed.

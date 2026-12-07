@@ -38,7 +38,8 @@ when the editor changes.
 ## Files
 
 - `engine/engine.asm` — the NES engine (ca65, MMC1); battles are in
-  `engine/battle.asm` (included at the end). `make -C engine`
+  `engine/battle.asm`, items and menus in `engine/items.asm`, saves and the
+  title screen in `engine/saves.asm` (all included at the end). `make -C engine`
   rebuilds `engine/engine.nes` and `engine/engine.lbl` (labels for tests).
   Commit both after any engine change.
 - `src/core/export.js` — project -> ROM. Pure, no DOM. Owns limits (LIMITS).
