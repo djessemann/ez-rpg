@@ -369,7 +369,7 @@ Progress:
 
 ---
 
-## Phase 4: Items and money
+## Phase 4: Items and money (done)
 
 Editor:
 - Database: up to 64 **items** (healing, key items) and **equipment**
@@ -411,7 +411,11 @@ Steps (Dec 7):
   battle menu is FIGHT / SPELL / RUN / ITEM; ITEM lists healing items
   with how many. The pause menu gets **SPELL** for healing spells (one
   member or everyone). Also: menus no longer leave an old cursor behind.
-- Step 5: the sample game: a shop, an inn, and a door that needs a key.
+- Step 5 (done): the sample game. A shop (7 items) and an inn (6 gold) in
+  the village; the OLD KEY in a chest in the field; a locked shed in the
+  village (step-on door: sent back without the key, opens with it) with a
+  SWORD in a chest inside. Invisible events don't block walking, so the
+  locked door uses "move person" to step the hero back.
 
 ---
 

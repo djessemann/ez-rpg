@@ -178,8 +178,11 @@ test("the menu puts the map back when it closes, and people come back", () => {
 test("items in the editor data: new, remove, chests, old projects", () => {
   const p = clone(STARTER);
   assert.match(removeItem(p, 1), /gives, takes or checks/, "the chest gives it");
-  assert.equal(removeItem(p, 2), null, "nothing uses the key");
-  assert.deepEqual(p.party[0].items, [0, 2], "CLUB moved down one");
+  assert.match(removeItem(p, 2), /gives, takes or checks/, "the locked shed checks for the key");
+  p.party[0].items.push(8);                     // a SWORD
+  assert.equal(removeItem(p, 4), null, "a STAFF: a shop sells it and CORA starts with it");
+  assert.deepEqual(p.party[2].items, [], "CORA's STAFF is gone");
+  assert.deepEqual(p.party[0].items, [0, 3, 7], "the CLUB stays; the SWORD moved down one");
   assert.equal(newItem(p), null);
   assert.equal(p.items.at(-1).kind, "hp");
   while (p.items.length < 64) newItem(p);
@@ -192,7 +195,9 @@ test("items in the editor data: new, remove, chests, old projects", () => {
   buildRom(q, engineBytes());
   const old = clone(STARTER);
   delete old.items; delete old.gold; for (const m of old.party) delete m.items;
-  old.maps[1].events.pop();                     // the chest (old projects had none)
+  // old projects had no chests, shops or locked doors
+  const usesItems = (ev) => ev.pages.some((pg) => pg.icond || pg.script.some((c) => ["give", "take", "shop"].includes(c.op)));
+  for (const m of old.maps) m.events = m.events.filter((ev) => !usesItems(ev));
   normalize(old);
   assert.deepEqual([old.items, old.gold, old.party[0].items], [[], 0, []]);
   buildRom(old, engineBytes());

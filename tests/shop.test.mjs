@@ -184,3 +184,76 @@ test("shops in the editor data: deleting an item takes it off shops; export chec
   assert.throws(() => buildRom(shopP([0, 1, 3, 4, 5, 6, 7, 0, 1]), engineBytes()), /up to 8 items/);
   assert.throws(() => buildRom(shopP([40]), engineBytes()), /sells an item that doesn't exist/);
 });
+
+// ---- the sample game: shop, inn, the OLD KEY and the locked shed ----
+
+const flat = (e) => box(e).replace(/\|+/g, " ").trim();
+const at = (map, x, y, dir = "up") => { const p = clone(STARTER); p.start = { map, x, y, dir }; return p; };
+// talk, then keep pressing A until the box closes; every box seen
+function talkAll(e) {
+  const seen = [];
+  e.press("a", 2, 10);
+  for (let i = 0; i < 40; i++) {
+    e.frames(30);
+    const b = flat(e);
+    if (b && seen.at(-1) !== b) seen.push(b);
+    if (!e.ram("box_open")) break;
+    e.press("a", 2, 0);
+  }
+  return seen.join(" ");
+}
+
+test("sample: the village shop sells 7 things, and the inn costs 6 gold", () => {
+  let e = boot(at(0, 3, 3));
+  e.press("a", 2, 60);
+  assert.match(flat(e), /Herbs and gear for the road/);
+  press(e, "a", "a");                           // past the welcome, BUY
+  assert.deepEqual([3, 9].map((r) => row(e, r, 14, 14)), ["HERB         8", "IRON CAP    30"]);
+  e = boot(at(0, 14, 7));
+  e.nes.cpu.mem[e.lbl.pm_hpl] = 3;
+  e.press("a", 2, 60);
+  assert.match(flat(e), /Rest at my inn/);
+  press(e, "a");
+  e.frames(30);
+  assert.match(box(e), /A night is 6 gold\./);
+  press(e, "a");
+  e.frames(150);
+  assert.match(flat(e), /Good morning! Safe travels\./);
+  assert.equal(gold(e), STARTER.gold - 6);
+  assert.equal(e.ram("pm_hpl", 0), 24);
+});
+
+test("sample: the OLD KEY is in a field chest; it opens the shed, where a SWORD waits", () => {
+  // the chest at the west end of the field path
+  let p = at(2, 5, 23, "down");
+  let e = boot(p);
+  talkAll(e);                                   // (the field scrolls, so the box isn't at the usual rows)
+  assert.deepEqual(carried(e, p)[0], ["HERB", "CLUB*", "OLD KEY"]);
+  // the shed door, without the key: locked, and it blocks the way
+  // stepping on the door: locked, and back you go
+  const walkIn = (e) => {
+    const seen = [];
+    e.press("up", 2, 40);
+    for (let i = 0; i < 30 && e.ram("box_open"); i++) { const b = flat(e); if (b && seen.at(-1) !== b) seen.push(b); e.press("a", 2, 30); }
+    e.frames(60);
+    return seen.join(" ");
+  };
+  e = boot(at(0, 12, 13));
+  assert.match(walkIn(e), /The shed is locked\./);
+  assert.deepEqual([e.ram("map_id"), e.ram("px"), e.ram("py")], [0, 12, 13], "sent back out");
+  // with the key: it opens (the key is used up) and in you go; after
+  // that the door just leads in
+  p = at(0, 12, 13);
+  p.party[1].items = [5, 2];
+  e = boot(p);
+  assert.match(walkIn(e), /The OLD KEY opens the door!/);
+  assert.equal(e.ram("inv", 9), 0, "the key is gone");
+  assert.equal(e.ram("map_id"), 3, "inside the shed");
+  e.press("down", 2, 90);                       // out the shed door
+  assert.equal(e.ram("map_id"), 0);
+  e.press("up", 2, 90);
+  assert.equal(e.ram("map_id"), 3, "the door stays open");
+  // the shed's chest
+  e = boot(at(3, 8, 6));
+  assert.match(talkAll(e), /ARIN gets SWORD\./);
+});

@@ -28,11 +28,17 @@ The app has seven tabs along the top:
 | **play** | play your game right now, on the page |
 | **game** | name your game, export it, save or open project files |
 
-When you first open the app, you get a sample game: a village, a house and
-a big field. The people in it show off the main tools: a kid who says
-something new each time you talk (a counter), a person in the field who
-asks yes/no and remembers your answer (switches and pages), and a sister
-who walks around before she talks (move person). Play it, then open each
+When you first open the app, you get a sample game: a village, a house, a
+shed and a big field. The people in it show off the main tools: a kid who
+says something new each time you talk (a counter), a person in the field
+who asks yes/no and remembers your answer (switches and pages), a sister
+who walks around before she talks (move person), a shop (top left of the
+village), an inn (right side) and a soldier who starts a practice battle.
+The shed in the village is locked: its key is in a chest at the west end
+of the field path, and inside the shed there's a SWORD. The shed door
+shows how to make a locked door: three pages on a step-on trigger (no key:
+a message, then "move person" sends the hero back; "when the party has" the
+key: it opens; after that, a switch makes it a plain doorway). Play it, then open each
 person in the map tab to see how they're built. That's the fastest way to
 learn.
 

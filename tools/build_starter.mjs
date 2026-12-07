@@ -106,8 +106,8 @@ const village = grid([
   "T.......=......T",
   "T.WWW...=......T",
   "T.WWW...=...T..T",
-  "T.......=......T",
-  "T..T....=......T",
+  "T.......=..RRR.T",       // the shed (locked: the OLD KEY opens it)
+  "T..T....=..BDB.T",
   "T.......=......T",
   "TTTTTTTT=TTTTTTT",
 ]);
@@ -121,6 +121,24 @@ const house = grid([
   "####BFFFFFFB####",
   "####BFFFFFFB####",
   "####BBBDBBBB####",
+  "################",
+  "################",
+  "################",
+  "################",
+  "################",
+  "################",
+]);
+
+const shed = grid([
+  "################",
+  "################",
+  "################",
+  "################",
+  "#####BBBBBB#####",
+  "#####BFFFFB#####",
+  "#####BFFFFB#####",
+  "#####BFFFFB#####",
+  "#####BBDBBB#####",
   "################",
   "################",
   "################",
@@ -161,6 +179,8 @@ fset(23, 18, T.wall); fset(24, 18, T.door); fset(25, 18, T.wall);
 for (let y = 19; y <= 33; y++) fset(24, y, T.path);
 for (let x = 5; x <= 44; x++) fset(x, 23, T.path);
 for (let y = 3; y <= 23; y++) fset(44, y, T.path);
+// a clearing for the chest with the OLD KEY, west end of the path
+for (const [x, y] of [[5, 24], [4, 24], [5, 25]]) fset(x, y, T.grass);
 // keep the paths walkable
 for (let i = 0; i < field.length; i++) if (field[i] === T.tree && (
   [[24, 19, 33], [44, 3, 23]].some(([x, a, b]) => i % FW === x && i / FW >= a && i / FW <= b + 1) ||
@@ -225,11 +245,13 @@ const project = {
     { name: "LEATHER", kind: "armor", power: 4, price: 40 },
     { name: "BUCKLER", kind: "shield", power: 3, price: 35, cant: [2] },
     { name: "IRON CAP", kind: "helmet", power: 2, price: 30, cant: [2] },
+    { name: "SWORD", kind: "weapon", power: 10, price: 150, cant: [2] },
   ].map((it) => ({ cant: [], ...it })),
   gold: 30,
   party: [{ name: "ARIN", cls: 0, level: 1, items: [0, 3] }, { name: "BRUNO", cls: 1, level: 1, items: [5] }, { name: "CORA", cls: 2, level: 1, items: [4] }],
   leveling: { first: 8, last: 20000 },
-  switches: ["talked to elder", "answered the field question", "likes the field", "house chest opened"],
+  switches: ["talked to elder", "answered the field question", "likes the field", "house chest opened",
+    "shed unlocked", "shed chest opened", "field chest opened"],
   variables: ["times talked to the kid"],
   start: { map: 0, x: 8, y: 8, dir: "down" },
   maps: [
@@ -283,6 +305,38 @@ const project = {
               { op: "text", text: "The secret: press start to open the menu!" }] },
           ],
         },
+        {
+          // a shop
+          x: 3, y: 2,
+          pages: [{ trigger: "talk", char: 1, script: [
+            { op: "text", text: "Welcome! Herbs and gear for the road." },
+            { op: "shop", items: [0, 1, 3, 4, 5, 6, 7] },
+            { op: "text", text: "Come again!" }] }],
+        },
+        {
+          // an inn
+          x: 14, y: 6,
+          pages: [{ trigger: "talk", char: 2, script: [
+            { op: "text", text: "Tired? Rest at my inn." },
+            { op: "inn", price: 6 },
+            { op: "text", text: "Good morning! Safe travels." }] }],
+        },
+        {
+          // a locked door: stepping on it without the key sends you back;
+          // the OLD KEY opens it (and is used up)
+          x: 12, y: 12,
+          pages: [
+            { trigger: "touch", char: null, script: [
+              { op: "text", text: "The shed is locked. They say the key was lost out in the field." },
+              { op: "move", who: "hero", path: ["down"] }] },
+            { icond: { item: 2 }, trigger: "touch", char: null, script: [
+              { op: "text", text: "The OLD KEY opens the door!" },
+              { op: "take", item: 2 },
+              { op: "switch", sw: 4, on: true },
+              { op: "warp", map: 3, x: 7, y: 7 }] },
+            { cond: { sw: 4, on: true }, trigger: "touch", char: null, script: [{ op: "warp", map: 3, x: 7, y: 7 }] },
+          ],
+        },
       ],
     },
     {
@@ -321,6 +375,14 @@ const project = {
         { x: 24, y: 18, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 0, x: 8, y: 13 }] }] },
         { x: 25, y: 22, pages: [{ trigger: "talk", char: null, script: [{ op: "text", text: "North: the village.\nEast and west: the wide world. Bigger maps scroll as you walk." }] }] },
         {
+          // the chest with the OLD KEY
+          x: 5, y: 24,
+          pages: [
+            { trigger: "talk", char: 6, script: [{ op: "give", item: 2 }, { op: "switch", sw: 6, on: true }] },
+            { cond: { sw: 6, on: true }, trigger: "talk", char: 7, script: [{ op: "text", text: "It's empty." }] },
+          ],
+        },
+        {
           // yes/no: each answer leads to a different page
           x: 30, y: 24,
           pages: [
@@ -331,6 +393,22 @@ const project = {
               { op: "text", text: "Oh. Well, keep exploring. It grows on you!" }] },
             { cond: { sw: 2, on: true }, trigger: "talk", char: 1, script: [
               { op: "text", text: "Me too! Bigger maps scroll as you walk." }] },
+          ],
+        },
+      ],
+    },
+    {
+      name: "shed",
+      w: 16, h: 15,
+      cells: shed,
+      battles: off(),
+      events: [
+        { x: 7, y: 8, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 0, x: 12, y: 13 }] }] },
+        {
+          x: 8, y: 5,
+          pages: [
+            { trigger: "talk", char: 6, script: [{ op: "give", item: 8 }, { op: "switch", sw: 5, on: true }] },
+            { cond: { sw: 5, on: true }, trigger: "talk", char: 7, script: [{ op: "text", text: "It's empty." }] },
           ],
         },
       ],

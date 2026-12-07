@@ -69,9 +69,10 @@ The user guide is `docs/GUIDE.md`.
 2. **Battles.** Done: Dragon Quest-style first-person battles, random
    encounters per map zone, enemy groups, fight/spell/run, XP, gold, level
    ups. Editors for the party, classes and growth, enemies, groups, spells,
-   zones. (Items in battle come with phase 4.)
-3. **Items and money.** Items, equipment, shops, inns, chests, "give item"
-   and "if has item" commands, a menu (status, items, equipment).
+   zones.
+3. **Items and money.** Done: items, equipment, shops, inns, chests, "give
+   item" / "take item" / gold steps, pages that need an item, items in
+   battle, and a menu (items, spells, equipment, status).
 4. **Music.** Import songs from nes-tracker save files (`.json`) as-is. The
    engine adopts the tracker's driver (same note/envelope data, so songs sound
    identical), adds multiple songs per ROM, play-once fanfares, and sound
