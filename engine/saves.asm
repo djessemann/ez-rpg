@@ -42,6 +42,117 @@ op_save:
   jsr run14
   jmp run_script
 
+; ---------------------------------------------------------------------
+; after losing a battle (from bt_lose, faded out, PPU off). Whatever was
+; running (a script, the battle) is dropped: the stack starts over and it
+; ends in main_loop.
+
+; GAME OVER was shown: load the log being played, or the title screen if
+; there isn't one
+lose_save:
+  ldx #$FF
+  txs
+  jsr lose_reset
+  ldx sv_cur
+  beq @title
+  dex
+  lda #CODE_BANK
+  jsr bankswitch
+  jsr sv_ok
+  bne @title
+  jsr sv_load
+  jsr go_saved
+  jsr show_map
+  jmp main_loop
+@title:
+  jmp RESET
+
+; wake up at the save spot (where the log being played was saved, or the
+; start) with everyone's HP and MP full and half the gold. Everything else
+; (levels, items, switches) is kept.
+lose_gold:
+  ldx #$FF
+  txs
+  jsr lose_reset
+  jsr heal_all
+  lda gold
+  ora gold+1
+  sta sv_t              ; 0: no gold to lose, so no line about it
+  lsr gold+1
+  ror gold
+  ldx sv_cur
+  beq @start
+  dex
+  lda #CODE_BANK
+  jsr bankswitch
+  jsr sv_ok
+  bne @start
+  ldy #SV_DATA          ; map, x, y, facing
+  lda (ptr),y
+  sta map_id
+  iny
+  lda (ptr),y
+  sta px
+  iny
+  lda (ptr),y
+  sta py
+  iny
+  lda (ptr),y
+  sta pdir
+  jsr go_saved
+  jmp @show
+@start:
+  jsr go_start
+@show:
+  jsr show_map
+  lda #<s_wake          ; "The party wakes up. / Half the gold is gone."
+  ldx #>s_wake
+  jsr bb_cs
+  lda sv_t
+  beq :+
+  jsr bb_nl
+  lda #<s_halfgold
+  ldx #>s_halfgold
+  jsr bb_str
+:
+  jsr say_buf
+  lda map_bank
+  jsr bankswitch
+  jsr close_box
+  jmp main_loop
+
+; what a battle or a script left behind. Also loads the map's tiles back
+; over the enemies' (PPU off).
+lose_reset:
+  lda #0
+  sta bt_on
+  sta box_open
+  sta yn_open
+  sta spr_hide
+  sta moving
+  sta step
+  sta t_nowait
+  lda #$FF
+  sta mv_ev
+  jmp load_chr
+
+; everyone's HP and MP full, even someone who's down
+heal_all:
+  ldx #14               ; (the MP arrays sit 12 bytes after the HP ones)
+@l:
+  lda pm_mhpl,x
+  sta pm_hpl,x
+  lda pm_mhph,x
+  sta pm_hph,x
+  dex
+  cpx #11
+  bne :+
+  ldx #2
+:
+  txa
+  bpl @l
+  rts
+
 .segment "CODE2"
 
 ; ---------------------------------------------------------------------
@@ -527,3 +638,7 @@ s_cont:  .byte "CONTINUE",0
 s_newg:  .byte "NEW GAME",0
 s_whichlog: .byte "Save in which log?",0
 s_saved: .byte "Saved in log ",0
+
+.segment "RODATA"
+s_wake:     .byte "The party wakes up.",0
+s_halfgold: .byte "Half the gold is gone.",0

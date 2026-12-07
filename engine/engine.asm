@@ -65,6 +65,8 @@ H_NITEMS   = HDR+133    ; number of items
 H_GOLD     = HDR+134    ; starting gold (16-bit)
 H_INV      = HDR+136    ; starting items, 3 x 8 (item + 1, 0 = none)
 H_TITLE    = HDR+160    ; the game's name, up to 24 characters, 0-ended
+H_LOSE     = HDR+185    ; after losing: 0 back to the last save, 1 wake up at
+                        ; the save spot with half the gold
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0
@@ -388,30 +390,12 @@ RESET:
   jsr bankswitch
   jsr title14           ; A = 1 if a log was loaded
   beq @new
-  lda map_id            ; continue where the log was saved
-  jsr load_map
-  lda px
-  cmp map_w
-  bcs @new              ; (the game changed since: start over)
-  lda py
-  cmp map_h
-  bcc @go
+  jsr go_saved          ; continue where the log was saved
+  jmp @go
 @new:
-  lda #0
-  jsr bankswitch
-  lda H_STARTX
-  sta px
-  lda H_STARTY
-  sta py
-  lda H_STARTDIR
-  sta pdir
-  lda H_STARTMAP
-  jsr load_map
+  jsr go_start
 @go:
-  jsr build_oam
-  jsr ppu_on
-  lda #1
-  jsr fade_to
+  jsr show_map
 
 main_loop:
   jsr wait_frame
@@ -421,6 +405,37 @@ main_loop:
   jsr update_scroll
   jsr build_oam
   jmp main_loop
+
+; PPU off: load the map map_id with the party at px, py. If that spot is
+; off the map (a log from before the game changed), the start instead.
+go_saved:
+  lda map_id
+  jsr load_map
+  lda px
+  cmp map_w
+  bcs go_start
+  lda py
+  cmp map_h
+  bcs go_start
+  rts
+; PPU off: the party at the game's start
+go_start:
+  lda #0
+  jsr bankswitch
+  lda H_STARTX
+  sta px
+  lda H_STARTY
+  sta py
+  lda H_STARTDIR
+  sta pdir
+  lda H_STARTMAP
+  jmp load_map
+; after go_saved / go_start: people, PPU on, fade in
+show_map:
+  jsr build_oam
+  jsr ppu_on
+  lda #1
+  jmp fade_to
 
 ; ---------------------------------------------------------------------
 ; NMI: OAM DMA, VRAM buffer flush, scroll. No game logic here.

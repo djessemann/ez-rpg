@@ -194,7 +194,7 @@ Every person or event has these settings:
     Give it to a king, a priest, or a glowing spot on the floor.
   - **+ start battle**: the party fights an enemy group (make enemies and
     groups in the enemies tab first). If they win or run away, the next steps happen. If everyone
-    falls, it's game over and the game goes back to the title screen. Good for bosses and
+    falls, what happens is the **after losing** setting in the game tab. Good for bosses and
     practice fights. (Random battles are set with the battles tool.)
   - Use **up**, **down** and **x** to reorder or remove steps.
 
@@ -458,7 +458,8 @@ works most of the time. HP stays down after a battle: heal with items,
 spells (SPELL in the menu) or an inn.
 After a win, anyone with enough XP levels up: the message says their new
 level and what went up, and their HP and MP rise by as much as the max.
-Losing shows GAME OVER; press A to start again.
+Losing ("All have fallen.") follows the **after losing** setting in the
+game tab.
 
 ---
 
@@ -489,6 +490,13 @@ takes or checks for it, change that event first.
 
 - **title**: your game's name. The title screen shows the first 24
   letters. It's also used for the file names.
+- **after losing**: what happens when everyone falls in battle.
+  - **wake up, lose half the gold** (like Dragon Quest): the party wakes up
+    where they last saved (or at the start) with full HP and MP and half
+    their gold. They keep their levels, items and everything else.
+  - **game over, back to the last save**: GAME OVER, then the game goes
+    back to the last save, and everything since then is lost. If they
+    never saved, it goes to the title screen.
 - **export**: tap **download .nes rom** to get your game file. The meters
   show how much space you've used.
 - **switches** and **counters**: rename them here.

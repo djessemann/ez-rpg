@@ -1672,6 +1672,9 @@ bt_end:
   lda #1
   jmp fade_to
 
+; Everyone fell. What happens next is the game's setting (H_LOSE): wake
+; up at the save spot with half the gold (lose_gold), or GAME OVER and
+; back to the last save (lose_save). Both are in saves.asm.
 bt_lose:
   jsr bb_clear
   lda #<s_allfall
@@ -1682,6 +1685,12 @@ bt_lose:
   lda #0
   jsr fade_to
   jsr ppu_off
+  lda #0
+  jsr bankswitch
+  lda H_LOSE
+  beq :+
+  jmp lose_gold
+:
   jsr bt_cls
   lda #14
   ldy #11
@@ -1703,7 +1712,10 @@ bt_lose:
   lda pad_new
   and #$90              ; A or Start
   beq @w
-  jmp RESET
+  lda #0
+  jsr fade_to
+  jsr ppu_off
+  jmp lose_save
 
 ; Member lu_k levels up as many times as their XP allows (top level 30):
 ; new stats from their class's table, "ARIN reaches level 2!" and what

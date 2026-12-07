@@ -444,8 +444,12 @@ Steps (Dec 7):
   something is saved) and NEW GAME; CONTINUE lists the logs (leader's name
   and level). The playtest keeps saves in the browser, with **erase
   saves**. Game over now goes back to the title screen.
-- Step 2: what happens after losing (game tab setting): back to the last
-  save, or back to where you last saved with half your gold.
+- Step 2 (done): what happens after losing, a game tab setting. **Wake
+  up, lose half the gold** (the default, like Dragon Quest): full HP and
+  MP at the save spot or the start, half the gold, everything else kept.
+  **Game over, back to the last save**: GAME OVER, then the last save (or
+  the title screen). Also: people no longer show through the text box,
+  the hero never blinks, and blinking is spread out between people.
 - Step 3: a **the end** step and an ending text screen; a **game over**
   step.
 - Step 4: drawing the title screen in the editor.

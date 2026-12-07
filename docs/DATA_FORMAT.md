@@ -56,7 +56,8 @@ of them together.
 | 134 | 2 | starting gold |
 | 136 | 24 | starting items: 8 per member, item + 1 (0 = none), packed to the front |
 | 160 | 25 | the game's name for the title screen: up to 24 ASCII characters, 0-ended |
-| 185 | 7 | (unused, 0) |
+| 185 | 1 | after losing: 0 GAME OVER and back to the last save, 1 wake up at the save spot with half the gold |
+| 186 | 6 | (unused, 0) |
 
 ## Background tiles (pattern table 0)
 
@@ -310,8 +311,8 @@ already down they hit the first enemy still standing. Each enemy hits a
 random member still standing, or, if it has a spell, casts it 1-3 turns in
 4. A defeated enemy's picture is erased. Winning
 (all enemies down) gives every member still standing the whole group's XP
-and the party its gold. Losing shows GAME OVER; A or Start restarts the
-game. `bt_on` is 1 during a battle. Code: `engine/battle.asm`.
+and the party its gold. Losing ("All have fallen.") does what header byte
+185 says (see "After losing"). `bt_on` is 1 during a battle. Code: `engine/battle.asm`.
 
 ## Items
 
@@ -404,7 +405,18 @@ party block is the engine's RAM from `pm_hpl` to `gold`, in that order. A
 log counts only if the marker, the checksum and the map (less than the map
 count) all check out. Saving clears the marker first and writes it last.
 
-**Title screen** (`title14`, bank 14, run at power-on and after game over):
+**After losing** (`lose_save` / `lose_gold` in `saves.asm`): whatever was
+running (the battle, a script) is dropped: the stack starts over, the map's
+tiles are loaded back and it ends in `main_loop`.
+- 0: GAME OVER (A or Start), then the log being played (`sv_cur`) is
+  loaded as if picked on the title screen. No log: the title screen.
+- 1: no GAME OVER. Everyone's HP and MP go to full (even someone who's
+  down), the gold is halved (rounded down), and the party appears where the
+  log being played was saved (map, x, y, facing from the log), or at the
+  start if there isn't one. Then "The party wakes up." and, if they had
+  gold, "Half the gold is gone." Levels, items, switches and counters stay.
+
+**Title screen** (`title14`, bank 14, run at power-on and after game over with no log):
 the game's name centered on row 10, then a menu at rows 16-19, columns
 10-21: CONTINUE (only if a log counts) and NEW GAME. CONTINUE lists the 3
 logs at rows 20-24, columns 3-28 ("LOG 1  ARIN      LV 3" or "LOG 2

@@ -1472,19 +1472,7 @@ inn14:
   jsr close_box
   lda #0
   jsr fade_to
-  ldx #14               ; full HP and MP (MP sits 12 bytes after HP)
-@full:
-  lda pm_mhpl,x
-  sta pm_hpl,x
-  lda pm_mhph,x
-  sta pm_hph,x
-  dex
-  cpx #11
-  bne :+
-  ldx #2
-:
-  txa
-  bpl @full
+  jsr heal_all          ; full HP and MP
   ldx #60
 :
   jsr wait_frame

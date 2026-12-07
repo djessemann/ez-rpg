@@ -135,7 +135,14 @@ async def main():
         print("playtest saves kept")
         await pg.click(".tabs button:has-text('game')")
         await pg.wait_for_timeout(800)
+        await pg.click("button:text-is('game over, back to the last save')")
+        await pg.wait_for_timeout(300)
+        lose = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).afterLosing")
+        assert lose == "save", f"after losing not saved: {lose}"
+        await pg.wait_for_selector("text=If they never saved")
         await pg.screenshot(path=str(OUT / "ui_game.png"), full_page=True)
+        await pg.click("button:text-is('wake up, lose half the gold')")
+        print("after losing ok")
         # party tab: rename a member, change a class's look
         await pg.click(".tabs button:has-text('party')")
         await pg.fill("input[aria-label='member 2 name']", "DAX")

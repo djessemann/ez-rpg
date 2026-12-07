@@ -79,8 +79,9 @@ test("damage shows in the status box and stays after the battle", () => {
   }
 });
 
-test("losing shows game over, then the title screen; NEW GAME starts again", () => {
+test("losing (back to the last save, never saved): game over, then the title screen", () => {
   const p = atTrainer();
+  p.afterLosing = "save";
   Object.assign(p.enemies[0], { hp: 999, atk: 255, def: 255, agi: 255 });
   const e = boot(p);
   e.press("a", 2, 120); e.press("a", 2, 20);

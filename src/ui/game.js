@@ -1,5 +1,5 @@
 // Game tab: title, saving and loading, space used, switches, and export.
-import { h, split } from "./dom.js";
+import { h, split, seg } from "./dom.js";
 import { buildRom, LIMITS } from "../core/export.js";
 import { newProject, switchName, counterName } from "../core/project.js";
 import { loadEngine } from "./play.js";
@@ -22,6 +22,14 @@ export function renderGameTab(root, app) {
 
   stage.append(h("h2", { style: "margin-top:0" }, "title"),
     h("input", { type: "text", value: p.title, onChange: (e) => { p.title = e.target.value.slice(0, 40) || p.title; commit(); } }));
+
+  // after losing
+  stage.append(h("h2", {}, "after losing"),
+    seg([["gold", "wake up, lose half the gold"], ["save", "game over, back to the last save"]], p.afterLosing ?? "gold",
+      (v) => { p.afterLosing = v; commit(); }),
+    h("p", { class: "hint" }, p.afterLosing === "save"
+      ? "When everyone falls: GAME OVER, then the game goes back to the last save. Everything since then is lost. If they never saved, it goes to the title screen."
+      : "When everyone falls, the party wakes up where they last saved (or at the start) with full HP and MP and half their gold. They keep their levels, items and everything else, like Dragon Quest."));
 
   // export + budget
   const status = h("div");

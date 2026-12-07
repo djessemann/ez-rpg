@@ -312,7 +312,8 @@ export function normalize(p) {
   p.gold ??= 0;
   for (const m of p.party) m.items ??= [];
   for (const it of p.items) it.cant ??= [];           // v11: gear
-  p.version = 11;
+  p.afterLosing ??= "gold";                           // v12: saves
+  p.version = 12;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

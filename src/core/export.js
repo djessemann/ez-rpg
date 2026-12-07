@@ -460,6 +460,8 @@ export function buildRom(project, engine) {
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable },
     { offset: 73, target: partyBlobs[1] }, { offset: 76, target: partyBlobs[2] });
   for (let i = 0; i < 16; i++) h[22 + i] = sprPal[i];
+  // after losing: 0 back to the last save, 1 wake up with half the gold
+  h[185] = p.afterLosing === "save" ? 0 : 1;
   // the game's name for the title screen (up to 24 characters, 0-ended)
   [...String(p.title ?? "").trim().slice(0, LIMITS.title)].forEach((ch, i) => {
     const c = ch.charCodeAt(0); h[160 + i] = c >= 0x20 && c < 0x7f ? c : 0x20;
