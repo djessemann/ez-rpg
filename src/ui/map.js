@@ -3,7 +3,7 @@
 import { h, select, seg, num, split } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS, mapLooks, zoneBlocks, ZONE_RATES } from "../core/export.js";
-import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel, newZone, noBattles } from "../core/project.js";
+import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel, newZone, noBattles, newChest } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 
 export function renderMapTab(root, app) {
@@ -361,8 +361,14 @@ function eventPanel(p, map, v, commit, rerender) {
           add({ trigger: "talk", char, script: [{ op: "text", text: "Hello!" }] });
         } }, "+ person"),
         h("button", { class: "btn sm", onClick: () => add({ trigger: "touch", char: null, script: [] }) }, "+ step-on trigger"),
-        h("button", { class: "btn sm", onClick: () => add({ trigger: "talk", char: null, script: [{ op: "text", text: "A sign." }] }) }, "+ sign")),
-      h("p", { class: "hint" }, "A person talks when you face them and press A. A step-on trigger runs when you walk onto it, like a doorway. A sign is invisible and talks when you press A facing it."));
+        h("button", { class: "btn sm", onClick: () => add({ trigger: "talk", char: null, script: [{ op: "text", text: "A sign." }] }) }, "+ sign"),
+        h("button", { class: "btn sm", onClick: () => {
+          if (map.events.length >= LIMITS.events) return alert(`A map can have up to ${LIMITS.events} people and events.`);
+          const err = newChest(p, map, v.cell.x, v.cell.y);
+          if (err) return alert(err);
+          v.event = map.events.length - 1; v.page = 0; commit();
+        } }, "+ chest")),
+      h("p", { class: "hint" }, "A person talks when you face them and press A. A step-on trigger runs when you walk onto it, like a doorway. A sign is invisible and talks when you press A facing it. A chest gives an item once, then stays open."));
     return box;
   }
 
@@ -409,7 +415,15 @@ function eventPanel(p, map, v, commit, rerender) {
       }),
       pg.vcond && counterSelect(p, pg.vcond.v, (n) => { pg.vcond.v = n; commit(); }),
       pg.vcond && num(pg.vcond.min, 0, 255, (n) => { pg.vcond.min = n; commit(); })),
-    pg.cond && pg.vcond ? h("p", { class: "hint" }, "Both have to be true.") : "");
+    h("div", { class: "row", style: "margin-top:6px" },
+      select([["none", "no item needed"], ["has", "when the party has"]], pg.icond ? "has" : "none", (val) => {
+        if (val === "none") delete pg.icond;
+        else if (!p.items.length) { alert("Make an item first (items tab)."); return rerender(); }
+        else pg.icond = { item: 0 };
+        commit();
+      }),
+      pg.icond && itemSelect(p, pg.icond.item, (n) => { pg.icond.item = n; commit(); }, "page item")),
+    [pg.cond, pg.vcond, pg.icond].filter(Boolean).length > 1 ? h("p", { class: "hint" }, "All of them have to be true.") : "");
 
   // trigger + look
   box.append(h("h2", {}, "starts when"),
@@ -450,6 +464,9 @@ function eventPanel(p, map, v, commit, rerender) {
     add("+ move person", () => ({ op: "move", who: "self", path: [] })),
     add("+ wait", () => ({ op: "wait", tenths: 10 })),
     add("+ fade", () => ({ op: "fade", dir: "out" })),
+    add("+ give item", () => itemStep(p, { op: "give", item: 0 })),
+    add("+ take item", () => itemStep(p, { op: "take", item: 0 })),
+    add("+ gold", () => ({ op: "gold", mode: "give", n: 10 })),
     add("+ start battle", () => {
       if (!p.enemies.length) { alert("Make an enemy in the enemies tab first."); return null; }
       if (!p.groups.length) newGroup(p, [0]);     // the first battle: a group of the first enemy
@@ -497,6 +514,20 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
         switchSelect(p, c.sw, (n) => { c.sw = n; commit(); })),
       h("p", { class: "hint" }, "No (or B) turns it off. Add a page that checks this switch to react to the answer."));
   }
+  if (c.op === "give" || c.op === "take") {
+    return h("div", { class: "cmd" }, head(c.op === "give" ? "give item" : "take item"),
+      h("div", { class: "row" }, itemSelect(p, c.item, (n) => { c.item = n; commit(); }, `${c.op} item`)),
+      h("p", { class: "hint" }, c.op === "give"
+        ? "Goes to the first member with room, and says who got it. If no one has room, it says so and the rest of the steps are skipped."
+        : "Takes it from whoever has it. If no one does, the rest of the steps are skipped."));
+  }
+  if (c.op === "gold") {
+    return h("div", { class: "cmd" }, head("gold"),
+      h("div", { class: "row" },
+        seg([["give", "give"], ["take", "take"]], c.mode, (m) => { c.mode = m; commit(); }),
+        num(c.n, 0, LIMITS.gold, (n) => { c.n = n; commit(); }), "gold"),
+      h("p", { class: "hint" }, c.mode === "give" ? "Says \"The party gets N gold.\"" : "Takes it quietly. If the party has less, the rest of the steps are skipped."));
+  }
   if (c.op === "wait") {
     return h("div", { class: "cmd" }, head("wait"),
       select([[5, "half a second"], [10, "1 second"], [20, "2 seconds"], [30, "3 seconds"], [50, "5 seconds"]], c.tenths,
@@ -537,6 +568,14 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
         num(c.n, 0, 255, (n) => { c.n = n; commit(); })));
   }
   return h("div", { class: "cmd" }, head(c.op));
+}
+
+function itemSelect(p, value, onChange, label) {
+  return select(p.items.map((it, i) => [i, it.name]), value, (val) => onChange(+val), { "aria-label": label });
+}
+function itemStep(p, c) {
+  if (!p.items.length) { alert("Make an item first (items tab)."); return null; }
+  return c;
 }
 
 function ensureCounter(p, n) {

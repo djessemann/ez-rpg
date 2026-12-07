@@ -46,7 +46,7 @@ test("the practice battle: win, get XP and gold, and the map comes back exactly"
   assert.equal(e.ram("bt_on"), 0);
   for (let i = 0; i < 2; i++) assert.equal(e.ram("in_hpl", i) + e.ram("in_hph", i), 0, "both enemies are down");
   for (let k = 0; k < 3; k++) if (e.ram("pm_hpl", k)) assert.equal(e.ram("pm_xpl", k), 8, "XP from both");
-  assert.equal(e.ram("gold"), 10);
+  assert.equal(e.ram("gold"), STARTER.gold + 10);
   e.frames(30);
   assert.deepEqual(vram(e, 0, 0x1000), chr, "map art is back");
   // the text box ("Good fight!") covers the bottom rows; compare the rest
@@ -91,7 +91,7 @@ test("RUN gets away (sometimes after a try or two) with no reward", () => {
   Object.assign(p.enemies[0], { atk: 1 });       // harmless, so the runs can't lose
   const e = boot(p);
   fight(e, (em) => (text(em, 25, 5, 3) === "RUN" ? "down" : "a"));
-  assert.equal(e.ram("gold"), 0);
+  assert.equal(e.ram("gold"), STARTER.gold);
   assert.equal(e.ram("pm_xpl", 0), 0);
   assert.equal(e.ram("in_hpl", 0), 14, "the enemies weren't hurt");
   assert.equal(e.ram("in_hpl", 1), 14);

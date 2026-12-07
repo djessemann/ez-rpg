@@ -16,7 +16,7 @@ You make a game by drawing it and filling in boxes. When you're done, ez-rpg
 turns it into a real NES game file (a `.nes` ROM). That file runs in any NES
 emulator, and on a real NES with a flash cart.
 
-The app has six tabs along the top:
+The app has seven tabs along the top:
 
 | tab | what it's for |
 |---|---|
@@ -24,6 +24,7 @@ The app has six tabs along the top:
 | **art** | draw map tiles and characters, choose colors |
 | **party** | name your 3 heroes, pick their classes, looks and stats |
 | **enemies** | draw enemies and give them stats |
+| **items** | healing and key items, starting gold and items |
 | **play** | play your game right now, on the page |
 | **game** | name your game, export it, save or open project files |
 
@@ -97,12 +98,17 @@ the **art** tab.
 
 **people + events** — Tap a spot on the map:
 
-- If it's empty, you can add one of three things:
+- If it's empty, you can add one of four things:
   - **+ person**: someone who talks when you face them and press A.
   - **+ step-on trigger**: something that happens when you walk onto that
     spot. Use these for doors and stairs.
   - **+ sign**: invisible, but talks when you face it and press A. Use these
     for signs, bookshelves, pots, anything you can "read" or "check."
+  - **+ chest**: gives an item once, then stays open and empty. It's a
+    normal event with two pages, and it makes its own switch to remember
+    it was opened. Pick the item in its "give item" step, or change it to
+    give gold instead. It uses the characters named "chest" and "open
+    chest" as its looks.
 - If something's already there, tap it to edit it.
 
 **battles** — Where enemies attack at random while you walk. Pick one:
@@ -159,10 +165,18 @@ Every person or event has these settings:
   - **+ fade**: fades the screen out to black, or back in. It stays dark
     through a "go to map" until you fade back in, which is how you make a
     scene change. If an event ends while dark, it fades back in by itself.
+  - **+ give item**: gives an item to the first member with room, and says
+    who got it ("ARIN gets HERB."). If no one has room, it says so and the
+    rest of the steps are skipped.
+  - **+ take item**: takes an item from whoever has it. If no one does, the
+    rest of the steps are skipped. Use it for keys that get used up.
+  - **+ gold**: gives gold ("The party gets 50 gold.") or takes it. Taking
+    more than the party has skips the rest of the steps, so you can make
+    someone ask for money.
   - **+ start battle**: the party fights an enemy group (make enemies and
     groups in the enemies tab first). If they win or run away, the next steps happen. If everyone
     falls, it's game over and the game starts again. Good for bosses and
-    practice fights. Random battles come later.
+    practice fights. (Random battles are set with the battles tool.)
   - Use **up**, **down** and **x** to reorder or remove steps.
 
 Tip: to find the x and y of a spot for "go to map," switch to that map and
@@ -182,13 +196,20 @@ Example: a guard blocks a bridge until you talk to the king.
   says nothing. Now the way is open.
 
 Use **+ page** to add one (it copies the current page so you can tweak it).
-Under **use this page** there are two settings:
+Under **use this page** there are three settings:
 
 - a switch: *no switch needed*, *when switch is on*, or *when switch is off*.
 - a counter: *no counter needed*, or *when counter is at least* a number.
+- an item: *no item needed*, or *when the party has* an item. Anyone in
+  the party can be carrying it.
 
-If you use both, both have to be true. A page with neither is always
-ready.
+If you use more than one, all of them have to be true. A page with none is
+always ready.
+
+Example: a locked door. Page 1: a door look, says "It's locked." Page 2
+(when the party has OLD KEY): says "The key fits!", then **take item**
+OLD KEY and **set switch** "door open". Page 3 (when switch "door open" is
+on): invisible, so you can walk through.
 
 ---
 
@@ -290,8 +311,13 @@ file you'd export, so what you see is what you get.
 | B | **B** | Z |
 | menu (Start) | **start** | Enter |
 
-Start opens a small menu. For now it has **STATUS**, which shows the
-leader's name. Levels and HP come with battles. B or Start closes it.
+Start opens the menu (B or Start backs out):
+
+- **ITEM**: pick whose items, then an item, then **USE**, **GIVE** or
+  **DROP**. Healing items ask who to use them on. Give moves an item to
+  someone with room. Key items can't be dropped.
+- **STATUS**: everyone's level, HP and MP (now / most), strength,
+  agility, defense and XP, and the party's gold.
 
 Your party of 3 walks in a line behind the leader. After a door they start
 stacked on the leader's spot and spread out as you walk.
@@ -400,6 +426,23 @@ Losing shows GAME OVER; press A to start again.
 
 ---
 
+## Items tab
+
+- **items**: up to 64. Each one has a name (up to 8 letters) and a kind:
+  - **heals HP** or **heals MP**: heals one member by about its power (a
+    random amount between 3/4 of it and all of it), then it's used up.
+    It can't help someone who's down.
+  - **key item**: can't be used up, dropped or sold. Events check for it
+    with "when the party has" on a page.
+  - **price**: what it costs in shops (shops come in a later step).
+- **starting gold**: what the party has when the game starts.
+- **starting items**: what each member carries at the start, up to 8 each.
+
+Deleting an item takes it out of the starting items. If an event gives,
+takes or checks for it, change that event first.
+
+---
+
 ## Game tab
 
 - **title**: your game's name. It's also used for the file names.
@@ -452,6 +495,9 @@ The NES is small. These are the current limits:
 | enemy groups | 64 |
 | enemies in a group | 4 small or 2 big, up to 3 different |
 | battle zones | 16 |
+| items | 64 |
+| items one member carries | 8 |
+| gold | 65535 |
 | groups one zone sends | 8 |
 | HP and MP | 999 |
 | top level | 30 |

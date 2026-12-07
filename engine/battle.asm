@@ -89,7 +89,7 @@ bt_tn:     .res 1       ; ... and how many slots
 bt_ord:    .res 7       ; who acts, in turn order: 0-2 members, 3+ enemies
 bt_spd:    .res 7
 bt_n:      .res 1       ; how many can act (3 + enemies)
-bt_buf:    .res 40      ; the message being built, 0-ended
+bt_buf:    .res 56      ; the message being built, 0-ended
 bt_brk:    .res 1       ; where its second line starts (0: one line)
 bt_e1:     .res 1       ; ... and where its first line ends
 bb_i:      .res 1
@@ -2636,7 +2636,7 @@ bb_clear:
 ; A = letter. Keeps A and X.
 bb_chr:
   ldy bb_i
-  cpy #39
+  cpy #55
   bcs :+
   sta bt_buf,y
   iny
@@ -2666,6 +2666,8 @@ bb_str:
 
 ; X = member: their name (header, bank 0)
 bb_name:
+  lda cur_bank          ; menus in the second engine bank call this:
+  pha                   ; put their bank back afterwards
   lda #0
   jsr bankswitch
   txa
@@ -2688,7 +2690,8 @@ bb_name:
   dey
   bne :-
 :
-  rts
+  pla
+  jmp bankswitch
 
 ; X = enemy: its name, and its letter if its kind repeats ("TOADCAP B")
 bb_enemy:

@@ -112,20 +112,24 @@ test("ask yes/no: no turns the switch off, and so does B", () => {
   assert.equal(sw4(e), 0, "B turned it off");
 });
 
-test("Start opens the pause menu; status shows the leader's name; B closes it all", () => {
+test("Start opens the pause menu; status shows the party; B closes it all", () => {
   const p = clone(STARTER);
   p.party[0].name = "Rin";
   const e = boot(p);
   e.frames(10);
   const before = e.fb.slice(), f0 = e.ram("frame");
   e.press("start", 2, 40);
-  assert.equal(e.ram("mn_n"), 1, "the pause menu is open");
-  e.press("a", 2, 40);                  // status
+  assert.equal(e.ram("mn_n"), 2, "the pause menu is open");
+  e.press("down", 2, 10);
+  e.press("a", 2, 90);                  // status
   const ppu = e.nes.ppu;
-  // the name is printed on screen row 3, from column 16
-  const nameTiles = [0, 1, 2].map((i) => ppu.vramMem[0x2000 + 3 * 32 + 16 + i]);
-  assert.deepEqual(nameTiles, [..."Rin"].map((c) => c.charCodeAt(0)));
-  e.press("b", 2, 40);                  // back to the menu
+  const row = (r, c, n) => String.fromCharCode(...ppu.vramMem.slice(0x2000 + r * 32 + c, 0x2000 + r * 32 + c + n));
+  // names on screen row 3, 9 columns apart from column 3; then level, HP...
+  assert.equal(row(3, 3, 24), "Rin      BRUNO    CORA  ");
+  assert.equal(row(4, 3, 24), "LV   1   LV   1   LV   1");
+  assert.equal(row(5, 3, 6), "HP  24");
+  assert.equal(row(14, 3, 7), "GOLD 30");
+  e.press("b", 2, 60);                  // back to the menu
   e.press("b", 2, 40);                  // close
   e.frames(10);
   sameStep(e, f0);

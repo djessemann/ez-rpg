@@ -390,6 +390,19 @@ Engine:
 Done when: the starter game has a shop, an inn, a chest, and a door that
 needs a key item.
 
+Steps (Dec 7):
+- Step 1 (done): items and gold. An **items** tab (heals HP, heals MP, key
+  item; power, price), starting gold and starting items; steps **give
+  item**, **take item**, **gold**; "when the party has" on pages; **+ chest**
+  (two pages and its own switch); the pause menu gets **ITEM** (use, give,
+  drop) and a full **STATUS** screen. The menus moved into a second engine
+  bank (bank 14) to make room. The sample house has a chest.
+- Step 2: equipment (weapon, armor, shield, helmet; which classes can use
+  it), an EQUIP screen, and battles use it.
+- Step 3: shops (buy and sell) and inns.
+- Step 4: items in battle (ITEM command) and healing spells outside battle.
+- Step 5: the sample game: a shop, an inn, and a door that needs a key.
+
 ---
 
 ## Phase 5: Saving, title, and endings

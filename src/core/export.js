@@ -30,6 +30,10 @@ export const LIMITS = {
   xp: 65535,          // most XP a member can have
   stat: 255,          // strength, agility, defense, attack
   reward: 9999,       // XP and gold one enemy gives
+  items: 64,
+  carry: 8,           // items one party member carries
+  gold: 65535,
+  price: 65535,
   enemies: 64,
   groups: 64,         // enemy groups (who you fight together)
   groupWidth: 4,      // room in a battle: a small enemy takes 1, a big one 2
@@ -49,8 +53,12 @@ export const LIMITS = {
 };
 
 export const DIRS = ["down", "up", "left", "right"];
-const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8, wait: 9, fade: 10, move: 11, battle: 12 };
+const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8, wait: 9, fade: 10, move: 11, battle: 12,
+  give: 13, take: 14, gold: 15 };
 const BANKS = 15;
+const CODE_BANK = 14;            // the engine's second bank: menu code, then the item table
+// item kinds -> the byte the engine reads
+export const ITEM_KINDS = ["key", "hp", "mp"];
 const BANK_SIZE = 0x4000;
 const BANK_DATA = 0x3fe0;        // last 32 bytes hold the reset stub
 const PIECE_BASE = 0x80;          // first BG tile slot for map art
@@ -258,11 +266,14 @@ export function encodeRow(cells) {
 
 function blob(name, bytes, refs = []) { return { name, bytes, refs }; }
 
-function pack(blobs) {
-  const used = new Array(BANKS).fill(0);
-  for (const b of blobs) {
+// `used` says how much of each bank is taken already (the engine's code in
+// its second bank). A blob with `pin` must go in that bank; those go first.
+function pack(blobs, used) {
+  const order = [...blobs.filter((b) => b.pin != null), ...blobs.filter((b) => b.pin == null)];
+  for (const b of order) {
     if (b.bytes.length > BANK_DATA) throw new Error(`${b.name} is too big for one bank (${b.bytes.length} bytes)`);
-    let bank = used.findIndex((u) => u + b.bytes.length <= BANK_DATA);
+    let bank = b.pin ?? used.findIndex((u) => u + b.bytes.length <= BANK_DATA);
+    if (b.pin != null && used[bank] + b.bytes.length > BANK_DATA) throw new Error(`The ${b.name} list is too big.`);
     if (bank < 0) throw new Error("The game is too big: all ROM banks are full.");
     b.bank = bank;
     b.addr = 0x8000 + used[bank];
@@ -324,7 +335,7 @@ export function buildRom(project, engine) {
   }
 
   const blobs = [];
-  const header = blob("header", new Array(130).fill(0));
+  const header = blob("header", new Array(160).fill(0));
   blobs.push(header);
   const bgBlob = blob("background tiles", Array.from(bg));
   const mtBlob = blob("tile table", mt);
@@ -421,6 +432,9 @@ export function buildRom(project, engine) {
         const script = compileScript(pg.script ?? [], p, `${ew}, page ${pi + 1}`, blobs, fail, events.length);
         refs.push({ offset: bytes.length, target: script });
         bytes.push(0, 0, 0);
+        const it = pg.icond ? pg.icond.item : 0xff;
+        if (pg.icond && !p.items?.[it]) fail(`${ew}: the item it checks for doesn't exist.`);
+        bytes.push(it);
       });
     });
     return blob(`map ${mi}`, bytes, refs);
@@ -436,7 +450,7 @@ export function buildRom(project, engine) {
   if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
   const xpNeed = xpTable(p);
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 10, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 11, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
   header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: partyBlobs[0] },
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable },
     { offset: 73, target: partyBlobs[1] }, { offset: 76, target: partyBlobs[2] });
@@ -453,6 +467,35 @@ export function buildRom(project, engine) {
     const xp = xpNeed[lv - 1];
     h[114 + k * 2] = xp & 255; h[115 + k * 2] = xp >> 8;
     h[120 + k] = m.cls;
+  });
+
+  // items: 16 bytes each [kind, power, price 16-bit, classes, 0, 0, name x9].
+  // The table always goes in the engine's second bank (the menus there
+  // read it without switching banks).
+  const items = p.items ?? [];
+  if (items.length > LIMITS.items) fail(`Too many items: ${items.length} of ${LIMITS.items}.`);
+  const itBytes = [];
+  items.forEach((it, i) => {
+    const kind = ITEM_KINDS.indexOf(it.kind);
+    if (kind < 0) fail(`The item "${it.name}" is an unknown kind.`);
+    const price = clampN(it.price, 0, LIMITS.price), name = asciiName(it.name || `item ${i + 1}`);
+    itBytes.push(kind, clampN(it.power, 0, LIMITS.power), price & 255, price >> 8, 0, 0, 0, ...name, ...new Array(9 - name.length).fill(0));
+  });
+  const itBlob = blob("items", itBytes.length ? itBytes : [0]);
+  itBlob.pin = CODE_BANK;
+  blobs.push(itBlob);
+  header.refs.push({ offset: 130, target: itBlob });
+  h[133] = items.length;
+  const gold = clampN(p.gold ?? 0, 0, LIMITS.gold);
+  h[134] = gold & 255; h[135] = gold >> 8;
+  // starting items: 8 per member, item + 1 (0 = none)
+  p.party.forEach((m, k) => {
+    const carry = m.items ?? [];
+    if (carry.length > LIMITS.carry) fail(`${m.name || `Member ${k + 1}`} starts with more than ${LIMITS.carry} items.`);
+    carry.forEach((id, s) => {
+      if (!items[id]) fail(`${m.name || `Member ${k + 1}`} starts with an item that doesn't exist.`);
+      h[136 + k * 8 + s] = id + 1;
+    });
   });
 
   // levels: XP needed for levels 1-30 (16-bit each), then each class's
@@ -565,7 +608,12 @@ export function buildRom(project, engine) {
   blobs.push(znBlob);
   header.refs.push({ offset: 127, target: znBlob });
 
-  const used = pack(blobs);
+  // the engine's second bank starts with the address its free space starts at
+  const cb = 16 + CODE_BANK * BANK_SIZE, codeLen = (engine[cb] | (engine[cb + 1] << 8)) - 0x8000;
+  if (codeLen < 2 || codeLen > BANK_DATA) fail("Engine ROM is broken (second bank).");
+  const start = new Array(BANKS).fill(0);
+  start[CODE_BANK] = codeLen;
+  const used = pack(blobs, start.slice());
 
   // write into a copy of the engine ROM
   const rom = new Uint8Array(engine);
@@ -573,17 +621,17 @@ export function buildRom(project, engine) {
   const stub = engine.slice(fixed + BANK_SIZE - 32, fixed + BANK_SIZE);
   for (let bank = 0; bank < BANKS; bank++) {
     const base = 16 + bank * BANK_SIZE;
-    rom.fill(0xff, base, base + BANK_SIZE);
+    rom.fill(0xff, base + start[bank], base + BANK_SIZE);
     rom.set(stub, base + BANK_SIZE - 32);
   }
   for (const b of blobs) rom.set(b.bytes, 16 + b.bank * BANK_SIZE + (b.addr - 0x8000));
 
-  const total = used.reduce((a, b) => a + b, 0);
+  const total = used.reduce((a, b) => a + b, 0) - codeLen;
   return {
     rom,
     report: {
       bytesUsed: total,
-      bytesFree: BANKS * BANK_DATA - total,
+      bytesFree: BANKS * BANK_DATA - codeLen - total,
       pieces: pieceSlots.size,
       piecesMax: LIMITS.pieces,
       problems,
@@ -636,6 +684,12 @@ function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
     } else if (c.op === "battle") {
       if (!p.groups?.[c.group]) fail(`${where}: "start battle" uses an enemy group that doesn't exist.`);
       bytes.push(OP.battle, c.group);
+    } else if (c.op === "give" || c.op === "take") {
+      if (!p.items?.[c.item]) fail(`${where}: "${c.op} item" uses an item that doesn't exist.`);
+      bytes.push(OP[c.op], c.item);
+    } else if (c.op === "gold") {
+      const n = clampN(c.n, 0, LIMITS.gold);
+      bytes.push(OP.gold, c.mode === "take" ? 1 : 0, n & 255, n >> 8);
     } else if (c.op === "var") {
       if (c.v < 0 || c.v >= LIMITS.variables) fail(`${where}: counter ${c.v + 1} doesn't exist.`);
       const op = { set: OP.vset, add: OP.vadd, sub: OP.vsub }[c.mode];

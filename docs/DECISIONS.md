@@ -21,6 +21,11 @@ Build order and phase details: `docs/BUILD_PLAN.md`.
   assembles code. This is what makes "outputs ROMs with no code" possible.
 - Mapper: MMC1 SNROM (256KB PRG, CHR-RAM, battery RAM), the same setup as
   DQ2-4 and FF1. Battery RAM is reserved for in-game saves later.
+- **Second engine bank (Dec 7):** the fixed bank (16KB) was filling up, so
+  bank 14 also holds engine code: the menus (pause menu, items, status;
+  later equipment, shops, inns). The item table always goes in bank 14 next
+  to that code. Battle code stays in the fixed bank. Music will need room
+  of its own later (phase 6).
 - Events are RPG Maker-style **pages** with switch conditions (last true page
   wins) instead of nested if/else. That's easier to use and simpler for the engine.
 

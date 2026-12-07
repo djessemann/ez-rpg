@@ -186,6 +186,19 @@ async def main():
         assert z["rate"] == 3 and z["groups"][-1] == 3, f"zone not saved: {z}"
         await pg.screenshot(path=str(OUT / "ui_enemies.png"), full_page=True)
         print("enemies tab ok")
+        # items tab: add an item, starting gold, give BRUNO a starting item
+        await pg.click(".tabs button:has-text('items')")
+        await pg.click("button:has-text('+ new item')")
+        await pg.fill("input[aria-label='item 4 name']", "ELIXIR")
+        await pg.press("input[aria-label='item 4 name']", "Enter")
+        await pg.fill(".side input.num >> nth=0", "120")
+        await pg.press(".side input.num >> nth=0", "Enter")
+        await pg.select_option("select[aria-label='add item to member 2']", "3")
+        await pg.wait_for_timeout(500)
+        got = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.items[3].name, p.gold, p.party[1].items]; })()")
+        assert got == ["ELIXIR", 120, [3]], f"items tab not saved: {got}"
+        await pg.screenshot(path=str(OUT / "ui_items.png"), full_page=True)
+        print("items tab ok")
         # big map: zoom, and a second finger cancels the stroke and pans
         await pg.click(".tabs button:has-text('map')")
         await pg.click("text=paint")
@@ -206,6 +219,17 @@ async def main():
         await pg.wait_for_timeout(400)
         assert await pg.evaluate(grid0) == 0, "undo didn't restore the battle square"
         print("battles tool ok")
+        # a chest on the field
+        await pg.click("button:text-is('people + events')")
+        n0 = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).maps[2].events.length")
+        cell = bb["width"] / 48
+        await pg.mouse.click(bb["x"] + cell * 3.5, bb["y"] + cell * 3.5)
+        await pg.click("button:has-text('+ chest')")
+        await pg.wait_for_timeout(400)
+        ev = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).maps[2].events.at(-1)")
+        assert len(ev["pages"]) == 2 and ev["pages"][0]["script"][0]["op"] == "give", f"chest not made: {ev}"
+        await pg.screenshot(path=str(OUT / "ui_chest.png"), full_page=True)
+        print("chest ok")
         await pg.click("button:text-is('paint')")
         width = lambda: pg.evaluate("document.querySelector('canvas.mapcv').getBoundingClientRect().width")
         w0 = await width()

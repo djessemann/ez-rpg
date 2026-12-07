@@ -178,6 +178,44 @@ export function removeGroup(p, i) {
   return null;
 }
 
+// ---------- items ----------
+
+export function newItem(p) {
+  if (p.items.length >= LIMITS.items) return `A game can have up to ${LIMITS.items} items.`;
+  p.items.push({ name: `ITEM${p.items.length + 1}`.slice(0, LIMITS.name), kind: "hp", power: 20, price: 10 });
+  return null;
+}
+
+// Deleting an item takes it out of the party's starting items. Steps that
+// give or take it, and pages that check for it, block the delete.
+export function removeItem(p, i) {
+  let used = false;
+  eachCommand(p, (c) => { if ((c.op === "give" || c.op === "take") && c.item === i) used = true; });
+  eachPage(p, (pg) => { if (pg.icond?.item === i) used = true; });
+  if (used) return "An event gives, takes or checks for this item. Change it first (map tab).";
+  p.items.splice(i, 1);
+  for (const m of p.party) m.items = m.items.filter((id) => id !== i).map((id) => (id > i ? id - 1 : id));
+  eachCommand(p, (c) => { if ((c.op === "give" || c.op === "take") && c.item > i) c.item--; });
+  eachPage(p, (pg) => { if (pg.icond?.item > i) pg.icond.item--; });
+  return null;
+}
+
+// A chest: talk to it to get the item once. It turns on its own switch
+// (made here) and then shows its open look and is empty. Looks are the
+// characters named "chest" and "open chest", if the game has them.
+export function newChest(p, map, x, y) {
+  if (p.switches.length >= LIMITS.switches) return `A game can have up to ${LIMITS.switches} switches, and a chest needs one.`;
+  if (!p.items.length) return "Make an item first (items tab).";
+  const sw = p.switches.length;
+  p.switches.push(`${map.name} chest ${x},${y} opened`.slice(0, 32));
+  const look = (name) => { const i = p.chars.findIndex((c) => c.name === name); return i > 0 ? i : null; };
+  map.events.push({ x, y, pages: [
+    { trigger: "talk", char: look("chest"), script: [{ op: "give", item: 0 }, { op: "switch", sw, on: true }] },
+    { cond: { sw, on: true }, trigger: "talk", char: look("open chest"), script: [{ op: "text", text: "It's empty." }] },
+  ] });
+  return null;
+}
+
 // ---------- battle zones ----------
 
 export function newZone(p) {
@@ -267,7 +305,10 @@ export function normalize(p) {
   for (let k = p.party.length; k < PARTY_SIZE; k++) p.party.push({ name: names[k], cls: 0 });
   p.party.length = PARTY_SIZE;
   for (const m of p.party) m.level ??= 1;
-  p.version = 9;
+  p.items ??= [];                                     // v10: items and gold
+  p.gold ??= 0;
+  for (const m of p.party) m.items ??= [];
+  p.version = 10;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

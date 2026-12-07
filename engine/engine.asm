@@ -60,6 +60,10 @@ H_XP       = HDR+114    ; starting XP, 3 x 16-bit
 H_CLASS    = HDR+120    ; each member's class
 H_SPELLS   = HDR+123    ; far ptr: spell table (12 bytes each), then classes' spell lists
 H_ZONES    = HDR+127    ; far ptr: battle zones, then each map's zone setting
+H_ITEMS    = HDR+130    ; far ptr: item table (16 bytes each)
+H_NITEMS   = HDR+133    ; number of items
+H_GOLD     = HDR+134    ; starting gold (16-bit)
+H_INV      = HDR+136    ; starting items, 3 x 8 (item + 1, 0 = none)
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0
@@ -93,8 +97,11 @@ OP_WAIT   = 9
 OP_FADE   = 10
 OP_MOVE   = 11
 OP_BATTLE = 12
-OP_COUNT  = 13
-PAGE_SIZE = 9           ; switch, value, variable, at least, trigger, slot, script ptr
+OP_GIVE   = 13
+OP_TAKE   = 14
+OP_GOLD   = 15
+OP_COUNT  = 16
+PAGE_SIZE = 10          ; switch, value, variable, at least, trigger, slot, script ptr, item
 
 ; text control codes
 TC_END    = $00
@@ -338,6 +345,7 @@ RESET:
   jsr load_chr
   jsr load_metatiles
   jsr party_init
+  jsr items_init
   lda #$FF
   sta mv_ev
 
@@ -835,12 +843,12 @@ load_map:
   sta ev_dir,x
   ldy #2
   lda (ptr),y           ; page count
+  asl a
   sta tmp1
   asl a
   asl a
-  asl a
   clc
-  adc tmp1              ; x9 (PAGE_SIZE)
+  adc tmp1              ; x10 (PAGE_SIZE)
   clc
   adc #3
   clc
@@ -1843,7 +1851,7 @@ eval_events:
   iny
   lda (ptr),y           ; condition variable, $FF = none
   cmp #$FF
-  beq @take
+  beq @item
   stx tmp3
   tax
   lda vars,x
@@ -1851,6 +1859,18 @@ eval_events:
   iny
   cmp (ptr),y           ; variable >= wanted?
   bcc @no
+@item:
+  lda tmp2
+  clc
+  adc #9
+  tay
+  lda (ptr),y           ; condition item (the party has it), $FF = none
+  cmp #$FF
+  beq @take
+  stx tmp3
+  jsr inv_find
+  ldx tmp3
+  bcs @no
 @take:
   lda tmp2
   clc
@@ -3443,38 +3463,6 @@ wait_ab:
   beq wait_ab
   rts
 
-; Start: a small menu at the top left. STATUS shows the hero's name for now
-; (the party's levels and HP come with battles). B or Start closes it.
-pause_menu:
-  ldx #WIN_PAUSE
-  jsr win_open
-  lda #<str_status
-  ldx #>str_status
-  ldy #0
-  jsr win_item
-@menu:
-  lda #1
-  sta mn_n
-  sta mn_cancel
-  jsr menu_run
-  cmp #$FF
-  beq @close
-  ldx #WIN_STATUS
-  jsr win_open
-  lda #0
-  jsr bankswitch
-  lda #<H_NAME
-  ldx #>H_NAME
-  ldy #0
-  jsr win_item
-  jsr wait_ab
-  jsr win_close
-  ldx #WIN_PAUSE
-  jsr win_set
-  jmp @menu
-@close:
-  jmp win_close
-
 mn_on:
   lda #T_CURSOR
   bne mn_put
@@ -3502,13 +3490,16 @@ WIN_PAUSE  = 4
 WIN_STATUS = 8
 win_tbl:  .byte 14, 17, 22, 29    ; yes/no, just above the text box
           .byte 2, 5, 2, 11       ; pause menu
-          .byte 2, 7, 14, 29      ; status
-str_status: .byte "STATUS", 0
+          .byte 2, 15, 2, 29      ; status: the whole party
+          .byte 2, 7, 12, 23      ; whose (3 names)
+          .byte 8, 17, 12, 25     ; a member's items (8)
+          .byte 8, 13, 2, 11      ; use / give / drop
 str_yes:  .byte "YES", 0
 str_no:   .byte "NO", 0
 op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
           .word op_vset-1, op_vadd-1, op_vsub-1, op_ask-1
           .word op_wait-1, op_fade-1, op_move-1, op_battle-1
+          .word op_give-1, op_take-1, op_gold-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80
@@ -3532,4 +3523,12 @@ reset_stub:
 .segment "VECTORS"
   .word NMI, reset_stub, IRQ
 
+CODE_BANK = 14          ; the second engine bank (menus), see items.asm
+.segment "CODE2"
+  .word code2_end       ; where bank 14's free space starts (the web app reads this)
+
 .include "battle.asm"
+.include "items.asm"
+
+.segment "CODE2"
+code2_end:

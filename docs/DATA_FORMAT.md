@@ -1,11 +1,18 @@
-# ROM data format (v4)
+# ROM data format (v11)
 
 What `src/core/export.js` writes into PRG banks 0-14 and what
-`engine/engine.asm` reads. Change all three together.
+`engine/engine.asm` (with `battle.asm` and `items.asm`) reads. Change all
+of them together.
 
 ## Banks
 
 - Banks 0-14: data, mapped at `$8000`. Usable: `$8000-$BFDF` (16352 bytes).
+- Bank 14 starts with more engine code (the menus, segment `CODE2`). Its
+  first 2 bytes are the address where its free space begins; the exporter
+  puts the **item table** there first (always in bank 14, so the menu code
+  can read it without switching banks), then other data like any bank.
+  Menu code in bank 14 only calls fixed-bank routines that leave bank 14
+  selected (see the top of `items.asm`).
 - The last 32 bytes of every data bank are a copy of the engine's reset stub
   and vectors (from the end of bank 15), so the console boots no matter which
   bank MMC1 maps at power-on.
@@ -18,7 +25,7 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | offset | size | meaning |
 |---|---|---|
 | 0 | 4 | `"EZRP"` |
-| 4 | 1 | format version (10) |
+| 4 | 1 | format version (11) |
 | 5 | 1 | map count |
 | 6 | 1 | start map |
 | 7 | 1 | start x |
@@ -44,6 +51,10 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | 123 | 3 | far ptr: spells |
 | 126 | 1 | number of spells |
 | 127 | 3 | far ptr: battle zones |
+| 130 | 3 | far ptr: item table (always bank 14) |
+| 133 | 1 | number of items |
+| 134 | 2 | starting gold |
+| 136 | 24 | starting items: 8 per member, item + 1 (0 = none), packed to the front |
 
 ## Background tiles (pattern table 0)
 
@@ -137,7 +148,7 @@ any map, are stored once and pointed to many times.
 - Camera = hero - 112 px horizontally and vertically, clamped to the map.
   The NMI only takes a new scroll together with the VRAM writes for it.
 
-**Event:** x, y, page count, then per page 9 bytes:
+**Event:** x, y, page count, then per page 10 bytes:
 
 | byte | meaning |
 |---|---|
@@ -148,6 +159,7 @@ any map, are stored once and pointed to many times.
 | 4 | trigger: 0 talk (press A facing it), 1 touch (step on it) |
 | 5 | sprite slot (3-7), `$FF` = invisible |
 | 6-8 | far ptr: script |
+| 9 | condition item (the party has it, anyone carrying it), `$FF` = none |
 
 The active page is the **last** page whose conditions all hold. Visible events
 block movement; invisible ones don't.
@@ -169,6 +181,9 @@ block movement; invisible ones don't.
 | `$0A` | 2 | fade: 0 out to black, 1 back in (4 steps of 4 frames) |
 | `$0B` | 3+n | move: who (`$FF` hero, `$FE` the event running the script, else an event number on this map), step count n (max 16), then n directions (0 down, 1 up, 2 left, 3 right) |
 | `$0C` | 2 | start battle: enemy group number. Returns after a win or running away; a loss ends at the game-over screen |
+| `$0D` | 2 | give item: to the first member with room, shows "ARIN gets HERB."; if no one has room, shows "No room for HERB." and the script ends |
+| `$0E` | 2 | take item: from the first slot holding it; if no one has it, the script ends (silently) |
+| `$0F` | 4 | gold: 0 give / 1 take, amount (16-bit). Giving shows "The party gets N gold." (stops at 65535); taking is silent, and ends the script if there isn't enough |
 
 Fading darkens every color one brightness row per step (`$x0-$xC` minus
 `$10`, black below that), so the level (`fade_lv`) also applies to the
@@ -276,6 +291,27 @@ random member still standing, or, if it has a spell, casts it 1-3 turns in
 and the party its gold. Losing shows GAME OVER; A or Start restarts the
 game. `bt_on` is 1 during a battle. Code: `engine/battle.asm`.
 
+## Items
+
+**Item table** (always in bank 14): 16 bytes per item: kind (0 key item,
+1 heals HP, 2 heals MP), power, price (16-bit), classes (reserved for
+equipment), 2 unused, name (9: up to 8 ASCII characters, 0-ended).
+
+**In RAM:** `inv`, 24 bytes: 8 per member, item + 1 (0 = empty), always
+packed to the front (dropping one moves the later ones up). Bit 7 is kept
+for "equipped". `gold` is 16-bit. Both start from the header.
+
+**Using items** (pause menu, ITEM): a healing item heals power minus a
+random part up to power/4, up to the max, and is used up. It does nothing
+to someone who is down (and isn't used up then). Key items can't be used
+or dropped. Messages are built in `bt_buf` and shown in the text box.
+
+**Pause menu** windows (screen tiles): menu 2-5 x 2-11 (ITEM, STATUS);
+whose 2-7 x 12-23; a member's items 8-17 x 12-25; USE / GIVE / DROP 8-13
+x 2-11; status 2-15 x 2-29. None of the windows that are open together
+overlap, so closing one puts the map back without hurting the others.
+Sprites are hidden while the menu is open (they'd draw over the windows).
+
 ## Text
 
 ASCII `$20-$7E`. `$0A` new line, `$0C` new page (waits for A/B, clears the
@@ -299,7 +335,10 @@ returns the choice, or `$FF` if B backs out.
 |---|---|---|---|
 | 0 | 14-17 | 22-29 | yes/no, just above the text box |
 | 4 | 2-5 | 2-11 | pause menu (Start) |
-| 8 | 2-7 | 14-29 | status |
+| 8 | 2-15 | 2-29 | status (the whole party) |
+| 12 | 2-7 | 12-23 | whose items (3 names) |
+| 16 | 8-17 | 12-25 | a member's items |
+| 20 | 8-13 | 2-11 | use / give / drop |
 
 (The window number is its offset in `win_tbl`.) In menus, B and Start both
 back out when backing out is allowed.

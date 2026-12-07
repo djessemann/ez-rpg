@@ -57,6 +57,12 @@ const mage = frames("art/starter/mage.txt");
 const toadcap = frames("art/starter/toadcap.txt").toadcap;
 const batling = frames("art/starter/batling.txt").batling;
 const ogre = frames("art/starter/ogre.txt").ogre;
+const chest = frames("art/starter/chest.txt");
+// a thing that looks the same from every side (chests)
+const still = (name, pal, rows) => {
+  const f = [join(rows), join(rows)];
+  return { name, pal, frames: { down: f, up: f, left: f, right: f } };
+};
 
 // villager: same body, black hair instead of the helmet
 const hairRows = { down_0: 4, up_0: 8, right_0: 4, right_1: 4 };
@@ -76,6 +82,8 @@ const chars = [
   character("sister", 3, villager),
   character("soldier", 1, soldier),
   character("mage", 3, mage),
+  still("chest", 1, chest.closed),
+  still("open chest", 1, chest.open),
 ];
 
 // ---- maps ----
@@ -168,7 +176,7 @@ const off = () => ({ mode: "off", zone: 0, grid: new Array(256).fill(-1) });
 
 const project = {
   format: "ez-rpg",
-  version: 9,
+  version: 10,
   title: "my rpg",
   palettes: {
     bg: [[0x0f, 0x00, 0x10, 0x30], [0x0f, 0x09, 0x1a, 0x29], [0x0f, 0x01, 0x11, 0x21], [0x0f, 0x07, 0x17, 0x37]],
@@ -208,9 +216,15 @@ const project = {
     { name: "meadow", rate: 2, groups: [1, 2] },
     { name: "wilds", rate: 3, groups: [3, 4, 5] },
   ],
-  party: [{ name: "ARIN", cls: 0, level: 1 }, { name: "BRUNO", cls: 1, level: 1 }, { name: "CORA", cls: 2, level: 1 }],
+  items: [
+    { name: "HERB", kind: "hp", power: 25, price: 8 },
+    { name: "MANA NUT", kind: "mp", power: 12, price: 20 },
+    { name: "OLD KEY", kind: "key", power: 0, price: 0 },
+  ],
+  gold: 30,
+  party: [{ name: "ARIN", cls: 0, level: 1, items: [0] }, { name: "BRUNO", cls: 1, level: 1, items: [] }, { name: "CORA", cls: 2, level: 1, items: [] }],
   leveling: { first: 8, last: 20000 },
-  switches: ["talked to elder", "answered the field question", "likes the field"],
+  switches: ["talked to elder", "answered the field question", "likes the field", "house chest opened"],
   variables: ["times talked to the kid"],
   start: { map: 0, x: 8, y: 8, dir: "down" },
   maps: [
@@ -277,6 +291,14 @@ const project = {
           { op: "text", text: "Oh, hello! Let me tidy up a bit." },
           { op: "move", who: "self", path: ["left", "left", "right", "right"] },
           { op: "text", text: "There. Make yourself at home." }] }] },
+        {
+          // a chest: gives its item once, then stays open
+          x: 5, y: 3,
+          pages: [
+            { trigger: "talk", char: 6, script: [{ op: "give", item: 1 }, { op: "switch", sw: 3, on: true }] },
+            { cond: { sw: 3, on: true }, trigger: "talk", char: 7, script: [{ op: "text", text: "It's empty." }] },
+          ],
+        },
       ],
     },
     {
