@@ -149,8 +149,8 @@ Every person or event has these settings:
   - **+ fade**: fades the screen out to black, or back in. It stays dark
     through a "go to map" until you fade back in, which is how you make a
     scene change. If an event ends while dark, it fades back in by itself.
-  - **+ start battle**: the party fights an enemy (make one in the enemies
-    tab first). If they win or run away, the next steps happen. If everyone
+  - **+ start battle**: the party fights an enemy group (make enemies and
+    groups in the enemies tab first). If they win or run away, the next steps happen. If everyone
     falls, it's game over and the game starts again. Good for bosses and
     practice fights. Random battles come later.
   - Use **up**, **down** and **x** to reorder or remove steps.
@@ -324,11 +324,24 @@ Enemies are what your party fights.
 - The hint under the size says how many 8x8 picture pieces it uses. Empty
   and repeated pieces are free.
 
+### Enemy groups
+
+A battle is against a group, not a single enemy. Groups are listed under
+the enemy you're editing.
+
+- **+ group** makes a group with the enemy you're editing.
+- **+ add enemy** puts another enemy in. A group fits 4 small or 2 big
+  enemies (or 1 big and 2 small), of up to 3 different kinds. "room" shows
+  how full it is.
+- Tap an enemy in the group to take it out.
+- The black strip shows how they'll stand in battle.
+
 ### Battles
 
-The screen shows each member's HP, MP and level at the top, the enemy in
-the middle, and messages at the bottom. Each member picks **FIGHT** or
-**RUN**. Then everyone acts, fastest (highest agility) first. Running away
+The screen shows each member's HP, MP and level at the top, the enemies in
+the middle, and messages at the bottom. Each member picks **FIGHT** (then
+which enemy, if there's more than one; B goes back) or **RUN**. When the
+same enemy appears twice, they're called A and B. Then everyone acts, fastest (highest agility) first. Running away
 works most of the time. HP stays down after a battle (inns come later).
 Losing shows GAME OVER; press A to start again.
 
@@ -383,6 +396,8 @@ The NES is small. These are the current limits:
 | party members | always 3 |
 | enemies | 64 |
 | enemy picture | 48x48 (small) or 80x80 (big) |
+| enemy groups | 64 |
+| enemies in a group | 4 small or 2 big, up to 3 different |
 | HP and MP | 999 |
 | strength, agility, defense, attack | 255 |
 | XP and gold one enemy gives | 9999 |

@@ -2,7 +2,7 @@
 import { h, select, seg, num, split } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS, mapLooks } from "../core/export.js";
-import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar } from "../core/project.js";
+import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 
 export function renderMapTab(root, app) {
@@ -373,7 +373,8 @@ function eventPanel(p, map, v, commit, rerender) {
     add("+ fade", () => ({ op: "fade", dir: "out" })),
     add("+ start battle", () => {
       if (!p.enemies.length) { alert("Make an enemy in the enemies tab first."); return null; }
-      return { op: "battle", enemy: 0 };
+      if (!p.groups.length) newGroup(p, [0]);     // the first battle: a group of the first enemy
+      return { op: "battle", group: 0 };
     })),
     full ? h("p", { class: "hint" }, `A page can have ${LIMITS.steps} steps.`) : "");
   return box;
@@ -446,8 +447,8 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
   if (c.op === "battle") {
     return h("div", { class: "cmd" }, head("start battle"),
       h("div", { class: "row" }, "against",
-        select(p.enemies.map((e, k) => [k, e.name]), c.enemy, (val) => { c.enemy = +val; commit(); })),
-      h("p", { class: "hint" }, "If the party wins (or runs away), the next steps happen. If everyone falls, it's game over and the game starts again."));
+        select(p.groups.map((g, k) => [k, `group ${k + 1}: ${groupLabel(p, g)}`]), c.group, (val) => { c.group = +val; commit(); })),
+      h("p", { class: "hint" }, "Make and change groups in the enemies tab. If the party wins (or runs away), the next steps happen. If everyone falls, it's game over and the game starts again."));
   }
   if (c.op === "var") {
     return h("div", { class: "cmd" }, head("change counter"),

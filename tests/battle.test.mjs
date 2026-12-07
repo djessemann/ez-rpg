@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Emu, engineBytes } from "./emu.mjs";
-import { buildRom, enemyPieces, LIMITS } from "../src/core/export.js";
+import { buildRom, enemyPieces, groupProblem, LIMITS } from "../src/core/export.js";
 import { STARTER } from "../src/core/starter.js";
-import { clone, newEnemy, removeEnemy, resizeEnemy } from "../src/core/project.js";
+import { clone, newEnemy, removeEnemy, resizeEnemy, newGroup, removeGroup, groupLabel, normalize } from "../src/core/project.js";
 
 const boot = (p) => { const e = new Emu(buildRom(p, engineBytes()).rom); e.frames(40); return e; };
 // face the practice-battle soldier (village 5,12) from above
@@ -30,16 +30,16 @@ test("the practice battle: win, get XP and gold, and the map comes back exactly"
   const map = vram(e, 0x2000, 0x400), chr = vram(e, 0, 0x1000);
   e.press("a", 2, 120); e.press("a", 2, 20);
   let appeared = false;
-  for (let i = 0; i < 150; i++) { e.frames(1); appeared ||= /TOADCAP appears!/.test(text(e, 21, 3, 26)); }
-  assert.ok(appeared, "TOADCAP appears!");
+  for (let i = 0; i < 150; i++) { e.frames(1); appeared ||= /TOADCAP A appears!/.test(text(e, 21, 3, 26)); }
+  assert.ok(appeared, "TOADCAP A appears!");
   assert.equal(e.ram("bt_on"), 1, "a battle started");
   assert.equal(text(e, 3, 2, 4), "ARIN", "status box shows the leader");
   assert.equal(text(e, 4, 2, 2), "HP");
   for (let i = 0; i < 400 && e.ram("bt_on"); i++) e.press("a", 2, 30);
   assert.equal(e.ram("bt_on"), 0);
-  assert.equal(e.ram("en_rec", 0) + e.ram("en_rec", 1), 0, "the enemy's HP is 0");
-  for (let k = 0; k < 3; k++) if (e.ram("pm_hpl", k)) assert.equal(e.ram("pm_xpl", k), 4);
-  assert.equal(e.ram("gold"), 5);
+  for (let i = 0; i < 2; i++) assert.equal(e.ram("in_hpl", i) + e.ram("in_hph", i), 0, "both enemies are down");
+  for (let k = 0; k < 3; k++) if (e.ram("pm_hpl", k)) assert.equal(e.ram("pm_xpl", k), 8, "XP from both");
+  assert.equal(e.ram("gold"), 10);
   e.frames(30);
   assert.deepEqual(vram(e, 0, 0x1000), chr, "map art is back");
   // the text box ("Good fight!") covers the bottom rows; compare the rest
@@ -86,7 +86,8 @@ test("RUN gets away (sometimes after a try or two) with no reward", () => {
   fight(e, (em) => (text(em, 25, 5, 3) === "RUN" ? "down" : "a"));
   assert.equal(e.ram("gold"), 0);
   assert.equal(e.ram("pm_xpl", 0), 0);
-  assert.equal(e.ram("en_rec", 0), 14, "the enemy wasn't hurt");
+  assert.equal(e.ram("in_hpl", 0), 14, "the enemies weren't hurt");
+  assert.equal(e.ram("in_hpl", 1), 14);
 });
 
 test("enemy pictures: blank pieces are free, repeats are stored once", () => {
@@ -101,7 +102,7 @@ test("enemy pictures: blank pieces are free, repeats are stored once", () => {
   assert.ok(enemyPieces(STARTER.enemies[0]).tiles.length <= 36);
 });
 
-test("enemies: add, resize, delete keep battle steps valid", () => {
+test("enemies: add, resize, delete keep groups valid", () => {
   const p = clone(STARTER);
   assert.equal(newEnemy(p, "big"), null);
   assert.equal(p.enemies[1].px.length, LIMITS.bigEnemy ** 2);
@@ -109,19 +110,101 @@ test("enemies: add, resize, delete keep battle steps valid", () => {
   assert.equal(p.enemies[0].px.length, 80 * 80);
   resizeEnemy(p.enemies[0], "small");
   assert.equal(p.enemies[0].px, STARTER.enemies[0].px, "big and back keeps the picture");
-  assert.match(removeEnemy(p, 0), /start battle/);
-  // move the battle to enemy 1, then delete enemy 0: the step follows
-  const step = trainer(p).pages[0].script.find((c) => c.op === "battle");
-  step.enemy = 1;
+  assert.match(removeEnemy(p, 0), /group 1 still has this enemy/);
+  // move the group to enemy 1, then delete enemy 0: the group follows
+  p.groups[0].enemies = [1];
   assert.equal(removeEnemy(p, 0), null);
-  assert.equal(step.enemy, 0);
+  assert.deepEqual(p.groups[0].enemies, [0]);
   buildRom(p, engineBytes());
+});
+
+test("groups: delete keeps battle steps valid; labels; old projects", () => {
+  const p = clone(STARTER);
+  assert.equal(groupLabel(p, p.groups[0]), "TOADCAP x2");
+  assert.equal(newGroup(p, [0]), null);
+  assert.match(removeGroup(p, 0), /start battle/);
+  const step = trainer(p).pages[0].script.find((c) => c.op === "battle");
+  step.group = 1;
+  assert.equal(removeGroup(p, 0), null);
+  assert.equal(step.group, 0);
+  // a v5 project: the battle step named an enemy
+  const old = clone(STARTER);
+  delete old.groups;
+  const s5 = trainer(old).pages[0].script.find((c) => c.op === "battle");
+  delete s5.group; s5.enemy = 0;
+  normalize(old);
+  assert.deepEqual(old.groups, [{ enemies: [0] }]);
+  assert.equal(s5.group, 0);
+  assert.equal(s5.enemy, undefined);
+  buildRom(old, engineBytes());
+});
+
+test("groups: room, kinds and pieces are checked", () => {
+  const p = clone(STARTER);
+  newEnemy(p, "big"); newEnemy(p, "small"); newEnemy(p, "small");
+  const ok = (ids) => groupProblem(p, { enemies: ids });
+  assert.equal(ok([0, 0, 0, 0]), null, "4 small");
+  assert.equal(ok([1, 0, 2]), null, "1 big, 2 small, 3 kinds");
+  assert.match(ok([0, 0, 0, 0, 0]), /4 small or 2 big/);
+  assert.match(ok([1, 1, 0]), /4 small or 2 big/);
+  assert.equal(ok([0, 2, 3, 3]), null, "3 kinds, 4 small");
+  p.enemies.push(clone(p.enemies[2]));
+  assert.match(ok([0, 2, 3, 4]), /up to 3 different/);
+  assert.match(ok([]), /no enemies/);
+  assert.match(ok([9]), /doesn't exist/);
+  // pieces: three busy small enemies (36 different pieces each) fit; a
+  // busy big one (100) with a busy small one doesn't
+  // every 8x8 piece different: piece k shows the bits of k + seed*100
+  const busy = (n, seed) => Array.from({ length: n * n }, (_, i) => {
+    const x = i % n, y = Math.floor(i / n), k = Math.floor(y / 8) * (n / 8) + Math.floor(x / 8) + seed * 100;
+    return ((k >> ((x % 8) + 8 * (y % 2))) & 1) ? "1" : "2";
+  }).join("");
+  p.enemies[0].px = busy(48, 1); p.enemies[2].px = busy(48, 2); p.enemies[3].px = busy(48, 3); p.enemies[1].px = busy(80, 4);
+  const pieces = (id) => enemyPieces(p.enemies[id]).tiles.length;
+  assert.ok(pieces(0) + pieces(2) + pieces(3) <= 128, "three small fit");
+  assert.equal(ok([0, 2, 3]), null);
+  assert.ok(pieces(1) + pieces(0) > 128);
+  assert.match(ok([1, 0]), /8x8 pieces together/);
+  p.groups.push({ enemies: [0, 0, 0, 0, 0] });
+  assert.throws(() => buildRom(p, engineBytes()), /Enemy group 2: Too many enemies/);
+});
+
+test("a battle against 3 kinds: each in its own colors, and picking a target", () => {
+  const p = atTrainer();
+  const big = clone(p.enemies[0]); big.name = "BIGCAP"; resizeEnemy(big, "big"); big.pal = [0x02, 0x12, 0x31];
+  const blue = clone(p.enemies[0]); blue.name = "BLUECAP"; blue.pal = [0x09, 0x19, 0x38];
+  p.enemies.push(big, blue);
+  for (const en of p.enemies) en.atk = 0;            // nobody gets hurt
+  p.groups[0].enemies = [0, 1, 2];
+  const e = boot(p);
+  e.press("a", 2, 120); e.press("a", 2, 20);
+  for (let i = 0; i < 400 && text(e, 23, 5, 5) !== "FIGHT"; i++) e.frames(1);
+  const pal = e.nes.ppu.vramMem.slice(0x3f00, 0x3f10);
+  assert.deepEqual([pal[5], pal[6], pal[7]], [0x06, 0x16, 0x37]);
+  assert.deepEqual([pal[9], pal[10], pal[11]], [0x02, 0x12, 0x31]);
+  assert.deepEqual([pal[13], pal[14], pal[15]], [0x09, 0x19, 0x38]);
+  assert.deepEqual([e.ram("in_col", 0), e.ram("in_col", 1), e.ram("in_col", 2)], [2, 10, 22], "side by side");
+  assert.deepEqual([e.ram("in_row", 0), e.ram("in_row", 1)], [14, 10], "standing on the same row");
+  e.press("a", 2, 60);                                // FIGHT
+  assert.equal(text(e, 21, 3, 17), "Attack which one?");
+  assert.equal(text(e, 23, 5, 7), "TOADCAP");
+  assert.equal(text(e, 23, 17, 6), "BIGCAP");
+  assert.equal(text(e, 25, 5, 7), "BLUECAP");
+  e.press("b", 2, 30);                                // back to FIGHT / RUN
+  assert.equal(text(e, 23, 5, 5), "FIGHT");
+  e.press("a", 2, 60);
+  e.press("down", 2, 10);
+  e.press("a", 2, 60);                                // ARIN: BLUECAP
+  for (let k = 0; k < 2; k++) { e.press("a", 2, 60); e.press("a", 2, 60); }  // the others: TOADCAP
+  for (let i = 0; i < 1500 && e.ram("in_hpl", 2) === 14; i++) e.frames(1);
+  assert.ok(e.ram("in_hpl", 2) < 14, "ARIN hit BLUECAP");
+  assert.equal(e.ram("in_hpl", 1), 14, "nobody picked BIGCAP");
 });
 
 test("export checks battle steps and enemy pictures", () => {
   const p = clone(STARTER);
-  trainer(p).pages[0].script.find((c) => c.op === "battle").enemy = 5;
-  assert.throws(() => buildRom(p, engineBytes()), /start battle" uses an enemy that doesn't exist/);
+  trainer(p).pages[0].script.find((c) => c.op === "battle").group = 5;
+  assert.throws(() => buildRom(p, engineBytes()), /start battle" uses an enemy group that doesn't exist/);
   const q = clone(STARTER);
   q.enemies[0].px = "00";
   assert.throws(() => buildRom(q, engineBytes()), /TOADCAP" has a broken picture/);

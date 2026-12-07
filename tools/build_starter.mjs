@@ -158,7 +158,7 @@ for (let i = 0; i < field.length; i++) if (field[i] === T.tree && (
 
 const project = {
   format: "ez-rpg",
-  version: 5,
+  version: 6,
   title: "my rpg",
   palettes: {
     bg: [[0x0f, 0x00, 0x10, 0x30], [0x0f, 0x09, 0x1a, 0x29], [0x0f, 0x01, 0x11, 0x21], [0x0f, 0x07, 0x17, 0x37]],
@@ -173,6 +173,9 @@ const project = {
   ],
   enemies: [
     { name: "TOADCAP", size: "small", px: join(toadcap), pal: [0x06, 0x16, 0x37], hp: 14, atk: 11, def: 4, agi: 6, xp: 4, gold: 5 },
+  ],
+  groups: [
+    { enemies: [0, 0] },
   ],
   party: [{ name: "ARIN", cls: 0 }, { name: "BRUNO", cls: 1 }, { name: "CORA", cls: 2 }],
   switches: ["talked to elder", "answered the field question", "likes the field"],
@@ -194,8 +197,8 @@ const project = {
           // a practice battle
           x: 5, y: 12,
           pages: [{ trigger: "talk", char: 4, script: [
-            { op: "text", text: "Want to practice? Here comes my pet TOADCAP!" },
-            { op: "battle", enemy: 0 },
+            { op: "text", text: "Want to practice? Here come my pet TOADCAPS!" },
+            { op: "battle", group: 0 },
             { op: "text", text: "Good fight! Come back any time." }] }],
         },
         {

@@ -343,6 +343,12 @@ Progress:
   step. FIGHT or RUN, turn order by agility, enemy attacks, win (XP, gold),
   lose (game over, restart). The sample has a TOADCAP practice fight in the
   village. That finishes part (a).
+- Step 3 (done): enemy groups. Up to 4 small or 2 big enemies of up to 3
+  kinds, each kind in its own colors; groups in the enemies tab; "start
+  battle" picks a group; pick which enemy to hit; letters for repeats;
+  long messages wrap. Battle memory moved to cartridge RAM. The sample's
+  practice fight is two TOADCAPs.
+- Next: level ups, then spells, then zones and random battles.
 
 Also add the playtest debug tool **max stats** here.
 

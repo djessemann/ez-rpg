@@ -122,12 +122,36 @@ export function newEnemy(p, size = "small") {
 }
 
 export function removeEnemy(p, i) {
-  let used = false;
-  eachCommand(p, (c) => { if (c.op === "battle" && c.enemy === i) used = true; });
-  if (used) return "A \"start battle\" step still uses this enemy. Change it first.";
+  const g = p.groups.findIndex((g) => g.enemies.includes(i));
+  if (g >= 0) return `Enemy group ${g + 1} still has this enemy. Take it out of the group first.`;
   p.enemies.splice(i, 1);
-  eachCommand(p, (c) => { if (c.op === "battle" && c.enemy > i) c.enemy--; });
+  for (const g of p.groups) g.enemies = g.enemies.map((id) => (id > i ? id - 1 : id));
   return null;
+}
+
+// ---------- enemy groups ----------
+
+export function newGroup(p, enemies = [0]) {
+  if (p.groups.length >= LIMITS.groups) return `A game can have up to ${LIMITS.groups} enemy groups.`;
+  if (!p.enemies.length) return "Make an enemy first.";
+  p.groups.push({ enemies: [...enemies] });
+  return null;
+}
+
+export function removeGroup(p, i) {
+  let used = false;
+  eachCommand(p, (c) => { if (c.op === "battle" && c.group === i) used = true; });
+  if (used) return "A \"start battle\" step still uses this group. Change it first.";
+  p.groups.splice(i, 1);
+  eachCommand(p, (c) => { if (c.op === "battle" && c.group > i) c.group--; });
+  return null;
+}
+
+// "TOADCAP x2, SLIME": a group's name in menus
+export function groupLabel(p, g) {
+  const counts = new Map();
+  for (const id of g.enemies) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return [...counts].map(([id, n]) => (p.enemies[id]?.name || "?") + (n > 1 ? ` x${n}` : "")).join(", ") || "(empty)";
 }
 
 // Switch an enemy between small and big. Growing keeps the picture in the
@@ -169,11 +193,21 @@ export function normalize(p) {
   if (!p.classes?.length) p.classes = [{ name: "hero", char: 0 }];
   for (const c of p.classes) for (const [k, v] of Object.entries(CLASS_STATS)) c[k] ??= v;   // v5
   p.enemies ??= [];
+  // v6: battles are against groups. A v5 "start battle" step named one
+  // enemy; it gets a group of just that enemy.
+  p.groups ??= [];
+  eachCommand(p, (c) => {
+    if (c.op !== "battle" || c.group != null) return;
+    let g = p.groups.findIndex((g) => g.enemies.length === 1 && g.enemies[0] === c.enemy);
+    if (g < 0) { p.groups.push({ enemies: [c.enemy] }); g = p.groups.length - 1; }
+    c.group = g;
+    delete c.enemy;
+  });
   p.party ??= [];
   const names = [p.chars[0]?.name || "hero", "ally", "friend"];
   for (let k = p.party.length; k < PARTY_SIZE; k++) p.party.push({ name: names[k], cls: 0 });
   p.party.length = PARTY_SIZE;
-  p.version = 5;
+  p.version = 6;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

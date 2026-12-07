@@ -23,6 +23,9 @@ export const LIMITS = {
   stat: 255,          // strength, agility, defense, attack
   reward: 9999,       // XP and gold one enemy gives
   enemies: 64,
+  groups: 64,         // enemy groups (who you fight together)
+  groupWidth: 4,      // room in a battle: a small enemy takes 1, a big one 2
+  groupKinds: 3,      // different enemies in one group (one color set each)
   smallEnemy: 48,     // enemy picture sizes, px (square)
   bigEnemy: 80,
   looksPerMap: 5,     // looks one map can use (3 more slots are kept for the party)
@@ -53,6 +56,24 @@ export function mapLooks(m) {
     for (const pg of ev.pages ?? [])
       if (pg.char != null && !looks.includes(pg.char)) looks.push(pg.char);
   return looks;
+}
+
+// Room an enemy takes in a battle: 4 small or 2 big fit side by side.
+export const enemyWidth = (e) => (e.size === "big" ? 2 : 1);
+
+// What's wrong with a group, or null. A group is up to 4 enemies (by room)
+// of up to 3 different kinds, whose pieces fit in 128 tiles together.
+export function groupProblem(p, g) {
+  const ids = g?.enemies ?? [];
+  if (!ids.length) return "This group has no enemies.";
+  if (ids.some((id) => !p.enemies[id])) return "This group uses an enemy that doesn't exist.";
+  const room = ids.reduce((a, id) => a + enemyWidth(p.enemies[id]), 0);
+  if (room > LIMITS.groupWidth) return "Too many enemies: a battle fits 4 small or 2 big ones.";
+  const kinds = [...new Set(ids)];
+  if (kinds.length > LIMITS.groupKinds) return `A group can have up to ${LIMITS.groupKinds} different enemies.`;
+  const pieces = kinds.reduce((a, id) => a + enemyPieces(p.enemies[id]).tiles.length, 0);
+  if (pieces > LIMITS.pieces) return `These enemies use ${pieces} different 8x8 pieces together; the limit is ${LIMITS.pieces}.`;
+  return null;
 }
 
 export const enemySize = (e) => (e.size === "big" ? LIMITS.bigEnemy : LIMITS.smallEnemy);
@@ -255,7 +276,7 @@ export function buildRom(project, engine) {
   }
 
   const blobs = [];
-  const header = blob("header", new Array(107).fill(0));
+  const header = blob("header", new Array(111).fill(0));
   blobs.push(header);
   const bgBlob = blob("background tiles", Array.from(bg));
   const mtBlob = blob("tile table", mt);
@@ -366,7 +387,7 @@ export function buildRom(project, engine) {
   if (!p.maps[s.map]) fail("The start position is on a map that doesn't exist.");
   if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 6, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 7, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
   header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: partyBlobs[0] },
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable },
     { offset: 73, target: partyBlobs[1] }, { offset: 76, target: partyBlobs[2] });
@@ -390,7 +411,7 @@ export function buildRom(project, engine) {
     if ((e.px ?? "").length !== size * size) fail(`The enemy "${e.name}" has a broken picture.`);
     const { tiles, layout } = enemyPieces(e);
     if (tiles.length > LIMITS.pieces) fail(`The enemy "${e.name}" uses ${tiles.length} different 8x8 pieces; the limit is ${LIMITS.pieces}.`);
-    const pic = blob(`enemy "${e.name}" picture`, [tiles.length, ...tiles.flatMap((t) => Array.from(encodePiece(t))), ...layout.map((v) => (v ? PIECE_BASE - 1 + v : 0))]);
+    const pic = blob(`enemy "${e.name}" picture`, [tiles.length, ...tiles.flatMap((t) => Array.from(encodePiece(t))), ...layout]);
     blobs.push(pic);
     const o = i * 32, r = enemyTable.bytes, hp = clampN(e.hp, 1, LIMITS.hp);
     const xp = clampN(e.xp, 0, LIMITS.reward), gold = clampN(e.gold, 0, LIMITS.reward);
@@ -402,6 +423,19 @@ export function buildRom(project, engine) {
   blobs.push(enemyTable);
   header.refs.push({ offset: 103, target: enemyTable });
   h[106] = enemies.length;
+
+  // groups: [count, enemy numbers x4] each
+  const groups = p.groups ?? [];
+  if (groups.length > LIMITS.groups) fail(`Too many enemy groups: ${groups.length} of ${LIMITS.groups}.`);
+  const groupTable = blob("group table", new Array(Math.max(1, groups.length) * 5).fill(0));
+  groups.forEach((g, i) => {
+    const bad = groupProblem(p, g);
+    if (bad) fail(`Enemy group ${i + 1}: ${bad}`);
+    groupTable.bytes.splice(i * 5, 1 + g.enemies.length, g.enemies.length, ...g.enemies);
+  });
+  blobs.push(groupTable);
+  header.refs.push({ offset: 107, target: groupTable });
+  h[110] = groups.length;
 
   const used = pack(blobs);
 
@@ -472,8 +506,8 @@ function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
       else fail(`${where}: "move person" moves someone who isn't on this map.`);
       bytes.push(OP.move, who, path.length, ...path.map((d) => Math.max(0, DIRS.indexOf(d))));
     } else if (c.op === "battle") {
-      if (!p.enemies?.[c.enemy]) fail(`${where}: "start battle" uses an enemy that doesn't exist.`);
-      bytes.push(OP.battle, c.enemy);
+      if (!p.groups?.[c.group]) fail(`${where}: "start battle" uses an enemy group that doesn't exist.`);
+      bytes.push(OP.battle, c.group);
     } else if (c.op === "var") {
       if (c.v < 0 || c.v >= LIMITS.variables) fail(`${where}: counter ${c.v + 1} doesn't exist.`);
       const op = { set: OP.vset, add: OP.vadd, sub: OP.vsub }[c.mode];

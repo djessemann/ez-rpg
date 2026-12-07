@@ -1,10 +1,11 @@
 // Enemies tab: each enemy's picture (small 48x48 or big 80x80, 3 colors on
-// black), its stats, and what it gives when beaten. Groups and battle zones
-// join this tab in a later step of phase 3.
-import { h, seg, num, split } from "./dom.js";
+// black), its stats, and what it gives when beaten. Below: enemy groups,
+// the sets of enemies a battle is against. Battle zones join this tab in a
+// later step of phase 3.
+import { h, seg, num, split, select } from "./dom.js";
 import { drawArt, nesCss } from "../core/nes.js";
-import { LIMITS, enemySize, enemyPieces } from "../core/export.js";
-import { newEnemy, removeEnemy, resizeEnemy, clone } from "../core/project.js";
+import { LIMITS, enemySize, enemyPieces, enemyWidth, groupProblem } from "../core/export.js";
+import { newEnemy, removeEnemy, resizeEnemy, clone, newGroup, removeGroup } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 import { pixelEditor, colorBar, nesGrid } from "./pixel.js";
 
@@ -85,10 +86,61 @@ export function renderEnemiesTab(root, app) {
         h("label", { class: "row" }, h("span", { class: "grow" }, label), num(e[k] ?? 0, lo, hi, (val) => { e[k] = val; commit(); })))),
     h("p", { class: "hint" }, "More attack against less defense means more damage. Agility decides who acts first.")));
 
+  side.append(groupsSection(app, commit));
+
   stage.append(
     pixelEditor({ px: e.px, pal: pal4(e), transparent: false, size: n, color: () => ({ color: v.color, tool: v.pixTool }),
       onChange: (px) => { if (app.record({ list: "enemies", owner: e, obj: e, key: "px", before: e.px, after: px, where: { tab: "enemies" } })) { e.px = px; commit(); } } }),
     colorBar(app, pal4(e), false),
     undoButtons(app),
-    h("p", { class: "hint" }, "Black is the background and the lines. The battle screen shows the picture centered on black."));
+    h("p", { class: "hint" }, "Black is the background and the lines. On the battle screen enemies stand side by side on black."));
+}
+
+// Groups: who you fight together. Each shows as a lineup on black, the way
+// the battle screen will (small and big at their real sizes).
+function groupsSection(app, commit) {
+  const p = app.project, v = app.view;
+  const addGroup = () => {
+    const err = newGroup(p, [v.enemyEdit ?? 0]);
+    if (err) return alert(err);
+    commit();
+  };
+  return h("div", {},
+    h("h2", {}, `enemy groups (${p.groups.length} of ${LIMITS.groups})`),
+    h("p", { class: "hint" }, "A battle is against a group: up to 4 small or 2 big enemies, of up to 3 different kinds. Tap an enemy in a group to take it out."),
+    p.groups.map((g, gi) => {
+      const room = g.enemies.reduce((a, id) => a + enemyWidth(p.enemies[id] ?? {}), 0);
+      const bad = groupProblem(p, g);
+      return h("div", { class: "box" },
+        h("div", { class: "row" }, h("b", { class: "grow" }, `group ${gi + 1}`),
+          h("button", { class: "btn sm", onClick: () => {
+            const err = removeGroup(p, gi);
+            if (err) return alert(err);
+            commit();
+          } }, "delete")),
+        h("div", { class: "lineup" }, g.enemies.map((id, k) => {
+          const e = p.enemies[id];
+          if (!e) return null;
+          const c = thumb(e, "");
+          c.title = `${e.name}: tap to take out`;
+          c.style.width = c.style.height = enemySize(e) + "px";
+          c.addEventListener("click", () => {
+            if (g.enemies.length <= 1) return alert("A group needs at least one enemy. Delete the group instead.");
+            g.enemies.splice(k, 1); commit();
+          });
+          return c;
+        })),
+        h("div", { class: "row", style: "margin-top:8px" },
+          select([["", "+ add enemy"], ...p.enemies.map((e, k) => [k, e.name])], "", (val) => {
+            if (val === "") return;
+            const next = { enemies: [...g.enemies, +val] };
+            const err = groupProblem(p, next);
+            if (err) { alert(err); return app.render(); }
+            g.enemies = next.enemies; commit();
+          }, { "aria-label": `add enemy to group ${gi + 1}` }),
+          h("span", { class: "hint" }, `room ${room} of ${LIMITS.groupWidth}`)),
+        bad ? h("p", { class: "hint" }, bad) : null);
+    }),
+    h("div", { class: "row", style: "margin-top:8px" },
+      h("button", { class: "btn sm", onClick: addGroup }, "+ group")));
 }

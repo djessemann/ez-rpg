@@ -53,6 +53,8 @@ H_PARTY2   = HDR+76     ; far ptr: 3rd party member's tiles
 H_STATS    = HDR+79     ; party starting stats, 3 x 8 bytes
 H_ENEMIES  = HDR+103    ; far ptr: enemy table (32 bytes each)
 H_ENCOUNT  = HDR+106    ; number of enemies
+H_GROUPS   = HDR+107    ; far ptr: enemy groups (5 bytes each)
+H_NGROUPS  = HDR+110    ; number of groups
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0

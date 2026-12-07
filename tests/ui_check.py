@@ -155,6 +155,15 @@ async def main():
         await pg.wait_for_timeout(400)
         hp = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).enemies[0].hp")
         assert hp == 40, f"enemy HP not saved: {hp}"
+        # groups: the starter's group shows 2 enemies; add a third, take one out
+        assert await pg.locator(".lineup canvas").count() == 2, "group lineup should show 2 enemies"
+        await pg.select_option("select[aria-label='add enemy to group 1']", "0")
+        await pg.wait_for_timeout(100)
+        assert await pg.locator(".lineup canvas").count() == 3, "adding to the group didn't work"
+        await pg.locator(".lineup canvas").first.click()
+        await pg.wait_for_timeout(100)
+        n = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).groups[0].enemies.length")
+        assert n == 2, f"group not saved: {n}"
         await pg.screenshot(path=str(OUT / "ui_enemies.png"), full_page=True)
         print("enemies tab ok")
         # big map: zoom, and a second finger cancels the stroke and pans
