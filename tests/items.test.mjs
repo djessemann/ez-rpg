@@ -39,7 +39,10 @@ function talk(e) {
 test("starting gold and items go into the game", () => {
   const e = boot(clone(STARTER));
   assert.equal(gold(e), STARTER.gold);
-  assert.deepEqual(carried(e, STARTER), [["HERB"], [], []]);
+  assert.deepEqual(carried(e, STARTER), [["HERB", "CLUB"], ["LEATHER"], ["STAFF"]]);
+  // starting gear is worn (bit 7)
+  assert.deepEqual([e.ram("inv", 1) & 0x80, e.ram("inv", 8) & 0x80, e.ram("inv", 16) & 0x80], [0x80, 0x80, 0x80]);
+  assert.equal(e.ram("inv", 0) & 0x80, 0, "a HERB isn't worn");
 });
 
 test("a chest gives its item once, then shows its open look and is empty", () => {
@@ -49,10 +52,10 @@ test("a chest gives its item once, then shows its open look and is empty", () =>
   const chest = p.maps[1].events.length - 1;
   const slotBefore = e.ram("ev_spr", chest);
   assert.match(talk(e).join(" "), /ARIN gets MANA NUT\./);
-  assert.deepEqual(carried(e, p)[0], ["HERB", "MANA NUT"]);
+  assert.deepEqual(carried(e, p)[0], ["HERB", "CLUB", "MANA NUT"]);
   assert.notEqual(e.ram("ev_spr", chest), slotBefore, "the open chest look");
   assert.match(talk(e).join(" "), /It's empty\./);
-  assert.deepEqual(carried(e, p)[0], ["HERB", "MANA NUT"], "nothing more");
+  assert.deepEqual(carried(e, p)[0], ["HERB", "CLUB", "MANA NUT"], "nothing more");
 });
 
 test("give item goes to the next member when one is full; no room stops the script", () => {
@@ -136,6 +139,7 @@ test("ITEM: use a HERB on someone hurt; MANA NUT gives MP; the item is used up",
 test("ITEM: give to someone, drop, and key items can't be dropped", () => {
   const p = clone(STARTER);
   p.party[0].items = [0, 2];
+  p.party[1].items = []; p.party[2].items = [];
   const e = boot(p);
   itemMenu(e, 0, 0, 1);                         // HERB, GIVE
   e.press("down", 2, 4); e.press("down", 2, 4); e.press("a", 2, 60);   // to CORA
@@ -175,9 +179,9 @@ test("items in the editor data: new, remove, chests, old projects", () => {
   const p = clone(STARTER);
   assert.match(removeItem(p, 1), /gives, takes or checks/, "the chest gives it");
   assert.equal(removeItem(p, 2), null, "nothing uses the key");
-  assert.deepEqual(p.party[0].items, [0]);
+  assert.deepEqual(p.party[0].items, [0, 2], "CLUB moved down one");
   assert.equal(newItem(p), null);
-  assert.equal(p.items[2].kind, "hp");
+  assert.equal(p.items.at(-1).kind, "hp");
   while (p.items.length < 64) newItem(p);
   assert.match(newItem(p), /up to 64/);
   const q = clone(STARTER);
@@ -192,6 +196,62 @@ test("items in the editor data: new, remove, chests, old projects", () => {
   normalize(old);
   assert.deepEqual([old.items, old.gold, old.party[0].items], [[], 0, []]);
   buildRom(old, engineBytes());
+});
+
+// pause menu -> EQUIP -> member k
+function equipMenu(e, k) {
+  e.press("start", 2, 30);
+  e.press("down", 2, 4); e.press("a", 2, 30);   // EQUIP
+  for (let i = 0; i < k; i++) e.press("down", 2, 4);
+  e.press("a", 2, 90);
+}
+const atk = (e, k) => e.ram("pm_atk", k), dfn = (e, k) => e.ram("pm_dfn", k);
+const worn = (e, k) => { const out = []; for (let s = 0; s < 8; s++) if (e.ram("inv", k * 8 + s) & 0x80) out.push(s); return out; };
+
+test("EQUIP: take off, put on, swap the same kind, and class limits", () => {
+  const p = clone(STARTER);
+  p.items.push({ name: "SWORD", kind: "weapon", power: 10, price: 90, cant: [] });
+  p.party[0].items = [0, 3, 4, 6, 8];            // HERB, CLUB, STAFF, BUCKLER, SWORD
+  const e = boot(p);
+  assert.deepEqual(worn(e, 0), [1, 3], "the first weapon and the shield start worn");
+  equipMenu(e, 0);                              // list: CLUB E, STAFF, BUCKLER E, SWORD
+  assert.match(box(e), /ATTACK 16 +DEFENSE 11/);
+  e.press("down", 2, 4); e.press("a", 2, 60);   // STAFF
+  assert.match(box(e), /ARIN can't use STAFF\./);
+  e.press("a", 2, 40);
+  assert.deepEqual(worn(e, 0), [1, 3], "nothing changed");
+  e.press("down", 2, 4); e.press("a", 2, 60);   // BUCKLER off
+  assert.deepEqual(worn(e, 0), [1]);
+  assert.equal(dfn(e, 0), 8);
+  assert.match(box(e), /DEFENSE 8/);
+  e.press("down", 2, 4); e.press("a", 2, 60);   // SWORD on: the CLUB comes off
+  assert.deepEqual(worn(e, 0), [4]);
+  assert.equal(atk(e, 0), 22);
+  assert.equal(e.ram("mn_sel"), 3, "the cursor stays on the SWORD");
+  e.press("b", 2, 30); e.press("down", 2, 4); e.press("a", 2, 60);   // BRUNO: LEATHER only
+  assert.match(box(e), /DEFENSE 14/);
+  e.press("b", 2, 30); e.press("b", 2, 30);
+  assert.deepEqual([e.ram("mn_n"), e.ram("mn_sel")], [3, 1], "the pause menu is still on EQUIP");
+  const q = clone(STARTER);
+  q.party[1].items = [0];
+  const f = boot(q);
+  equipMenu(f, 1);
+  assert.match(box(f), /BRUNO has no gear\./);
+});
+
+test("a weapon adds its power to attack, up to 255 (battles use this attack)", () => {
+  const hits = (power) => {
+    const p = clone(STARTER);
+    p.items.push({ name: "BIG AXE", kind: "weapon", power, price: 0, cant: [] });
+    p.party[0].items = [p.items.length - 1];
+    const e = boot(p);
+    // the status screen runs the same sum a battle does (eq_calc)
+    e.press("start", 2, 30); e.press("down", 2, 4); e.press("down", 2, 4); e.press("a", 2, 90);
+    return atk(e, 0);
+  };
+  assert.equal(hits(0), 12);
+  assert.equal(hits(50), 62);
+  assert.equal(hits(250), 255, "stops at 255");
 });
 
 test("export explains broken items", () => {

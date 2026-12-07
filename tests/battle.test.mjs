@@ -260,6 +260,7 @@ test("winning enough XP levels everyone up, with messages; starting level works"
   assert.match(all, /CORA reaches level \d+!/);
   assert.match(all, /Max HP goes up by \d+\./);
   assert.match(all, /Strength goes up by \d+\./);
+  assert.doesNotMatch(all, /(^|\|)[\s\0]*goes up by/, "every line names its stat");
 });
 
 // Play a battle by reading the screen: when a member's menu is up, plan(name)
@@ -420,4 +421,27 @@ test("max stats (playtest tool): level 30, top stats, full HP and MP, top spells
   let list = "";
   for (let r = 20; r < 28; r++) list += text(e, r, 0, 32);
   for (const name of ["SPARK", "BLAZE", "MEND ALL"]) assert.match(list, new RegExp(name), `${name} in the list`);
+});
+
+test("battles count gear: worn weapons add to attack, armor to defense", () => {
+  const p = atTrainer();
+  p.items.push({ name: "BIG AXE", kind: "weapon", power: 200, price: 0, cant: [] });
+  p.party[0].items = [p.items.length - 1];
+  p.party[1].items = [];
+  const e = boot(p);
+  e.press("a", 2, 120); e.press("a", 2, 20);
+  for (let i = 0; i < 150 && !/appears!/.test(text(e, 21, 3, 26)); i++) e.frames(1);
+  assert.equal(e.ram("bt_on"), 1);
+  assert.equal(e.ram("pm_atk", 0), 12 + 200, "ARIN: strength + BIG AXE");
+  assert.equal(e.ram("pm_dfn", 1), 10, "BRUNO: no armor now");
+  assert.equal(e.ram("pm_atk", 2), 6 + 3, "CORA: strength + STAFF");
+  // ARIN's first hit takes down a TOADCAP (14 HP) in one go
+  const seen = [];
+  for (let i = 0; i < 60 && e.ram("bt_on"); i++) {
+    e.press("a", 2, 10);
+    const t = [21, 23, 25].map((r) => text(e, r, 3, 26).trim()).join(" ");
+    if (seen.at(-1) !== t) seen.push(t);
+  }
+  const most = Math.max(...[...seen.join(" ").matchAll(/takes (\d+) damage/g)].map((m) => +m[1]));
+  assert.ok(most >= 50, `ARIN hits hard: ${most}`);
 });

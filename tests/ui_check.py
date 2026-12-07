@@ -189,14 +189,19 @@ async def main():
         # items tab: add an item, starting gold, give BRUNO a starting item
         await pg.click(".tabs button:has-text('items')")
         await pg.click("button:has-text('+ new item')")
-        await pg.fill("input[aria-label='item 4 name']", "ELIXIR")
-        await pg.press("input[aria-label='item 4 name']", "Enter")
+        n = await pg.locator("input[aria-label^='item '][aria-label$=' name']").count()
+        await pg.fill(f"input[aria-label='item {n} name']", "HELM")
+        await pg.press(f"input[aria-label='item {n} name']", "Enter")
+        # make it a helmet the mage can't wear
+        await pg.select_option(f"select[aria-label='item {n} kind']", "helmet")
+        await pg.click(f".box:has(input[aria-label='item {n} name']) button:text-is('mage')")
         await pg.fill(".side input.num >> nth=0", "120")
         await pg.press(".side input.num >> nth=0", "Enter")
         await pg.select_option("select[aria-label='add item to member 2']", "3")
         await pg.wait_for_timeout(500)
-        got = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.items[3].name, p.gold, p.party[1].items]; })()")
-        assert got == ["ELIXIR", 120, [3]], f"items tab not saved: {got}"
+        got = await pg.evaluate(f"(() => {{ const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); const it = p.items[{n - 1}]; return [it.name, it.kind, it.cant, p.gold, p.party[1].items]; }})()")
+        assert got == ["HELM", "helmet", [2], 120, [5, 3]], f"items tab not saved: {got}"
+        assert await pg.locator("text=Worn by: hero, soldier.").count() >= 1, "gear says who wears it"
         await pg.screenshot(path=str(OUT / "ui_items.png"), full_page=True)
         print("items tab ok")
         # big map: zoom, and a second finger cancels the stroke and pans

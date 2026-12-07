@@ -119,8 +119,8 @@ test("Start opens the pause menu; status shows the party; B closes it all", () =
   e.frames(10);
   const before = e.fb.slice(), f0 = e.ram("frame");
   e.press("start", 2, 40);
-  assert.equal(e.ram("mn_n"), 2, "the pause menu is open");
-  e.press("down", 2, 10);
+  assert.equal(e.ram("mn_n"), 3, "the pause menu is open");
+  e.press("down", 2, 10); e.press("down", 2, 10);
   e.press("a", 2, 90);                  // status
   const ppu = e.nes.ppu;
   const row = (r, c, n) => String.fromCharCode(...ppu.vramMem.slice(0x2000 + r * 32 + c, 0x2000 + r * 32 + c + n));

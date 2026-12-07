@@ -58,7 +58,10 @@ const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub
 const BANKS = 15;
 const CODE_BANK = 14;            // the engine's second bank: menu code, then the item table
 // item kinds -> the byte the engine reads
-export const ITEM_KINDS = ["key", "hp", "mp"];
+export const ITEM_KINDS = ["key", "hp", "mp", "weapon", "armor", "shield", "helmet"];
+export const isGear = (it) => ITEM_KINDS.indexOf(it?.kind) >= 3;
+// can a class wear this piece of gear? (`cant` lists the classes that can't)
+export const canWear = (it, cls) => !(it.cant ?? []).includes(cls);
 const BANK_SIZE = 0x4000;
 const BANK_DATA = 0x3fe0;        // last 32 bytes hold the reset stub
 const PIECE_BASE = 0x80;          // first BG tile slot for map art
@@ -469,7 +472,8 @@ export function buildRom(project, engine) {
     h[120 + k] = m.cls;
   });
 
-  // items: 16 bytes each [kind, power, price 16-bit, classes, 0, 0, name x9].
+  // items: 16 bytes each [kind, power, price 16-bit, classes that can't
+  // wear it (bit = class), 0, 0, name x9].
   // The table always goes in the engine's second bank (the menus there
   // read it without switching banks).
   const items = p.items ?? [];
@@ -479,7 +483,8 @@ export function buildRom(project, engine) {
     const kind = ITEM_KINDS.indexOf(it.kind);
     if (kind < 0) fail(`The item "${it.name}" is an unknown kind.`);
     const price = clampN(it.price, 0, LIMITS.price), name = asciiName(it.name || `item ${i + 1}`);
-    itBytes.push(kind, clampN(it.power, 0, LIMITS.power), price & 255, price >> 8, 0, 0, 0, ...name, ...new Array(9 - name.length).fill(0));
+    const cant = (it.cant ?? []).reduce((m, c) => m | (c >= 0 && c < 8 ? 1 << c : 0), 0);
+    itBytes.push(kind, clampN(it.power, 0, LIMITS.power), price & 255, price >> 8, cant, 0, 0, ...name, ...new Array(9 - name.length).fill(0));
   });
   const itBlob = blob("items", itBytes.length ? itBytes : [0]);
   itBlob.pin = CODE_BANK;
@@ -488,13 +493,17 @@ export function buildRom(project, engine) {
   h[133] = items.length;
   const gold = clampN(p.gold ?? 0, 0, LIMITS.gold);
   h[134] = gold & 255; h[135] = gold >> 8;
-  // starting items: 8 per member, item + 1 (0 = none)
+  // starting items: 8 per member, item + 1 (0 = none). Gear they start
+  // with is worn (bit 7): the first piece of each kind their class can wear.
   p.party.forEach((m, k) => {
-    const carry = m.items ?? [];
+    const carry = m.items ?? [], worn = new Set();
     if (carry.length > LIMITS.carry) fail(`${m.name || `Member ${k + 1}`} starts with more than ${LIMITS.carry} items.`);
     carry.forEach((id, s) => {
-      if (!items[id]) fail(`${m.name || `Member ${k + 1}`} starts with an item that doesn't exist.`);
-      h[136 + k * 8 + s] = id + 1;
+      const it = items[id];
+      if (!it) fail(`${m.name || `Member ${k + 1}`} starts with an item that doesn't exist.`);
+      const wear = isGear(it) && canWear(it, m.cls) && !worn.has(it.kind);
+      if (wear) worn.add(it.kind);
+      h[136 + k * 8 + s] = (id + 1) | (wear ? 0x80 : 0);
     });
   });
 

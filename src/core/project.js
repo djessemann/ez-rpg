@@ -182,7 +182,7 @@ export function removeGroup(p, i) {
 
 export function newItem(p) {
   if (p.items.length >= LIMITS.items) return `A game can have up to ${LIMITS.items} items.`;
-  p.items.push({ name: `ITEM${p.items.length + 1}`.slice(0, LIMITS.name), kind: "hp", power: 20, price: 10 });
+  p.items.push({ name: `ITEM${p.items.length + 1}`.slice(0, LIMITS.name), kind: "hp", power: 20, price: 10, cant: [] });
   return null;
 }
 
@@ -261,6 +261,7 @@ export function removeClass(p, i) {
   if (k >= 0) return `${p.party[k].name || "A party member"} is this class. Change their class first.`;
   p.classes.splice(i, 1);
   for (const m of p.party) if (m.cls > i) m.cls--;
+  for (const it of p.items ?? []) if (it.cant) it.cant = it.cant.filter((c) => c !== i).map((c) => (c > i ? c - 1 : c));
   return null;
 }
 
@@ -308,7 +309,8 @@ export function normalize(p) {
   p.items ??= [];                                     // v10: items and gold
   p.gold ??= 0;
   for (const m of p.party) m.items ??= [];
-  p.version = 10;
+  for (const it of p.items) it.cant ??= [];           // v11: gear
+  p.version = 11;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

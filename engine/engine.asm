@@ -220,7 +220,8 @@ lk_n:      .res 1
 lk_i:      .res 1
 lk_bank:   .res 1
 move_mode: .res 1       ; how the hero moves: 0 on foot (ship, airship later)
-t_nowait:  .res 1       ; 1: show_text doesn't wait for a button at the end
+t_nowait:  .res 1       ; 1: show_text doesn't wait for a button at the end;
+                        ; 2: same, and prints 8 letters a frame (no typing)
 wn_r0:     .res 1       ; window: screen tile rows and columns, inclusive
 wn_r1:     .res 1
 wn_c0:     .res 1
@@ -2963,6 +2964,13 @@ show_text:
   cmp #TC_PAGE
   beq @page
   jsr put_char
+  lda t_nowait          ; 2: a frame only every 8 letters
+  cmp #2
+  bne :+
+  lda t_col
+  and #7
+  bne @loop
+:
   jsr wait_frame
   jmp @loop
 @nl:
@@ -3410,6 +3418,7 @@ win_item:
 menu_run:
   lda #0
   sta mn_sel
+menu_go:                ; (enter here to keep the cursor where mn_sel is)
   jsr mn_on
 @wait:
   jsr wait_frame
@@ -3489,7 +3498,7 @@ WIN_YESNO  = 0
 WIN_PAUSE  = 4
 WIN_STATUS = 8
 win_tbl:  .byte 14, 17, 22, 29    ; yes/no, just above the text box
-          .byte 2, 5, 2, 11       ; pause menu
+          .byte 2, 7, 2, 11       ; pause menu
           .byte 2, 15, 2, 29      ; status: the whole party
           .byte 2, 7, 12, 23      ; whose (3 names)
           .byte 8, 17, 12, 25     ; a member's items (8)

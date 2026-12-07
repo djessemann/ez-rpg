@@ -176,7 +176,7 @@ const off = () => ({ mode: "off", zone: 0, grid: new Array(256).fill(-1) });
 
 const project = {
   format: "ez-rpg",
-  version: 10,
+  version: 11,
   title: "my rpg",
   palettes: {
     bg: [[0x0f, 0x00, 0x10, 0x30], [0x0f, 0x09, 0x1a, 0x29], [0x0f, 0x01, 0x11, 0x21], [0x0f, 0x07, 0x17, 0x37]],
@@ -220,9 +220,14 @@ const project = {
     { name: "HERB", kind: "hp", power: 25, price: 8 },
     { name: "MANA NUT", kind: "mp", power: 12, price: 20 },
     { name: "OLD KEY", kind: "key", power: 0, price: 0 },
-  ],
+    { name: "CLUB", kind: "weapon", power: 4, price: 30 },
+    { name: "STAFF", kind: "weapon", power: 3, price: 25, cant: [0, 1] },
+    { name: "LEATHER", kind: "armor", power: 4, price: 40 },
+    { name: "BUCKLER", kind: "shield", power: 3, price: 35, cant: [2] },
+    { name: "IRON CAP", kind: "helmet", power: 2, price: 30, cant: [2] },
+  ].map((it) => ({ cant: [], ...it })),
   gold: 30,
-  party: [{ name: "ARIN", cls: 0, level: 1, items: [0] }, { name: "BRUNO", cls: 1, level: 1, items: [] }, { name: "CORA", cls: 2, level: 1, items: [] }],
+  party: [{ name: "ARIN", cls: 0, level: 1, items: [0, 3] }, { name: "BRUNO", cls: 1, level: 1, items: [5] }, { name: "CORA", cls: 2, level: 1, items: [4] }],
   leveling: { first: 8, last: 20000 },
   switches: ["talked to elder", "answered the field question", "likes the field", "house chest opened"],
   variables: ["times talked to the kid"],

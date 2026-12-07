@@ -397,8 +397,11 @@ Steps (Dec 7):
   (two pages and its own switch); the pause menu gets **ITEM** (use, give,
   drop) and a full **STATUS** screen. The menus moved into a second engine
   bank (bank 14) to make room. The sample house has a chest.
-- Step 2: equipment (weapon, armor, shield, helmet; which classes can use
-  it), an EQUIP screen, and battles use it.
+- Step 2 (done): equipment. Item kinds weapon, armor, shield, helmet;
+  "who can wear it" per class. The pause menu gets **EQUIP**; status shows
+  attack and defense with gear; battles use them. The sample party starts
+  with a club, leather and a staff, and there's a buckler and iron cap for
+  shops. Also fixed: a nameless "goes up by" line after level-ups.
 - Step 3: shops (buy and sell) and inns.
 - Step 4: items in battle (ITEM command) and healing spells outside battle.
 - Step 5: the sample game: a shop, an inn, and a door that needs a key.

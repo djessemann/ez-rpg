@@ -22,6 +22,7 @@ it_n:      .res 1       ; how many items the member in the list has
 ia_item:   .res 1
 ia_k:      .res 1
 mu_who:    .res 1       ; whose items
+ps_sel:    .res 1       ; the pause menu's cursor, kept while it's open
 mu_slot:   .res 1       ; which of them
 mu_to:     .res 1       ; on or to whom
 pr_i:      .res 1
@@ -29,10 +30,18 @@ pr_n:      .res 1
 st_row:    .res 1
 st_k:      .res 1
 og_m:      .res 1
+ec_s:      .res 1
+eq_n:      .res 1       ; gear in the EQUIP list
+eq_map:    .res 8       ; list row -> slot
+pm_atk:    .res 3       ; attack: strength + weapon (eq_calc)
+pm_dfn:    .res 3       ; defense + armor, shield, helmet
 
-IT_KIND = it_rec        ; 0 keep (key items), 1 heals HP, 2 heals MP
+IT_KIND = it_rec        ; 0 keep (key items), 1 heals HP, 2 heals MP,
+                        ; 3 weapon, 4 armor, 5 shield, 6 helmet
 IT_POW  = it_rec+1
+IT_CANT = it_rec+4      ; classes that can't wear it (bit = class)
 IT_NAME = it_rec+7
+K_WEAPON = 3
 
 .segment "CODE"
 
@@ -171,6 +180,54 @@ inv_drop:
 @last:
   lda #0
   sta inv,x
+  rts
+
+; everyone's attack and defense with what they wear -> pm_atk, pm_dfn
+eq_calc:
+  ldx #2
+:
+  lda pm_str,x
+  sta pm_atk,x
+  lda pm_def,x
+  sta pm_dfn,x
+  dex
+  bpl :-
+  ldx #23
+@s:
+  lda inv,x
+  bpl @next             ; bit 7: worn
+  stx ec_s
+  and #$7F
+  sec
+  sbc #1
+  jsr it_load
+  lda ec_s
+  lsr a
+  lsr a
+  lsr a
+  tax
+  ldy #0                ; weapons add to attack, the rest to defense
+  lda IT_KIND
+  cmp #K_WEAPON
+  beq :+
+  ldy #pm_dfn-pm_atk
+:
+  stx tmp0
+  tya
+  clc
+  adc tmp0
+  tax
+  lda pm_atk,x
+  clc
+  adc IT_POW
+  bcc :+
+  lda #255
+:
+  sta pm_atk,x
+  ldx ec_s
+@next:
+  dex
+  bpl @s
   rts
 
 ; ---------------------------------------------------------------------
@@ -376,6 +433,26 @@ heal:
   sta pm_hph,x
   rts
 
+; X = slot: bt_buf = "E" (worn) or " ", then the item's name (it_rec).
+; -> A/X = bt_buf, for win_item
+bb_worn:
+  lda inv,x
+  pha
+  jsr bb_clear
+  pla
+  asl a
+  lda #' '
+  bcc :+
+  lda #'E'
+:
+  jsr bb_chr
+  lda #' '               ; "E CLUB"
+  jsr bb_chr
+  jsr bb_item
+  lda #<bt_buf
+  ldx #>bt_buf
+  rts
+
 ; A = power -> power minus a random part up to power/4
 amount:
   sta tmp2
@@ -413,33 +490,51 @@ pause_menu:
 
 .segment "CODE2"
 pause14:
+  lda #0
+  sta ps_sel
+@open:
   ldx #WIN_PAUSE
   jsr win_open
   lda #<str_item
   ldx #>str_item
   ldy #0
   jsr win_item
+  lda #<str_equip
+  ldx #>str_equip
+  ldy #1
+  jsr win_item
   lda #<str_status
   ldx #>str_status
-  ldy #1
+  ldy #2
   jsr win_item
 @menu:
   ldx #WIN_PAUSE
   jsr win_set
-  lda #2
-  jsr menu_b
+  lda #3                ; back on the last choice
+  sta mn_n
+  lda #1
+  sta mn_cancel
+  lda ps_sel
+  sta mn_sel
+  jsr menu_go
   cmp #$FF
   bne :+
   jmp win_close
 :
-  cmp #1
+  sta ps_sel
+  cmp #2
   beq @status
+  cmp #1
+  beq @equip
   jsr item_menu
+  jmp @menu
+@equip:
+  jsr equip_menu
   jmp @menu
 @status:
   jsr win_close         ; the status window covers it
   jsr st_show
-  jmp pause14
+  jmp @open
 
 ; A = choices: menu_run that B can back out of
 menu_b:
@@ -455,8 +550,8 @@ pick_who:
   lda #3
   jmp menu_b
 
-; ITEM: whose items, then which, then USE / GIVE / DROP
-item_menu:
+; open the WHO window with the 3 names
+who_open:
   ldx #WIN_WHO
   jsr win_open
   ldy #0
@@ -473,6 +568,11 @@ item_menu:
   iny
   cpy #3
   bne @names
+  rts
+
+; ITEM: whose items, then which, then USE / GIVE / DROP
+item_menu:
+  jsr who_open
 @who:
   jsr close_box
   jsr pick_who
@@ -710,8 +810,8 @@ items_open:
   jsr inv_at
   bcs @d
   jsr it_load
-  lda #<IT_NAME
-  ldx #>IT_NAME
+  jsr cur_slot
+  jsr bb_worn
   ldy it_n
   jsr win_item
   inc it_n
@@ -721,8 +821,171 @@ items_open:
 @d:
   rts
 
+; EQUIP: whose gear, then pick a piece to put it on (or take it off).
+; Wearing one weapon (or armor...) takes off the one worn before.
+equip_menu:
+  jsr who_open
+@who:
+  jsr close_box
+  jsr pick_who
+  cmp #$FF
+  bne :+
+  jmp win_close
+:
+  sta mu_who
+  lda #0
+  sta mn_sel
+@list:
+  ldx #WIN_ITEMS        ; the member's gear, worn marked E
+  jsr win_open
+  lda #0
+  sta eq_n
+  sta mu_slot
+@l:
+  jsr cur_slot
+  jsr inv_at
+  bcs @shown
+  jsr it_load
+  lda IT_KIND
+  cmp #K_WEAPON
+  bcc @skip
+  jsr cur_slot
+  txa
+  ldy eq_n
+  sta eq_map,y
+  jsr bb_worn
+  ldy eq_n
+  jsr win_item
+  inc eq_n
+@skip:
+  inc mu_slot
+  lda mu_slot
+  cmp #8
+  bne @l
+@shown:
+  lda eq_n
+  bne :+
+  jsr win_close
+  jsr bb_clear          ; "BRUNO has no gear."
+  ldx mu_who
+  jsr bb_name
+  lda #<s_nogear
+  ldx #>s_nogear
+  jsr bb_str
+  jsr say_buf
+  jmp @who
+:
+  jsr eq_calc           ; "ATTACK 14  DEFENSE 9" under the list
+  lda #<s_attack
+  ldx #>s_attack
+  jsr bb_cs
+  ldx mu_who
+  lda pm_atk,x
+  jsr bb_num8
+  lda #<s_defense
+  ldx #>s_defense
+  jsr bb_str
+  ldx mu_who
+  lda pm_dfn,x
+  jsr bb_num8
+  lda #2                ; printed at once, so the cursor answers right away
+  sta t_nowait
+  jsr say_buf
+  lda #0
+  sta t_nowait
+  ldx #WIN_ITEMS
+  jsr win_set
+  lda eq_n
+  sta mn_n
+  lda #1
+  sta mn_cancel
+  lda mn_sel            ; keep the cursor on the same row
+  cmp eq_n
+  bcc :+
+  lda #0
+  sta mn_sel
+:
+  jsr menu_go
+  cmp #$FF
+  bne :+
+  jsr win_close
+  jmp @who
+:
+  tay
+  ldx eq_map,y
+  lda inv,x
+  bpl @wear
+  and #$7F              ; take it off
+  sta inv,x
+  jmp @again
+@wear:
+  stx ec_s
+  jsr inv_at
+  jsr it_load
+  ldx mu_who            ; can this class wear it?
+  ldy pm_cls,x
+  lda bitmask,y
+  and IT_CANT
+  beq :+
+  jsr bb_clear          ; "BRUNO can't use STAFF."
+  ldx mu_who
+  jsr bb_name
+  lda #<s_cant
+  ldx #>s_cant
+  jsr bb_str
+  jsr bb_item
+  jsr bb_dot
+  jsr say_buf
+  jmp @again
+:
+  lda IT_KIND           ; take off what's worn of the same kind
+  sta tmp4
+  lda mu_who
+  asl a
+  asl a
+  asl a
+  sta mu_slot           ; (reused: first slot of the member)
+  ldx #7
+@off:
+  stx mu_to
+  txa
+  ora mu_slot
+  tax
+  lda inv,x
+  bpl @no
+  stx ec_s+0
+  jsr inv_at
+  jsr it_load
+  lda IT_KIND
+  cmp tmp4
+  bne @no
+  ldx ec_s
+  lda inv,x
+  and #$7F
+  sta inv,x
+@no:
+  ldx mu_to
+  dex
+  bpl @off
+  ldy mn_sel
+  ldx eq_map,y
+  lda inv,x
+  ora #$80
+  sta inv,x
+@again:
+  jsr win_close
+  jmp @list
+
+; A = 0-255 -> bt_buf
+bb_num8:
+  sta bn_l
+  lda #0
+  sta bn_h
+  jmp bb_num
+
 ; STATUS: everyone's level, HP, MP, stats and XP, and the party's gold
 st_show:
+  jsr eq_calc
   ldx #WIN_STATUS
   jsr win_open
   lda #3
@@ -811,6 +1074,11 @@ WIN_ITEMS  = 16
 WIN_ACT    = 20
 str_item:   .byte "ITEM",0
 str_status: .byte "STATUS",0
+str_equip:  .byte "EQUIP",0
+s_nogear:   .byte " has no gear.",0
+s_cant:     .byte " can't use ",0
+s_attack:   .byte "ATTACK ",0
+s_defense:  .byte "  DEFENSE ",0
 str_use:    .byte "USE",0
 str_give:   .byte "GIVE",0
 str_drop:   .byte "DROP",0
@@ -828,14 +1096,14 @@ st_l1: .byte "LV ",0
 st_l2: .byte "HP ",0
 st_l3: .byte "  /",0
 st_l4: .byte "MP ",0
-st_l6: .byte "ST ",0
+st_l6: .byte "AT ",0
 st_l7: .byte "AG ",0
 st_l8: .byte "DF ",0
 st_l9: .byte "XP ",0
 st_lbl_lo: .byte <st_l1, <st_l2, <st_l3, <st_l4, <st_l3, <st_l6, <st_l7, <st_l8, <st_l9
 st_lbl_hi: .byte >st_l1, >st_l2, >st_l3, >st_l4, >st_l3, >st_l6, >st_l7, >st_l8, >st_l9
-st_lo_l: .byte <pm_lv, <pm_hpl, <pm_mhpl, <pm_mpl, <pm_mmpl, <pm_str, <pm_agi, <pm_def, <pm_xpl
-st_lo_h: .byte >pm_lv, >pm_hpl, >pm_mhpl, >pm_mpl, >pm_mmpl, >pm_str, >pm_agi, >pm_def, >pm_xpl
+st_lo_l: .byte <pm_lv, <pm_hpl, <pm_mhpl, <pm_mpl, <pm_mmpl, <pm_atk, <pm_agi, <pm_dfn, <pm_xpl
+st_lo_h: .byte >pm_lv, >pm_hpl, >pm_mhpl, >pm_mpl, >pm_mmpl, >pm_atk, >pm_agi, >pm_dfn, >pm_xpl
 st_hi_l: .byte <zero3, <pm_hph, <pm_mhph, <pm_mph, <pm_mmph, <zero3, <zero3, <zero3, <pm_xph
 st_hi_h: .byte >zero3, >pm_hph, >pm_mhph, >pm_mph, >pm_mmph, >zero3, >zero3, >zero3, >pm_xph
 zero3: .byte 0, 0, 0

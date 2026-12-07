@@ -331,6 +331,7 @@ battle:
   lda #0
   jsr fade_to
   jsr ppu_off
+  jsr eq_calc
   pla
   jsr bt_load
   ; the map's scroll, camera and mask, back after the battle
@@ -987,7 +988,7 @@ bt_attack:
   ldy in_type,x
   ldx ty_def,y
   ldy bt_who
-  lda pm_str,y
+  lda pm_atk,y          ; strength + weapon
   jsr calc_dmg
   sta bt_dmg
   ldx bt_tgt
@@ -1356,7 +1357,7 @@ bt_enemy_turn:
   ldx bt_ei
   ldy in_type,x
   ldx bt_tgt
-  lda pm_def,x
+  lda pm_dfn,x          ; defense + armor, shield, helmet
   tax
   lda ty_atk,y
   jsr calc_dmg
@@ -1838,9 +1839,9 @@ bt_levelup:
 @next:
   ldx bt_i
   inx
-  cpx #2
+  cpx #4
   bcs :+
-  inx                   ; HP, MP: skip their high byte
+  inx                   ; HP, MP: skip their high byte (1 and 3)
 :
   cpx #7
   bne @up

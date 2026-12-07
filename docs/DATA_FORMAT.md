@@ -294,19 +294,35 @@ game. `bt_on` is 1 during a battle. Code: `engine/battle.asm`.
 ## Items
 
 **Item table** (always in bank 14): 16 bytes per item: kind (0 key item,
-1 heals HP, 2 heals MP), power, price (16-bit), classes (reserved for
-equipment), 2 unused, name (9: up to 8 ASCII characters, 0-ended).
+1 heals HP, 2 heals MP, 3 weapon, 4 armor, 5 shield, 6 helmet), power,
+price (16-bit), can't-wear mask (bit = class; set means that class can't
+wear it), 2 unused, name (9: up to 8 ASCII characters, 0-ended).
 
 **In RAM:** `inv`, 24 bytes: 8 per member, item + 1 (0 = empty), always
-packed to the front (dropping one moves the later ones up). Bit 7 is kept
-for "equipped". `gold` is 16-bit. Both start from the header.
+packed to the front (dropping one moves the later ones up). Bit 7 means
+worn. `gold` is 16-bit. Both start from the header; the exporter marks
+starting gear worn (the first piece of each kind the member's class can
+wear).
+
+**Gear:** a member wears at most one piece of each kind. `eq_calc` sums
+`pm_atk` (strength + weapon) and `pm_dfn` (defense + armor, shield,
+helmet), each capped at 255. It runs when a battle starts, on the status
+screen and on the equip screen; battle damage reads these, not the raw
+stats.
 
 **Using items** (pause menu, ITEM): a healing item heals power minus a
 random part up to power/4, up to the max, and is used up. It does nothing
 to someone who is down (and isn't used up then). Key items can't be used
 or dropped. Messages are built in `bt_buf` and shown in the text box.
 
-**Pause menu** windows (screen tiles): menu 2-5 x 2-11 (ITEM, STATUS);
+**Equipping** (pause menu, EQUIP): pick a member; the list shows only
+their gear, worn pieces marked E. A on a worn piece takes it off. A on
+another puts it on and takes off what they wore of the same kind, unless
+their class can't wear it ("BRUNO can't use STAFF."). Attack and defense
+show in the text box, printed at once (`t_nowait` 2: no typing).
+
+**Pause menu** windows (screen tiles): menu 2-7 x 2-11 (ITEM, EQUIP,
+STATUS; the cursor stays on the last choice while the menu is open);
 whose 2-7 x 12-23; a member's items 8-17 x 12-25; USE / GIVE / DROP 8-13
 x 2-11; status 2-15 x 2-29. None of the windows that are open together
 overlap, so closing one puts the map back without hurting the others.
@@ -334,7 +350,7 @@ returns the choice, or `$FF` if B backs out.
 | window | rows | columns | used for |
 |---|---|---|---|
 | 0 | 14-17 | 22-29 | yes/no, just above the text box |
-| 4 | 2-5 | 2-11 | pause menu (Start) |
+| 4 | 2-7 | 2-11 | pause menu (Start) |
 | 8 | 2-15 | 2-29 | status (the whole party) |
 | 12 | 2-7 | 12-23 | whose items (3 names) |
 | 16 | 8-17 | 12-25 | a member's items |

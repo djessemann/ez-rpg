@@ -24,7 +24,7 @@ The app has seven tabs along the top:
 | **art** | draw map tiles and characters, choose colors |
 | **party** | name your 3 heroes, pick their classes, looks and stats |
 | **enemies** | draw enemies and give them stats |
-| **items** | healing and key items, starting gold and items |
+| **items** | healing items, gear, key items, starting gold and items |
 | **play** | play your game right now, on the page |
 | **game** | name your game, export it, save or open project files |
 
@@ -315,9 +315,13 @@ Start opens the menu (B or Start backs out):
 
 - **ITEM**: pick whose items, then an item, then **USE**, **GIVE** or
   **DROP**. Healing items ask who to use them on. Give moves an item to
-  someone with room. Key items can't be dropped.
-- **STATUS**: everyone's level, HP and MP (now / most), strength,
-  agility, defense and XP, and the party's gold.
+  someone with room. Key items can't be dropped. Worn gear shows an **E**.
+- **EQUIP**: pick someone to see their gear (E = worn) and their attack
+  and defense. Pick a piece to put it on (it swaps out what they wore of
+  the same kind) or take it off. Some classes can't wear some gear.
+- **STATUS**: everyone's level, HP and MP (now / most), attack (strength
+  plus weapon), agility, defense (with armor, shield and helmet) and XP,
+  and the party's gold.
 
 Your party of 3 walks in a line behind the leader. After a door they start
 stacked on the leader's spot and spread out as you walk.
@@ -432,11 +436,17 @@ Losing shows GAME OVER; press A to start again.
   - **heals HP** or **heals MP**: heals one member by about its power (a
     random amount between 3/4 of it and all of it), then it's used up.
     It can't help someone who's down.
+  - **weapon**: adds its power to attack while worn.
+  - **armor**, **shield**, **helmet**: add their power to defense while
+    worn. Each member wears one of each, plus one weapon.
+  - **who can wear it** (gear only): tap a class to switch it off or on.
   - **key item**: can't be used up, dropped or sold. Events check for it
     with "when the party has" on a page.
   - **price**: what it costs in shops (shops come in a later step).
 - **starting gold**: what the party has when the game starts.
 - **starting items**: what each member carries at the start, up to 8 each.
+  Gear they start with is worn from the start, if their class can wear it
+  (the first piece of each kind).
 
 Deleting an item takes it out of the starting items. If an event gives,
 takes or checks for it, change that event first.
