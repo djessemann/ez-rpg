@@ -93,9 +93,20 @@ steps onto the tile of the one ahead (`party_start`); they arrive with the
 leader (`party_end`). After a map loads they stand stacked on the leader
 and a stacked follower isn't drawn. Followers never block anyone.
 
-**Blinking:** `build_oam` draws people in a list (leader, 2nd, 3rd, then the
-map's events) starting one further along each frame, so when more than 8
-sprites share a line a different person drops out each frame.
+**Blinking:** the NES shows 8 sprites on a line, and the later ones in OAM
+drop out. `build_oam` always draws the leader first (the hero never
+blinks). The others (2nd, 3rd, then the map's events: count M) are walked
+in jumps of a step with no common factor with M, about 0.6 M
+(`dr_st`, worked out again when M changes), starting one further along
+each frame. People who stand together are usually next to each other in
+the list; the jumps spread them out, so the one that drops out changes
+every frame or two (5 side by side: each is off about 1 frame in 5).
+
+**Hidden under boxes:** while the text box is open (`box_open`), sprite
+quarters overlapping its rows (20-27) aren't drawn; while the yes/no
+window is up (`yn_open`), neither are quarters over it. Opening and
+closing them rebuilds OAM. During `run14` menus (`spr_hide`) and battles
+(`bt_on`) `build_oam` draws nobody.
 
 ## Tile table
 

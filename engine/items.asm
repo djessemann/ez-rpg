@@ -546,19 +546,15 @@ pause_menu:
 run14:
   sta r14v
   stx r14v+1
-  lda #$FF
-  ldx #0
-:
-  sta oam,x
-  inx
-  inx
-  inx
-  inx
-  bne :-
+  lda #1                ; no people over the windows
+  sta spr_hide
+  jsr build_oam
 run14_go:
   lda #CODE_BANK
   jsr bankswitch
   jsr @go
+  lda #0
+  sta spr_hide
   jsr build_oam
   lda map_bank
   jmp bankswitch

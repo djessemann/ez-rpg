@@ -566,7 +566,9 @@ like using the same plain grass quarter in several tiles.
 
 When more than 4 people stand in the same row (your party counts), they take
 turns blinking. That's a real NES limit: it can only show 4 people side by
-side. Spread people out if the blinking bothers you.
+side. The game spreads the blinking out so each person is only off for a
+moment, and your hero never blinks. Spread people out if it still bothers
+you.
 
 ---
 

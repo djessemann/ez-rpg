@@ -1665,10 +1665,10 @@ bt_end:
   jsr load_looks
   jsr load_palettes
   jsr draw_full
+  lda #0                ; (before build_oam, which shows nobody in a battle)
+  sta bt_on
   jsr build_oam
   jsr ppu_on
-  lda #0
-  sta bt_on
   lda #1
   jmp fade_to
 

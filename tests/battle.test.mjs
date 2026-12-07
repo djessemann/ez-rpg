@@ -24,12 +24,19 @@ const text = (e, row, col, n) => String.fromCharCode(...vram(e, 0x2000 + row * 3
 // talk, then press A (FIGHT, next...) until the battle is over
 function fight(e, choose = () => "a") {
   e.press("a", 2, 120); e.press("a", 2, 20);    // "Want to practice?" -> battle
+  let heroBack = null;
   for (let i = 0; i < 400 && (e.ram("bt_on") || i < 5); i++) {
     const k = choose(e);
     if (k === "down") e.press("down", 2, 4);
-    e.press("a", 2, 30);
+    e.press("a", 2, 0);
+    for (let f = 0; f < 30; f++) {
+      const was = e.ram("bt_on");
+      e.frames(1);
+      if (was && !e.ram("bt_on")) heroBack = e.ram("oam", 0) < 0xef;
+    }
   }
   assert.equal(e.ram("bt_on"), 0, "the battle ended");
+  assert.equal(heroBack, true, "the hero shows while the map fades back in");
 }
 
 test("the practice battle: win, get XP and gold, and the map comes back exactly", () => {

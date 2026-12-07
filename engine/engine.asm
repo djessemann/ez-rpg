@@ -290,6 +290,12 @@ dr_i:      .res 1
 dr_rot:    .res 1
 dr_cnt:    .res 1
 dr_k:      .res 1
+dr_sn:     .res 1       ; build_oam: dr_n the step was worked out for
+dr_m:      .res 1       ; people who take turns (all but the leader)
+dr_left:   .res 1
+dr_st:     .res 1       ; how far the turn jumps each frame
+spr_hide:  .res 1       ; 1: menus are up (run14), build_oam shows nobody
+yn_open:   .res 1       ; 1: the yes/no window is up, people under it are hidden
 
 .segment "CODE"
 
@@ -2002,39 +2008,104 @@ build_oam:
   lsr a
   and #1
   sta anim
-  ; People: 0 the leader, 1-2 the party, 3+ the map's events. Each frame
-  ; starts one further along the list, so when more than 4 stand side by
-  ; side (8 sprites on a line) a different one drops out each frame: they
-  ; blink instead of vanishing.
+  lda spr_hide          ; menus or a battle on screen: nobody
+  ora bt_on
+  beq :+
+  lda #$FF
+  ldy #0
+  jmp @h
+:
+  ; People: 0 the leader, 1-2 the party, 3+ the map's events. The NES
+  ; shows 8 sprites on a line (4 people side by side). The leader always
+  ; goes first, so the hero never blinks. The others take turns going
+  ; first: when too many stand side by side, the one drawn last on that
+  ; line drops out. The list is walked in jumps of about 0.6 of its length
+  ; (a step with no common factor with the count, so everyone comes up),
+  ; starting one further along each frame. People who stand together are
+  ; usually next to each other in the list; the jumps spread them out, so
+  ; the one dropping out changes every frame or two: a quick shimmer
+  ; instead of one person blinking off for a while.
+  lda #0
+  sta dr_cnt
+  tay
+  tax
+  jsr draw_ent
   lda ev_count
   clc
   adc #3
   sta dr_n
-  inc dr_rot
+  cmp dr_sn
+  beq @step
+  sta dr_sn             ; new count: work out the step again
+  sec
+  sbc #1
+  sta dr_m
+  sta tmp0
+  asl a
+  asl a
+  clc
+  adc tmp0              ; x5
+  lsr a
+  lsr a
+  lsr a                 ; /8
+  clc
+  adc #1
+  sta dr_st
+@gcd:
+  lda dr_st
+  sta tmp0
+  lda dr_m
+  sta tmp1
+@gl:
+  lda tmp0
+  cmp tmp1
+  beq @gd
+  bcc @lt
+  sbc tmp1
+  sta tmp0
+  jmp @gl
+@lt:
+  lda tmp1
+  sec
+  sbc tmp0
+  sta tmp1
+  jmp @gl
+@gd:
+  cmp #1
+  beq @step
+  inc dr_st
+  bne @gcd
+@step:
+  inc dr_rot            ; first: 1 .. count, one further each frame
   lda dr_rot
   cmp dr_n
-  bcc :+
-  lda #0
+  bcs :+
+  cmp #1
+  bcs :++
+:
+  lda #1
   sta dr_rot
 :
   sta dr_i
-  lda #0
-  sta dr_cnt
-  tay
+  lda dr_m
+  sta dr_left           ; people left to draw
 @ent:
   ldx dr_i
   jsr draw_ent
   lda dr_cnt
   cmp #16               ; all 64 sprites used
   beq @done
-  inc dr_i
-  lda dr_i
+  lda dr_i              ; next = 1 + (this - 1 + step) mod count
+  clc
+  adc dr_st
+@md:
   cmp dr_n
   bcc :+
-  lda #0
-  sta dr_i
+  sbc dr_m
+  jmp @md
 :
-  cmp dr_rot
+  sta dr_i
+  dec dr_left
   bne @ent
   lda #$FF              ; hide the rest
 @h:
@@ -2414,6 +2485,28 @@ draw_meta:
   lda tmp1
   cmp #240
   bcs @off
+  lda box_open          ; nobody shows through the text box (rows 20-27)
+  beq :+
+  lda tmp1
+  cmp #BOX_TOP*8-7
+  bcc :+
+  cmp #(BOX_BOT+1)*8
+  bcc @off
+:
+  lda yn_open           ; ... or the yes/no window (rows 14-17, cols 22-29)
+  beq :+
+  lda tmp1
+  cmp #14*8-7
+  bcc :+
+  cmp #18*8
+  bcs :+
+  lda tmp0
+  cmp #22*8-7
+  bcc :+
+  cmp #30*8
+  bcc @off
+:
+  lda tmp1
   sec
   sbc #1
   sta oam,y
@@ -2749,6 +2842,9 @@ op_ask:
 
 ; the yes/no window: A = 0 yes (Z set), 1 no, $FF B. Doesn't switch banks.
 yes_no:
+  lda #1
+  sta yn_open
+  jsr build_oam
   ldx #WIN_YESNO
   jsr win_open
   lda #<str_yes
@@ -2766,6 +2862,9 @@ yes_no:
   jsr menu_run
   pha
   jsr win_close
+  lda #0
+  sta yn_open
+  jsr build_oam
   pla
   rts
 
@@ -3186,6 +3285,9 @@ box_attr:
   jmp wait_frame
 
 open_box:
+  lda #1                ; people under the box go first
+  sta box_open
+  jsr build_oam
   lda #BOX_TOP
   ldx #1
   jsr box_row
@@ -3240,7 +3342,7 @@ close_box:
   jsr box_attr
   lda #0
   sta box_open
-  rts
+  jmp build_oam         ; people under it come back
 
 ; ---------------------------------------------------------------------
 ; windows and menus
