@@ -84,7 +84,12 @@ export function renderEnemiesTab(root, app) {
       [["hp", "HP", 1, LIMITS.hp], ["atk", "attack", 0, LIMITS.stat], ["def", "defense", 0, LIMITS.stat], ["agi", "agility", 0, LIMITS.stat],
         ["xp", "XP given", 0, LIMITS.reward], ["gold", "gold given", 0, LIMITS.reward]].map(([k, label, lo, hi]) =>
         h("label", { class: "row" }, h("span", { class: "grow" }, label), num(e[k] ?? 0, lo, hi, (val) => { e[k] = val; commit(); })))),
-    h("p", { class: "hint" }, "More attack against less defense means more damage. Agility decides who acts first.")));
+    h("p", { class: "hint" }, "More attack against less defense means more damage. Agility decides who acts first."),
+    h("h2", {}, "spell"),
+    h("div", { class: "row" }, "casts",
+      select([[-1, "nothing"], ...p.spells.map((sp, k) => [k, sp.name])], e.spell ?? -1, (val) => { e.spell = +val; commit(); }, { "aria-label": "enemy spell" }),
+      e.spell >= 0 ? seg([[1, "sometimes"], [2, "often"], [3, "mostly"]], e.often ?? 1, (val) => { e.often = val; commit(); }) : null),
+    h("p", { class: "hint" }, e.spell >= 0 ? "Sometimes is 1 turn in 4, often 2 in 4, mostly 3 in 4. Enemies never run out of MP. Damage spells hit the party; healing spells heal the enemies." : "Make spells in the party tab.")));
 
   side.append(groupsSection(app, commit));
 

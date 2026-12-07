@@ -158,7 +158,7 @@ for (let i = 0; i < field.length; i++) if (field[i] === T.tree && (
 
 const project = {
   format: "ez-rpg",
-  version: 7,
+  version: 8,
   title: "my rpg",
   palettes: {
     bg: [[0x0f, 0x00, 0x10, 0x30], [0x0f, 0x09, 0x1a, 0x29], [0x0f, 0x01, 0x11, 0x21], [0x0f, 0x07, 0x17, 0x37]],
@@ -167,12 +167,20 @@ const project = {
   tiles,
   chars,
   classes: [
-    { name: "hero", char: 0, hp: 24, mp: 0, str: 12, agi: 8, def: 8, top: { hp: 240, mp: 60, str: 140, agi: 90, def: 100 } },
-    { name: "soldier", char: 4, hp: 30, mp: 0, str: 14, agi: 5, def: 10, top: { hp: 320, mp: 0, str: 170, agi: 60, def: 140 } },
-    { name: "mage", char: 5, hp: 16, mp: 12, str: 6, agi: 10, def: 4, top: { hp: 160, mp: 250, str: 60, agi: 120, def: 60 } },
+    { name: "hero", char: 0, hp: 24, mp: 4, str: 12, agi: 8, def: 8, top: { hp: 240, mp: 90, str: 140, agi: 90, def: 100 },
+      spells: [{ spell: 0, level: 2 }] },
+    { name: "soldier", char: 4, hp: 30, mp: 0, str: 14, agi: 5, def: 10, top: { hp: 320, mp: 0, str: 170, agi: 60, def: 140 }, spells: [] },
+    { name: "mage", char: 5, hp: 16, mp: 12, str: 6, agi: 10, def: 4, top: { hp: 160, mp: 250, str: 60, agi: 120, def: 60 },
+      spells: [{ spell: 1, level: 1 }, { spell: 2, level: 4 }, { spell: 3, level: 6 }] },
   ],
   enemies: [
-    { name: "TOADCAP", size: "small", px: join(toadcap), pal: [0x06, 0x16, 0x37], hp: 14, atk: 11, def: 4, agi: 6, xp: 4, gold: 5 },
+    { name: "TOADCAP", size: "small", px: join(toadcap), pal: [0x06, 0x16, 0x37], hp: 14, atk: 11, def: 4, agi: 6, xp: 4, gold: 5, spell: -1, often: 1 },
+  ],
+  spells: [
+    { name: "HEAL", mp: 3, effect: "heal", target: "one", power: 14 },
+    { name: "SPARK", mp: 2, effect: "damage", target: "one", power: 10 },
+    { name: "BLAZE", mp: 5, effect: "damage", target: "all", power: 12 },
+    { name: "MEND ALL", mp: 8, effect: "heal", target: "all", power: 16 },
   ],
   groups: [
     { enemies: [0, 0] },

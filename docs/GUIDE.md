@@ -312,8 +312,17 @@ behind in order.
   **defense** (how little they get hurt) at **level 1** and at **level
   30**. Each level in between adds an even share. Stats never go down.
 
+- **spells** (left): up to 32. Each has a **name**, does **damage** (to
+  enemies) or **heals** (your party), hits **one** or **all**, has a
+  **power** and an **MP** cost. Each cast does between 3/4 of the power and
+  all of it. Defense doesn't block spells. The line under each spell says
+  what it does in words.
+- Each class **learns** up to 6 spells, each at a level you pick. Members
+  know every spell their class learns at or below their level.
+
 You can't delete a class someone in the party has, or the last class.
-Spells come in a later update.
+Deleting a spell takes it away from the classes and enemies that use it.
+Spells can only be cast in battle for now.
 
 ---
 
@@ -327,6 +336,8 @@ Enemies are what your party fights.
   The 3 **colors** are yours to pick: tap a box, then a color.
 - **stats**: HP, attack, defense, agility, and the XP and gold the party
   gets for winning.
+- **spell**: an enemy can cast one spell **sometimes** (1 turn in 4),
+  **often** (2 in 4) or **mostly** (3 in 4). Enemies never run out of MP.
 - The hint under the size says how many 8x8 picture pieces it uses. Empty
   and repeated pieces are free.
 
@@ -346,7 +357,8 @@ the enemy you're editing.
 
 The screen shows each member's HP, MP and level at the top, the enemies in
 the middle, and messages at the bottom. Each member picks **FIGHT** (then
-which enemy, if there's more than one; B goes back) or **RUN**. When the
+which enemy, if there's more than one; B goes back), **SPELL** (then which
+spell and, if it's for one, who) or **RUN**. When the
 same enemy appears twice, they're called A and B. Then everyone acts, fastest (highest agility) first. Running away
 works most of the time. HP stays down after a battle (inns come later).
 After a win, anyone with enough XP levels up: the message says their new
@@ -408,6 +420,8 @@ The NES is small. These are the current limits:
 | enemies in a group | 4 small or 2 big, up to 3 different |
 | HP and MP | 999 |
 | top level | 30 |
+| spells | 32 |
+| spells one class learns | 6 |
 | XP | 65535 |
 | strength, agility, defense, attack | 255 |
 | XP and gold one enemy gives | 9999 |

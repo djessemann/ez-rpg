@@ -67,8 +67,18 @@ bt_nty:    .res 1       ; kinds
 bt_nen:    .res 1       ; enemies
 bt_tile:   .res 1
 bt_cp:     .res 16      ; palette of each 2-column strip of the enemy area
-bt_cmd:    .res 3       ; each member's choice: 0 fight, 1 run
-bt_tg:     .res 3       ; ... and who they attack
+bt_cmd:    .res 3       ; each member's choice: 0 fight, 1 spell, 2 run
+bt_tg:     .res 3       ; ... who they attack or cast on
+bt_sp:     .res 3       ; ... and which spell
+bt_run:    .res 1       ; someone picked RUN
+bt_sl:     .res 6       ; spell menu: the spells shown, and how many
+bt_sn:     .res 1
+bt_spl:    .res 1
+bt_aj:     .res 1
+gm_r:      .res 1       ; menu's first row
+sp_rec:    .res 12      ; the spell being cast: MP, kind, power, name (9)
+ty_spl:    .res 3       ; each kind's spell + 1 (0: none), and how often (in 4)
+ty_sch:    .res 3
 bt_tl:     .res 4       ; target menu: the enemy in each slot
 bt_tn:     .res 1       ; ... and how many slots
 bt_ord:    .res 7       ; who acts, in turn order: 0-2 members, 3+ enemies
@@ -109,6 +119,10 @@ lu_k:      .res 1       ; leveling up: member, new stats (7), how much each went
 lu_new:    .res 7
 lu_up:     .res 7
 
+SP_MP   = sp_rec+0
+SP_KIND = sp_rec+1      ; bit 0: all (else one); bit 1: own side; bit 2: heals
+SP_POW  = sp_rec+2
+SP_NAME = sp_rec+3
 EN_PIC  = en_rec+14     ; far ptr to the picture
 EN_NAME = en_rec+17     ; 9 bytes
 
@@ -248,9 +262,7 @@ battle:
 
 @round:
   jsr bt_commands
-  lda bt_cmd            ; run? (the menu stops asking once someone runs)
-  ora bt_cmd+1
-  ora bt_cmd+2
+  lda bt_run            ; run? (the menu stops asking once someone runs)
   beq @fight
   jsr bb_clear
   jsr bb_party
@@ -285,7 +297,14 @@ battle:
   tax
   jsr alive
   beq @next
+  ldx bt_who
+  lda bt_cmd,x
+  bne :+
   jsr bt_attack
+  jmp :++
+:
+  jsr bt_cast
+:
   bcc @next
   jmp bt_win
 @en:
@@ -315,12 +334,11 @@ en_alive:
   ora in_hph,x
   rts
 
-; Each member still standing picks FIGHT (and who to hit) or RUN.
+; Each member still standing picks FIGHT (and who to hit), SPELL (which
+; one, and who for) or RUN.
 bt_commands:
   lda #0
-  sta bt_cmd
-  sta bt_cmd+1
-  sta bt_cmd+2
+  sta bt_run
   sta bt_k
 @m:
   ldx bt_k
@@ -328,22 +346,31 @@ bt_commands:
   beq @next
   jsr bt_menu
   ldx bt_k
-  lda bt_sel
   sta bt_cmd,x
-  bne @done             ; running: the others don't need to choose
+  cmp #2
+  beq @run
+  cmp #1
+  beq @spell
   jsr bt_pick
-  bcs @m                ; B: back to FIGHT / RUN
+  bcs @m                ; B: back to the menu
   ldx bt_k
   sta bt_tg,x
+  jmp @next
+@spell:
+  jsr bt_spell_menu
+  bcs @m
 @next:
   inc bt_k
   lda bt_k
   cmp #3
   bne @m
-@done:
+  jmp bt_clear
+@run:                   ; running: the others don't need to choose
+  lda #1
+  sta bt_run
   jmp bt_clear
 
-; member bt_k's name, then FIGHT / RUN -> bt_sel (0 fight, 1 run)
+; member bt_k's name, then FIGHT / SPELL / RUN -> A (0, 1, 2)
 bt_menu:
   jsr bt_clear
   jsr bb_clear
@@ -357,6 +384,11 @@ bt_menu:
   lda #<s_fight
   ldx #>s_fight
   jsr put_rom
+  lda #14
+  sta t_col
+  lda #<s_spell
+  ldx #>s_spell
+  jsr put_rom
   lda #2
   sta t_row
   lda #2
@@ -364,94 +396,19 @@ bt_menu:
   lda #<s_run
   ldx #>s_run
   jsr put_rom
-  lda #0
-  sta bt_sel
-@draw:                  ; cursor next to the choice, space next to the other
   lda #1
-  sta t_row
-  lda #0
-  sta t_col
-  lda bt_sel
-  bne :+
-  lda #T_CURSOR
-  bne :++
+  sta gm_r
+  lda #3
+  sta bt_tn
 :
-  lda #T_SPACE
-:
-  jsr put_char
-  lda #2
-  sta t_row
-  lda #0
-  sta t_col
-  lda bt_sel
-  beq :+
-  lda #T_CURSOR
-  bne :++
-:
-  lda #T_SPACE
-:
-  jsr put_char
-@wait:
-  jsr wait_frame
-  jsr read_pad
-  lda pad_new
-  and #$0C              ; up or down
-  beq :+
-  lda bt_sel
-  eor #1
-  sta bt_sel
-  jmp @draw
-:
-  lda pad_new
-  and #$80
-  beq @wait
+  jsr grid_menu
+  bcs :-                ; B does nothing here
   rts
 
-; Which enemy to attack -> A, C clear. C set if B was pressed. With one
-; enemy left there's nothing to ask.
-bt_pick:
-  ldx #0
-  ldy #0
-@b:
-  jsr en_alive
-  beq :+
-  txa
-  sta bt_tl,y
-  iny
-:
-  inx
-  cpx bt_nen
-  bne @b
-  sty bt_tn
-  cpy #1
-  bne :+
-  lda bt_tl
-  clc
-  rts
-:
-  jsr bt_clear
-  jsr bb_clear
-  lda #<s_which
-  ldx #>s_which
-  jsr bb_str
-  jsr bt_line
-  lda #0                ; names in 2 columns
-  sta bt_j
-@nm:
-  ldx bt_j
-  jsr pk_pos
-  inc t_col
-  inc t_col
-  jsr bb_clear
-  ldx bt_j
-  lda bt_tl,x
-  tax
-  jsr bb_enemy
-  jsr bt_put
-  inc bt_j
-  lda bt_j
-  cmp bt_tn
-  bne @nm
+; A cursor over bt_tn slots in 2 columns (columns 0 and 12 of the box),
+; from row gm_r down. The labels are already drawn. -> A = slot, C clear;
+; C set if B was pressed.
+grid_menu:
   lda #0
   sta bt_sel
 @draw:
@@ -483,8 +440,7 @@ bt_pick:
   lda pad_new
   and #$80              ; A: this one
   beq :+
-  ldx bt_sel
-  lda bt_tl,x
+  lda bt_sel
   clc
   rts
 :
@@ -496,22 +452,32 @@ bt_pick:
   jmp @try
 :
   lda pad_new
-  and #$0C              ; up or down
+  and #$08              ; up
+  beq :+
+  lda bt_sel
+  sec
+  sbc #2
+  bcc @wait
+  bcs @try
+:
+  lda pad_new
+  and #$04              ; down
   beq @wait
   lda bt_sel
-  eor #2
+  clc
+  adc #2
 @try:
   cmp bt_tn
   bcs @wait
   sta bt_sel
   jmp @draw
 
-; X = target menu slot -> t_row, t_col of its cursor
+; X = menu slot -> t_row, t_col of its cursor
 pk_pos:
   txa
   lsr a
   clc
-  adc #1
+  adc gm_r
   sta t_row
   txa
   and #1
@@ -519,6 +485,283 @@ pk_pos:
   lda #12
 :
   sta t_col
+  rts
+
+; Which enemy to attack -> A, C clear. C set if B was pressed. With one
+; enemy left there's nothing to ask.
+bt_pick:
+  ldx #0
+  ldy #0
+@b:
+  jsr en_alive
+  beq :+
+  txa
+  sta bt_tl,y
+  iny
+:
+  inx
+  cpx bt_nen
+  bne @b
+  sty bt_tn
+  cpy #1
+  bne :+
+  lda bt_tl
+  clc
+  rts
+:
+  lda #<s_which
+  ldx #>s_which
+  jsr bt_head
+  lda #0                ; names in 2 columns
+  sta bt_j
+@nm:
+  ldx bt_j
+  jsr pk_pos
+  inc t_col
+  inc t_col
+  jsr bb_clear
+  ldx bt_j
+  lda bt_tl,x
+  tax
+  jsr bb_enemy
+  jsr bt_put
+  inc bt_j
+  lda bt_j
+  cmp bt_tn
+  bne @nm
+  jsr grid_menu
+  bcs :+
+  tax
+  lda bt_tl,x
+:
+  rts
+
+; A/X = question: clear the box, ask it on the top line; menu from row 1
+bt_head:
+  pha
+  txa
+  pha
+  jsr bt_clear
+  jsr bb_clear
+  pla
+  tax
+  pla
+  jsr bb_str
+  jsr bt_line
+  lda #1
+  sta gm_r
+  rts
+
+; Which member to cast on -> A, C clear (C set: B)
+bt_pick_ally:
+  lda #<s_whom
+  ldx #>s_whom
+  jsr bt_head
+  lda #3
+  sta bt_tn
+  lda #0
+  sta bt_j
+:
+  ldx bt_j
+  jsr pk_pos
+  inc t_col
+  inc t_col
+  jsr bb_clear
+  ldx bt_j
+  jsr bb_name
+  jsr bt_put
+  inc bt_j
+  lda bt_j
+  cmp #3
+  bne :-
+  jmp grid_menu
+
+; Member bt_k picks a spell they know (and who it's for). C set: back.
+bt_spell_menu:
+  jsr known_spells
+  lda bt_sn
+  bne @list
+  lda #<s_nospell
+  ldx #>s_nospell
+  jsr bt_note
+  sec
+  rts
+@list:
+  jsr bt_clear
+  lda #0
+  sta gm_r
+  sta bt_j
+@nm:                    ; "HEAL      3": name, then MP cost
+  ldx bt_j
+  lda bt_sl,x
+  jsr sp_load
+  ldx bt_j
+  jsr pk_pos
+  inc t_col
+  jsr bb_clear
+  jsr bb_spell
+:
+  lda bb_i
+  cmp #8
+  bcs :+
+  lda #T_SPACE
+  jsr bb_chr
+  bne :-
+:
+  lda SP_MP
+  sta bn_l
+  lda #0
+  sta bn_h
+  jsr bb_num3
+  jsr bt_put
+  inc bt_j
+  lda bt_j
+  cmp bt_sn
+  bne @nm
+  lda bt_sn
+  sta bt_tn
+  jsr grid_menu
+  bcc :+
+  rts
+:
+  tax
+  lda bt_sl,x
+  sta bt_spl
+  jsr sp_load
+  ldx bt_k              ; enough MP?
+  lda pm_mph,x
+  bne @ok
+  lda pm_mpl,x
+  cmp SP_MP
+  bcs @ok
+  lda #<s_nomp
+  ldx #>s_nomp
+  jsr bt_note
+  jmp @list
+@ok:
+  lda SP_KIND
+  and #3
+  beq @one              ; one enemy
+  cmp #2
+  beq @ally             ; one member
+  lda #0                ; everyone: no question
+  beq @set
+@one:
+  jsr bt_pick
+  bcc @set
+  jmp @list
+@ally:
+  jsr bt_pick_ally
+  bcc @set
+  jmp @list
+@set:
+  ldx bt_k
+  sta bt_tg,x
+  lda bt_spl
+  sta bt_sp,x
+  clc
+  rts
+
+; A/X = message: show it a moment on a clear box
+bt_note:
+  pha
+  txa
+  pha
+  jsr bt_clear
+  jsr bb_clear
+  pla
+  tax
+  pla
+  jsr bb_str
+  jsr bt_line
+  ldx #40
+:
+  jsr wait_frame
+  dex
+  bne :-
+  rts
+
+; the spells member bt_k knows at their level -> bt_sl, bt_sn
+known_spells:
+  jsr sp_base
+  ldx bt_k
+  ldy pm_cls,x
+  lda twelve,y
+  clc
+  adc #<384
+  adc ptr
+  sta ptr
+  lda #>384
+  adc ptr+1
+  sta ptr+1
+  ldy #0
+  sty bt_sn
+@l:
+  lda (ptr),y           ; spell number + 1, or 0
+  beq @n
+  sec
+  sbc #1
+  sta tmp0
+  iny
+  lda pm_lv,x           ; learned yet?
+  cmp (ptr),y
+  dey
+  bcc @n
+  lda tmp0
+  sty tmp1
+  ldy bt_sn
+  sta bt_sl,y
+  inc bt_sn
+  ldy tmp1
+@n:
+  iny
+  iny
+  cpy #12
+  bne @l
+  rts
+
+; ptr -> the spell table, its bank switched in
+sp_base:
+  lda #0
+  jsr bankswitch
+  lda H_SPELLS+1
+  sta ptr
+  lda H_SPELLS+2
+  sta ptr+1
+  lda H_SPELLS
+  jmp bankswitch
+
+; A = spell: its 12-byte record -> sp_rec
+sp_load:
+  tax
+  jsr sp_base
+  lda twelve,x          ; spells 0-31: 12 x up to 372
+  clc
+  adc ptr
+  sta ptr
+  lda twelve_hi,x
+  adc ptr+1
+  sta ptr+1
+  ldy #11
+:
+  lda (ptr),y
+  sta sp_rec,y
+  dey
+  bpl :-
+  rts
+
+; a spell's amount: power, less a random part up to a quarter
+sp_amount:
+  lda SP_POW
+  lsr a
+  lsr a
+  clc
+  adc #1
+  jsr rand_below
+  sta tmp0
+  lda SP_POW
+  sec
+  sbc tmp0
   rts
 
 ; Turn order: everyone's agility/2 plus a random part up to agility/2,
@@ -583,21 +826,25 @@ bt_order:
   bne @pass
   rts
 
-; Member bt_who attacks their target (or the first enemy still standing,
-; if it's already down). C set if that was the last enemy.
+; X = enemy picked earlier -> X = it, or the first one still standing
+first_up:
+  jsr en_alive
+  bne @r
+  ldx #0
+:
+  jsr en_alive
+  bne @r
+  inx
+  bne :-
+@r:
+  rts
+
+; Member bt_who attacks their target. C set if that was the last enemy.
 bt_attack:
   ldx bt_who
   lda bt_tg,x
   tax
-  jsr en_alive
-  bne @got
-  ldx #0
-:
-  jsr en_alive
-  bne @got
-  inx
-  bne :-
-@got:
+  jsr first_up
   stx bt_tgt
   jsr bb_clear
   ldx bt_who
@@ -613,6 +860,10 @@ bt_attack:
   lda pm_str,y
   jsr calc_dmg
   sta bt_dmg
+  ldx bt_tgt
+; Enemy X takes bt_dmg (0: a miss). C set if that was the last enemy.
+bt_hit_enemy:
+  stx bt_tgt
   jsr bb_clear
   lda bt_dmg
   bne :+
@@ -669,6 +920,229 @@ bt_attack:
   clc
   rts
 
+; Member bt_who casts their spell. C set if no enemy is left.
+bt_cast:
+  ldx bt_who
+  lda bt_sp,x
+  jsr sp_load
+  jsr bb_clear
+  ldx bt_who
+  jsr bb_name
+  ldx bt_who            ; enough MP left?
+  lda pm_mph,x
+  bne @ok
+  lda pm_mpl,x
+  cmp SP_MP
+  bcs @ok
+  lda #<s_outmp
+  ldx #>s_outmp
+  jsr bb_str
+  jsr bt_say
+  clc
+  rts
+@ok:
+  lda pm_mpl,x
+  sec
+  sbc SP_MP
+  sta pm_mpl,x
+  lda pm_mph,x
+  sbc #0
+  sta pm_mph,x
+  jsr bb_casts
+  jsr bt_say
+  ldx bt_who
+  jsr bt_status
+  lda SP_KIND
+  and #4
+  bne @heal
+  lda SP_KIND
+  and #1
+  bne @all
+  ldx bt_who            ; one enemy
+  lda bt_tg,x
+  tax
+  jsr first_up
+  stx bt_aj
+  jsr sp_amount
+  sta bt_dmg
+  ldx bt_aj
+  jmp bt_hit_enemy
+@all:
+  lda #0
+  sta bt_aj
+:
+  ldx bt_aj
+  jsr en_alive
+  beq @nx
+  jsr sp_amount
+  sta bt_dmg
+  ldx bt_aj
+  jsr bt_hit_enemy
+  bcs @r
+@nx:
+  inc bt_aj
+  lda bt_aj
+  cmp bt_nen
+  bne :-
+  clc
+@r:
+  rts
+@heal:
+  lda SP_KIND
+  and #1
+  bne @party
+  ldx bt_who
+  lda bt_tg,x
+  tax
+  jsr bt_heal_m
+  clc
+  rts
+@party:
+  lda #0
+  sta bt_aj
+:
+  ldx bt_aj
+  jsr bt_heal_m
+  inc bt_aj
+  lda bt_aj
+  cmp #3
+  bne :-
+  clc
+  rts
+
+; "<caster in bt_buf> casts HEAL!"
+bb_casts:
+  lda #<s_casts
+  ldx #>s_casts
+  jsr bb_str
+  jsr bb_spell
+  lda #'!'
+  jmp bb_chr
+
+; spell name (sp_rec) -> bt_buf
+bb_spell:
+  ldx #0
+:
+  lda SP_NAME,x
+  beq :+
+  jsr bb_chr
+  inx
+  cpx #8
+  bne :-
+:
+  rts
+
+; Member X gets the spell's amount of HP back (up to their max)
+bt_heal_m:
+  stx bt_tgt
+  jsr alive
+  bne :+
+  lda #<s_nothing        ; can't heal someone who's down
+  ldx #>s_nothing
+  jsr bb_cs
+  jmp bt_say
+:
+  jsr sp_amount
+  ldx bt_tgt
+  clc
+  adc pm_hpl,x
+  sta tmp0
+  lda pm_hph,x
+  adc #0
+  sta tmp1
+  lda tmp0              ; over the max? stop at it
+  cmp pm_mhpl,x
+  lda tmp1
+  sbc pm_mhph,x
+  bcc :+
+  lda pm_mhpl,x
+  sta tmp0
+  lda pm_mhph,x
+  sta tmp1
+:
+  lda tmp0              ; how much it went up
+  sec
+  sbc pm_hpl,x
+  sta bn_l
+  lda tmp1
+  sbc pm_hph,x
+  sta bn_h
+  lda tmp0
+  sta pm_hpl,x
+  lda tmp1
+  sta pm_hph,x
+  jsr bb_clear
+  ldx bt_tgt
+  jsr bb_name
+  jsr bb_recovers
+  jsr bt_say
+  ldx bt_tgt
+  jmp bt_status
+
+; " recovers N HP." with N in bn_l/bn_h
+bb_recovers:
+  lda #<s_recovers
+  ldx #>s_recovers
+  jsr bb_str
+  jsr bb_num
+  lda #<s_hpdot
+  ldx #>s_hpdot
+  jmp bb_str
+
+; A/X = string: bt_buf = just it
+bb_cs:
+  pha
+  txa
+  pha
+  jsr bb_clear
+  pla
+  tax
+  pla
+  jmp bb_str
+
+; Enemy X gets the spell's amount of HP back (up to its max)
+bt_heal_e:
+  stx bt_tgt
+  jsr en_alive
+  bne :+
+  rts
+:
+  jsr sp_amount
+  ldx bt_tgt
+  clc
+  adc in_hpl,x
+  sta tmp0
+  lda in_hph,x
+  adc #0
+  sta tmp1
+  ldy in_type,x
+  lda tmp0
+  cmp ty_hpl,y
+  lda tmp1
+  sbc ty_hph,y
+  bcc :+
+  lda ty_hpl,y
+  sta tmp0
+  lda ty_hph,y
+  sta tmp1
+:
+  lda tmp0
+  sec
+  sbc in_hpl,x
+  sta bn_l
+  lda tmp1
+  sbc in_hph,x
+  sta bn_h
+  lda tmp0
+  sta in_hpl,x
+  lda tmp1
+  sta in_hph,x
+  jsr bb_clear
+  ldx bt_tgt
+  jsr bb_enemy
+  jsr bb_recovers
+  jmp bt_say
+
 ; X = enemy: its picture disappears, one row a frame
 bt_erase:
   ldy in_type,x
@@ -697,7 +1171,7 @@ bt_erase:
   bne @row
   rts
 
-; Every enemy still standing attacks (when running away fails).
+; Every enemy still standing acts (when running away fails).
 ; C set if everyone is down.
 bt_enemies_act:
   lda #0
@@ -717,15 +1191,30 @@ bt_enemies_act:
 @r:
   rts
 
-; Enemy X attacks someone still standing. C set if everyone is down.
-bt_enemy_turn:
-  stx bt_ei
+; X = member -> X = them, or someone else still standing if they're down
+rand_member:
 @pick:
   lda #3
   jsr rand_below
   tax
   jsr alive
   beq @pick
+  rts
+
+; Enemy X attacks someone still standing, or sometimes casts its spell.
+; C set if everyone is down.
+bt_enemy_turn:
+  stx bt_ei
+  ldy in_type,x
+  lda ty_spl,y
+  beq @hit
+  lda #4
+  jsr rand_below        ; keeps Y
+  cmp ty_sch,y
+  bcs @hit
+  jmp bt_cast_e
+@hit:
+  jsr rand_member
   stx bt_tgt
   jsr bb_clear
   ldx bt_ei
@@ -742,6 +1231,8 @@ bt_enemy_turn:
   lda ty_atk,y
   jsr calc_dmg
   sta bt_dmg
+; Member bt_tgt takes bt_dmg (0: they dodge). C set if everyone is down.
+bt_hurt:
   jsr bb_clear
   ldx bt_tgt
   jsr bb_name
@@ -796,6 +1287,72 @@ bt_enemy_turn:
   sec
   rts
 @ok:
+  clc
+  rts
+
+; Enemy bt_ei casts its spell: damage hits one member or all of them
+; (defense doesn't help); healing heals itself or all its side.
+bt_cast_e:
+  ldx bt_ei
+  ldy in_type,x
+  lda ty_spl,y
+  sec
+  sbc #1
+  jsr sp_load
+  jsr bb_clear
+  ldx bt_ei
+  jsr bb_enemy
+  jsr bb_casts
+  jsr bt_say
+  lda SP_KIND
+  and #4
+  bne @heal
+  lda SP_KIND
+  and #1
+  bne @all
+  jsr rand_member
+  stx bt_tgt
+  jsr sp_amount
+  sta bt_dmg
+  jmp bt_hurt
+@all:
+  lda #0
+  sta bt_aj
+:
+  ldx bt_aj
+  jsr alive
+  beq @nx
+  stx bt_tgt
+  jsr sp_amount
+  sta bt_dmg
+  jsr bt_hurt
+  bcs @r
+@nx:
+  inc bt_aj
+  lda bt_aj
+  cmp #3
+  bne :-
+  clc
+@r:
+  rts
+@heal:
+  lda SP_KIND
+  and #1
+  bne @side
+  ldx bt_ei
+  jsr bt_heal_e
+  clc
+  rts
+@side:
+  lda #0
+  sta bt_aj
+:
+  ldx bt_aj
+  jsr bt_heal_e
+  inc bt_aj
+  lda bt_aj
+  cmp bt_nen
+  bne :-
   clc
   rts
 
@@ -1295,6 +1852,10 @@ bt_load:
   sta ty_w,x
   lda en_rec+10
   sta ty_h,x
+  lda en_rec+26
+  sta ty_spl,x
+  lda en_rec+27
+  sta ty_sch,x
   lda bt_tile
   sta ty_base,x
   ldy three,x
@@ -1701,8 +2262,12 @@ bt_palettes:
 ; ---------------------------------------------------------------------
 ; status boxes (PPU on, through the VRAM buffer)
 
-; X = member: name, HP, MP and level in their box
+; X = member: name, HP, MP and level in their box. Waits a frame after,
+; so the next screen writes don't pile up past vblank.
 bt_status:
+  jsr bt_status0
+  jmp wait_frame
+bt_status0:
   stx bt_m
   txa
   asl a
@@ -2152,6 +2717,19 @@ s_blocked:  .byte "But it can't get away!",0
 s_allfall:  .byte "Everyone has fallen...",0
 s_gameover: .byte "GAME OVER",0
 s_fight:    .byte "FIGHT",0
+s_spell:    .byte "SPELL",0
+s_casts:    .byte " casts ",0
+s_recovers: .byte " recovers ",0
+s_hpdot:    .byte " HP.",0
+s_nomp:     .byte "Not enough MP.",0
+s_outmp:    .byte " is out of MP.",0
+s_nospell:  .byte "No spells yet.",0
+s_whom:     .byte "On whom?",0
+s_nothing:  .byte "But nothing happens.",0
+twelve:     .byte 0,12,24,36,48,60,72,84,96,108,120,132,144,156,168,180
+            .byte 192,204,216,228,240,252,<264,<276,<288,<300,<312,<324,<336,<348,<360,<372
+twelve_hi:  .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+            .byte 0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1
 s_run:      .byte "RUN",0
 s_which:    .byte "Attack which one?",0
 s_reaches:  .byte " reaches level ",0

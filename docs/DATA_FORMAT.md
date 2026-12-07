@@ -18,7 +18,7 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | offset | size | meaning |
 |---|---|---|
 | 0 | 4 | `"EZRP"` |
-| 4 | 1 | format version (8) |
+| 4 | 1 | format version (9) |
 | 5 | 1 | map count |
 | 6 | 1 | start map |
 | 7 | 1 | start x |
@@ -41,6 +41,8 @@ What `src/core/export.js` writes into PRG banks 0-14 and what
 | 111 | 3 | far ptr: levels table |
 | 114 | 6 | each member's starting XP (16-bit) |
 | 120 | 3 | each member's class |
+| 123 | 3 | far ptr: spells |
+| 126 | 1 | number of spells |
 
 ## Background tiles (pattern table 0)
 
@@ -186,12 +188,23 @@ The engine runs steps through `op_table`, one entry per opcode.
 **Enemy table:** 32 bytes per enemy: HP (2), attack, defense, agility, XP
 given (2), gold given (2), picture width and height in tiles (6 or 10), 3
 colors (palette entries 1-3; entry 0 is black), far ptr to the picture (3),
-name (9: up to 8 ASCII characters, 0-ended), 6 unused.
+name (9: up to 8 ASCII characters, 0-ended), spell + 1 (0 = none), how
+often it casts (1-3 turns in 4), 4 unused.
 
 **Picture:** a piece count n, then n 8x8 pieces (16 bytes each, NES tile
 format), then the layout: width x height bytes, row by row, each a piece
 number counting from 1 (`$00` for blank). Blank pieces cost nothing and
 identical pieces are stored once.
+
+**Spells:** 32 records of 12 bytes: MP cost, kind, power, name (9). Kind:
+bit 0 all (else one), bit 1 the caster's own side, bit 2 heals; the editor
+only makes damage-the-other-side (0, 1) and heal-your-side (6, 7). Then for
+each of 8 classes, 6 pairs [spell + 1 (0 = none), level learned]: class c's
+list starts at byte 384 + 12c. A cast does power minus a random part up to
+power/4; defense doesn't count. Healing stops at max HP and does nothing to
+someone who is down. Enemies never run out of MP; their damage spells hit
+the party (one random member or everyone), their healing spells heal the
+caster or all its side.
 
 **Group table:** 5 bytes per group: how many enemies (1-4), then up to 4
 enemy numbers. Rules (checked by the exporter): small enemies take 1 room,
@@ -234,14 +247,18 @@ letters ("TOADCAP A", "TOADCAP B"). Messages longer than a line wrap at a
 space. Messages use the map text box's `put_char`
 and `wait_button` with the camera set to 0,0.
 
-**Rules:** each member still standing picks FIGHT or RUN. FIGHT then asks
-which enemy (skipped when one is left; B goes back). RUN tries for the
+**Rules:** each member still standing picks FIGHT, SPELL or RUN. FIGHT then
+asks which enemy (skipped when one is left; B goes back). SPELL lists the
+spells their class has learned by their level, with MP costs (up to 6, in
+2 columns), then asks who for when the spell is for one. Not enough MP
+says so and goes back to the list. RUN tries for the
 whole party at once (3 in 4 work); if it fails, only the enemies act. Turn
 order: agility/2 plus a random part up to agility/2, fastest first. Damage:
 base = attack - defense/2; a random amount from base/4 to base/2; a base of
 0 or less does 0 or 1. Members use strength as attack; if their target is
 already down they hit the first enemy still standing. Each enemy hits a
-random member still standing. A defeated enemy's picture is erased. Winning
+random member still standing, or, if it has a spell, casts it 1-3 turns in
+4. A defeated enemy's picture is erased. Winning
 (all enemies down) gives every member still standing the whole group's XP
 and the party its gold. Losing shows GAME OVER; A or Start restarts the
 game. `bt_on` is 1 during a battle. Code: `engine/battle.asm`.

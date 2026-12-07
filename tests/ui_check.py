@@ -129,15 +129,25 @@ async def main():
         await pg.click(".tabs button:has-text('party')")
         await pg.fill("input[aria-label='member 2 name']", "DAX")
         await pg.press("input[aria-label='member 2 name']", "Enter")
-        await pg.click(".box >> nth=1 >> .picker canvas >> nth=1")
+        await pg.click(".box:has(input[aria-label='class 2 name']) .picker canvas >> nth=1")
         await pg.wait_for_timeout(200)
         await pg.wait_for_timeout(400)
         saved = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.party[1].name, p.classes[1].char]; })()")
         assert saved == ["DAX", 1], f"party edits not saved: {saved}"
+        # spells: add one, teach it to the soldier
+        await pg.click("button:has-text('+ new spell')")
+        await pg.wait_for_timeout(100)
+        await pg.click(".box:has(input[aria-label='class 2 name']) >> button:has-text('+ learn spell')")
+        await pg.wait_for_timeout(100)
+        await pg.select_option("select[aria-label='class 2 spell 1']", "4")
+        await pg.wait_for_timeout(500)
+        sp = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.spells.length, p.classes[1].spells]; })()")
+        assert sp == [5, [{"spell": 4, "level": 1}]], f"spell edits not saved: {sp}"
         await pg.screenshot(path=str(OUT / "ui_party.png"), full_page=True)
         print("party tab ok")
         # enemies tab: draw on the picture, undo it, change a stat
         await pg.click(".tabs button:has-text('enemies')")
+        await pg.evaluate("window.scrollTo(0, 0)")
         await pg.wait_for_timeout(200)
         before = await snap("canvas.pixcv")
         box = await pg.locator("canvas.pixcv").bounding_box()

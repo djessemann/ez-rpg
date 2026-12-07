@@ -58,6 +58,7 @@ H_NGROUPS  = HDR+110    ; number of groups
 H_LEVELS   = HDR+111    ; far ptr: XP per level, then each class's stats per level
 H_XP       = HDR+114    ; starting XP, 3 x 16-bit
 H_CLASS    = HDR+120    ; each member's class
+H_SPELLS   = HDR+123    ; far ptr: spell table (12 bytes each), then classes' spell lists
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0

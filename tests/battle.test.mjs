@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Emu, engineBytes } from "./emu.mjs";
-import { buildRom, enemyPieces, groupProblem, xpTable, classStats, LIMITS } from "../src/core/export.js";
+import { buildRom, enemyPieces, groupProblem, xpTable, classStats, spellKind, LIMITS } from "../src/core/export.js";
 import { STARTER } from "../src/core/starter.js";
-import { clone, newEnemy, removeEnemy, resizeEnemy, newGroup, removeGroup, groupLabel, normalize } from "../src/core/project.js";
+import { clone, newEnemy, removeEnemy, resizeEnemy, newGroup, removeGroup, groupLabel, normalize, newSpell, removeSpell } from "../src/core/project.js";
 
 const boot = (p) => { const e = new Emu(buildRom(p, engineBytes()).rom); e.frames(40); return e; };
 // face the practice-battle soldier (village 5,12) from above
@@ -253,4 +253,89 @@ test("winning enough XP levels everyone up, with messages; starting level works"
   assert.match(all, /CORA reaches level \d+!/);
   assert.match(all, /Max HP goes up by \d+\./);
   assert.match(all, /Strength goes up by \d+\./);
+});
+
+// Play a battle by reading the screen: when a member's menu is up, plan(name)
+// gives the keys for their turn (default FIGHT the first enemy). Returns
+// every message line seen.
+function playBattle(e, plan = () => ["a", "a"], maxFrames = 8000) {
+  const seen = new Set();
+  e.press("a", 2, 120); e.press("a", 2, 20);
+  for (let i = 0; i < maxFrames && (e.ram("bt_on") || i < 10); i++) {
+    e.frames(1);
+    const rows = [21, 23, 25].map((r) => text(e, r, 3, 26).trim());
+    rows.forEach((r) => r && seen.add(r));
+    if (rows[1].endsWith("FIGHT SPELL") || /FIGHT +SPELL/.test(rows[1])) {
+      e.frames(4);
+      for (const k of plan(rows[0])) e.press(k, 2, 40);
+    } else if (i % 40 === 0 && /GAME OVER/.test(text(e, 14, 11, 9)) === false && !/FIGHT/.test(rows[1]) && e.ram("bt_on")) {
+      // let messages and the win screen move along
+      if (/XP\.|gold\.|goes up|reaches|has fallen/.test(rows.join(" "))) e.press("a", 2, 0);
+    }
+  }
+  return [...seen].join("|");
+}
+
+test("spells: the mage casts SPARK, MP goes down; HEAL brings HP back", () => {
+  const p = atTrainer();
+  Object.assign(p.enemies[0], { hp: 60, atk: 14 });
+  p.party[0].level = 2;                                   // ARIN knows HEAL at level 2
+  const e = boot(p);
+  const mp0 = e.ram("pm_mpl", 2);
+  let healed = false;
+  const log = playBattle(e, (name) => {
+    if (name === "CORA" && e.ram("pm_mpl", 2) >= 2) return ["right", "a", "a", "a"];  // SPELL, SPARK, first enemy
+    if (name === "ARIN" && e.ram("pm_hpl", 0) < 20 && e.ram("pm_mpl", 0) >= 3 && !healed) { healed = true; return ["right", "a", "a", "a"]; } // SPELL, HEAL, ARIN
+    return ["a", "a"];
+  });
+  assert.match(log, /CORA casts SPARK!/);
+  assert.ok(e.ram("pm_mpl", 2) < mp0, "CORA used MP");
+  if (healed) assert.match(log, /ARIN recovers \d+ HP\./);
+});
+
+test("spells: a list of what a member knows; no spells says so", () => {
+  const p = atTrainer();
+  Object.assign(p.enemies[0], { hp: 999, atk: 0 });
+  const e = boot(p);
+  e.press("a", 2, 120); e.press("a", 2, 20);
+  for (let i = 0; i < 600 && text(e, 21, 3, 4) !== "ARIN"; i++) e.frames(1);
+  e.frames(10);
+  e.press("right", 2, 10); e.press("a", 2, 10);
+  let note = false;
+  for (let i = 0; i < 40; i++) { e.frames(1); note ||= text(e, 21, 3, 14) === "No spells yet."; }
+  assert.ok(note, "ARIN at level 1 knows no spells");
+  for (let i = 0; i < 300 && text(e, 21, 3, 4) !== "ARIN"; i++) e.frames(1);
+  e.frames(10);
+  e.press("a", 2, 40); e.press("a", 2, 40);               // ARIN fights
+  e.press("a", 2, 40); e.press("a", 2, 40);               // BRUNO fights
+  for (let i = 0; i < 100 && text(e, 21, 3, 4) !== "CORA"; i++) e.frames(1);
+  e.frames(10);
+  e.press("right", 2, 10); e.press("a", 2, 30);
+  assert.equal(text(e, 21, 4, 5), "SPARK", "CORA's spell list");
+  assert.equal(text(e, 21, 13, 2).trim(), "2", "with its MP cost");
+});
+
+test("enemies cast their spell; damage spells hurt the whole party", () => {
+  const p = atTrainer();
+  p.spells.push({ name: "STORM", mp: 0, effect: "damage", target: "all", power: 4 });
+  Object.assign(p.enemies[0], { hp: 999, atk: 0, spell: 4, often: 3 });
+  const e = boot(p);
+  const log = playBattle(e, () => ["a", "a"], 2500);
+  assert.match(log, /TOADCAP [AB] casts STORM!/);
+  assert.match(log, /(ARIN|BRUNO|CORA) takes [1-4] damage\./);
+});
+
+test("spells: deleting one updates classes and enemies; export checks", () => {
+  const p = clone(STARTER);
+  p.enemies[0].spell = 2;
+  removeSpell(p, 1);                                      // SPARK
+  assert.deepEqual(p.classes[2].spells.map((s) => s.spell), [1, 2], "the mage loses SPARK, keeps the rest");
+  assert.equal(p.enemies[0].spell, 1, "BLAZE moved down");
+  buildRom(p, engineBytes());
+  p.classes[0].spells.push({ spell: 9, level: 1 });
+  assert.throws(() => buildRom(p, engineBytes()), /learns a spell that doesn't exist/);
+  const q = clone(STARTER);
+  assert.equal(newSpell(q), null);
+  assert.equal(spellKind({ effect: "heal", target: "all" }), 7);
+  assert.equal(spellKind({ effect: "damage", target: "one" }), 0);
 });

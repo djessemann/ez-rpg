@@ -352,7 +352,13 @@ Progress:
   step evenly); party members get a starting level; one XP curve for the
   game, set by the XP for level 2 and level 30, with a graph in the party
   tab. After a win: "ARIN reaches level 2!" and what went up.
-- Next: spells, then zones and random battles, then max stats.
+- Step 5 (done): spells. Up to 32 (damage or heal, one or all, power, MP);
+  classes learn up to 6 by level; enemies can cast one sometimes, often or
+  mostly. The battle menu is FIGHT / SPELL / RUN. The sample's hero learns
+  HEAL at level 2; the mage starts with SPARK and learns BLAZE and MEND ALL.
+  Casting outside battle waits for the pause menu work.
+- Next: zones and random battles (with the sample overworld's small and big
+  enemies), then max stats.
 
 Also add the playtest debug tool **max stats** here.
 

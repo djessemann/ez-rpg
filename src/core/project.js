@@ -104,7 +104,7 @@ export const memberChar = (p, k) => p.classes[p.party[k].cls]?.char ?? 0;
 
 export function addClass(p) {
   if (p.classes.length >= LIMITS.classes) return `A game can have up to ${LIMITS.classes} classes.`;
-  p.classes.push({ name: `class ${p.classes.length + 1}`, char: 0, ...CLASS_STATS, top: topStats(CLASS_STATS) });
+  p.classes.push({ name: `class ${p.classes.length + 1}`, char: 0, ...CLASS_STATS, top: topStats(CLASS_STATS), spells: [] });
   return null;
 }
 
@@ -124,7 +124,7 @@ export function newEnemy(p, size = "small") {
   if (p.enemies.length >= LIMITS.enemies) return `A game can have up to ${LIMITS.enemies} enemies.`;
   const n = size === "big" ? LIMITS.bigEnemy : LIMITS.smallEnemy;
   p.enemies.push({ name: `enemy ${p.enemies.length + 1}`, size, px: blankEnemyArt(n), pal: [0x1a, 0x2a, 0x30],
-    hp: 10, atk: 8, def: 4, agi: 4, xp: 2, gold: 2 });
+    hp: 10, atk: 8, def: 4, agi: 4, xp: 2, gold: 2, spell: -1, often: 1 });
   return null;
 }
 
@@ -134,6 +134,27 @@ export function removeEnemy(p, i) {
   p.enemies.splice(i, 1);
   for (const g of p.groups) g.enemies = g.enemies.map((id) => (id > i ? id - 1 : id));
   return null;
+}
+
+// ---------- spells ----------
+
+export function newSpell(p) {
+  if (p.spells.length >= LIMITS.spells) return `A game can have up to ${LIMITS.spells} spells.`;
+  p.spells.push({ name: `SPELL${p.spells.length + 1}`.slice(0, LIMITS.name), mp: 2, effect: "damage", target: "one", power: 10 });
+  return null;
+}
+
+// Classes and enemies that use the spell lose it; the rest keep theirs.
+export function removeSpell(p, i) {
+  p.spells.splice(i, 1);
+  for (const c of p.classes) {
+    c.spells = c.spells.filter((ls) => ls.spell !== i);
+    for (const ls of c.spells) if (ls.spell > i) ls.spell--;
+  }
+  for (const e of p.enemies) {
+    if (e.spell === i) e.spell = -1;
+    else if (e.spell > i) e.spell--;
+  }
 }
 
 // ---------- enemy groups ----------
@@ -200,6 +221,9 @@ export function normalize(p) {
   if (!p.classes?.length) p.classes = [{ name: "hero", char: 0 }];
   for (const c of p.classes) for (const [k, v] of Object.entries(CLASS_STATS)) c[k] ??= v;   // v5
   for (const c of p.classes) c.top ??= topStats(c);   // v7: levels
+  p.spells ??= [];                                    // v8: spells
+  for (const c of p.classes) c.spells ??= [];
+  for (const e of p.enemies) { e.spell ??= -1; e.often ??= 1; }
   p.leveling ??= { ...LEVELING };
   p.enemies ??= [];
   // v6: battles are against groups. A v5 "start battle" step named one
@@ -217,7 +241,7 @@ export function normalize(p) {
   for (let k = p.party.length; k < PARTY_SIZE; k++) p.party.push({ name: names[k], cls: 0 });
   p.party.length = PARTY_SIZE;
   for (const m of p.party) m.level ??= 1;
-  p.version = 7;
+  p.version = 8;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

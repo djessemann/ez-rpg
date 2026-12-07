@@ -1,10 +1,10 @@
 // Party tab: the 3 party members (name, class, starting level), leveling
-// (the XP curve, with a graph), and the classes (name, look, stats at level
-// 1 and level 30). Spells join classes in a later step of phase 3.
-import { h, select, num, split } from "./dom.js";
+// (the XP curve, with a graph), spells, and the classes (name, look, stats
+// at level 1 and level 30, spells learned by level).
+import { h, select, num, split, seg } from "./dom.js";
 import { artCanvas } from "../core/nes.js";
 import { LIMITS, classStats, xpTable } from "../core/export.js";
-import { addClass, removeClass, memberChar } from "../core/project.js";
+import { addClass, removeClass, memberChar, newSpell, removeSpell } from "../core/project.js";
 
 export function renderPartyTab(root, app) {
   const p = app.project;
@@ -40,6 +40,26 @@ export function renderPartyTab(root, app) {
     xpGraph(t),
     h("p", { class: "hint" }, `Level 5 needs ${t[4]} XP, level 10 ${t[9]}, level 20 ${t[19]}, level ${LIMITS.level} ${t[LIMITS.level - 1]}. Each level takes more than the one before. Everyone uses the same curve. Compare with the XP your enemies give.`));
 
+  // spells
+  stage.append(h("h2", {}, `spells (${p.spells.length} of ${LIMITS.spells})`),
+    ...p.spells.map((sp, i) => h("div", { class: "box", style: "margin-top:8px" },
+      h("div", { class: "row" },
+        h("input", { type: "text", class: "grow", value: sp.name, maxlength: LIMITS.name, "aria-label": `spell ${i + 1} name`,
+          onChange: (e) => { sp.name = e.target.value.slice(0, LIMITS.name) || sp.name; commit(); } }),
+        h("button", { class: "btn sm", onClick: () => {
+          if (!confirm(`Delete the spell "${sp.name}"? Classes and enemies that use it lose it.`)) return;
+          removeSpell(p, i); commit();
+        } }, "delete")),
+      h("div", { class: "row", style: "margin-top:8px" },
+        seg([["damage", "damage"], ["heal", "heal"]], sp.effect, (v) => { sp.effect = v; commit(); }),
+        seg([["one", "one"], ["all", "all"]], sp.target, (v) => { sp.target = v; commit(); }),
+        h("label", { class: "row" }, "power", num(sp.power, 0, LIMITS.power, (v) => { sp.power = v; commit(); })),
+        h("label", { class: "row" }, "MP", num(sp.mp, 0, LIMITS.stat, (v) => { sp.mp = v; commit(); }))),
+      h("div", { class: "hint", style: "margin-top:6px" }, spellSays(sp)))),
+    h("div", { class: "row", style: "margin-top:8px" },
+      h("button", { class: "btn sm", onClick: () => { const err = newSpell(p); if (err) return alert(err); commit(); } }, "+ new spell")),
+    h("p", { class: "hint" }, `Damage hits the other side, healing helps your own. Each cast does between 3/4 of its power and all of it; defense doesn't block spells. Classes learn spells by level (on the right), and enemies can cast one (in the enemies tab). Names can be up to ${LIMITS.name} letters.`));
+
   // classes
   side.append(h("h2", {}, `classes (${p.classes.length} of ${LIMITS.classes})`),
     ...p.classes.map((c, i) => h("div", { class: "box", style: "margin-top:8px" },
@@ -65,10 +85,28 @@ export function renderPartyTab(root, app) {
           ["agi", "agility", 0, LIMITS.stat], ["def", "defense", 0, LIMITS.stat]].map(([k, label, lo, hi]) => [
           h("span", {}, label),
           num(c[k] ?? 0, lo, hi, (val) => { c[k] = val; commit(); }),
-          num(c.top?.[k] ?? 0, lo, hi, (val) => { c.top[k] = val; commit(); })])))),
+          num(c.top?.[k] ?? 0, lo, hi, (val) => { c.top[k] = val; commit(); })])),
+      h("div", { class: "hint", style: "margin-top:10px" }, "learns"),
+      c.spells.map((ls, k) => h("div", { class: "row", style: "margin-top:6px" },
+        select(p.spells.map((sp, si) => [si, sp.name]), ls.spell, (v) => { ls.spell = +v; commit(); }, { "aria-label": `class ${i + 1} spell ${k + 1}` }),
+        "at level", num(ls.level, 1, LIMITS.level, (v) => { ls.level = v; commit(); }),
+        h("button", { class: "btn sm", "aria-label": "remove", onClick: () => { c.spells.splice(k, 1); commit(); } }, "x"))),
+      h("div", { class: "row", style: "margin-top:6px" },
+        h("button", { class: "btn sm", disabled: c.spells.length >= LIMITS.classSpells, onClick: () => {
+          if (!p.spells.length) return alert("Make a spell first (on the left).");
+          c.spells.push({ spell: 0, level: 1 }); commit();
+        } }, "+ learn spell"),
+        h("span", { class: "hint" }, `${c.spells.length} of ${LIMITS.classSpells}`)))),
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "btn sm", onClick: () => { const err = addClass(p); if (err) return alert(err); commit(); } }, "+ new class")),
     h("p", { class: "hint" }, `A class is a kind of fighter, like "soldier" or "mage". Its look is the character it walks around as (draw looks in the art tab). The numbers are their stats at level 1 and at level ${LIMITS.level}; levels in between step evenly from one to the other. Strength is how hard they hit, defense how little they get hurt, agility how soon they act.`));
+}
+
+// "Heals one member 11-14 HP." in plain words
+function spellSays(sp) {
+  const hi = sp.power, lo = hi - Math.floor(hi / 4), amt = lo === hi ? `${hi}` : `${lo}-${hi}`;
+  if (sp.effect === "heal") return sp.target === "all" ? `Heals the whole party ${amt} HP each.` : `Heals one member ${amt} HP.`;
+  return sp.target === "all" ? `Hits every enemy for ${amt} damage.` : `Hits one enemy for ${amt} damage.`;
 }
 
 const statLine = (st) => h("div", { class: "hint", style: "margin-top:6px" },

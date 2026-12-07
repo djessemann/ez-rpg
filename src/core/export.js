@@ -21,6 +21,9 @@ export const LIMITS = {
   name: 8,            // party member and enemy names
   hp: 999,            // HP and MP
   level: 30,          // top level
+  spells: 32,
+  classSpells: 6,     // spells one class learns
+  power: 255,         // a spell's strength
   xp: 65535,          // most XP a member can have
   stat: 255,          // strength, agility, defense, attack
   reward: 9999,       // XP and gold one enemy gives
@@ -90,6 +93,10 @@ export function xpTable(p) {
   t[LIMITS.level - 1] = Math.min(LIMITS.xp, Math.max(t[LIMITS.level - 1], t[LIMITS.level - 2] + 1));
   return t;
 }
+
+// a spell's kind byte: bit 0 all (else one), bit 1 the caster's own side,
+// bit 2 heals. Damage always hits the other side, healing your own.
+export const spellKind = (sp) => (sp.target === "all" ? 1 : 0) | (sp.effect === "heal" ? 6 : 0);
 
 // Room an enemy takes in a battle: 4 small or 2 big fit side by side.
 export const enemyWidth = (e) => (e.size === "big" ? 2 : 1);
@@ -309,7 +316,7 @@ export function buildRom(project, engine) {
   }
 
   const blobs = [];
-  const header = blob("header", new Array(123).fill(0));
+  const header = blob("header", new Array(127).fill(0));
   blobs.push(header);
   const bgBlob = blob("background tiles", Array.from(bg));
   const mtBlob = blob("tile table", mt);
@@ -421,7 +428,7 @@ export function buildRom(project, engine) {
   if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
   const xpNeed = xpTable(p);
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 8, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 9, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
   header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: partyBlobs[0] },
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable },
     { offset: 73, target: partyBlobs[1] }, { offset: 76, target: partyBlobs[2] });
@@ -452,6 +459,29 @@ export function buildRom(project, engine) {
   blobs.push(lvBlob);
   header.refs.push({ offset: 111, target: lvBlob });
 
+  // spells: 32 records of 12 bytes (MP, kind, power, name x9), then each
+  // class's list of 6 [spell + 1 (0 = none), level learned]
+  const spells = p.spells ?? [];
+  if (spells.length > LIMITS.spells) fail(`Too many spells: ${spells.length} of ${LIMITS.spells}.`);
+  const spBytes = new Array(LIMITS.spells * 12 + LIMITS.classes * 12).fill(0);
+  spells.forEach((sp, i) => {
+    spBytes.splice(i * 12, 3, clampN(sp.mp, 0, LIMITS.stat), spellKind(sp), clampN(sp.power, 0, LIMITS.power));
+    asciiName(sp.name || `spell ${i + 1}`).forEach((ch, k) => { spBytes[i * 12 + 3 + k] = ch; });
+  });
+  p.classes.forEach((c, ci) => {
+    const list = c.spells ?? [];
+    if (list.length > LIMITS.classSpells) fail(`The class "${c.name}" learns more than ${LIMITS.classSpells} spells.`);
+    list.forEach((ls, k) => {
+      if (!spells[ls.spell]) fail(`The class "${c.name}" learns a spell that doesn't exist.`);
+      const o = LIMITS.spells * 12 + ci * 12 + k * 2;
+      spBytes[o] = ls.spell + 1; spBytes[o + 1] = clampN(ls.level, 1, LIMITS.level);
+    });
+  });
+  const spBlob = blob("spells", spBytes);
+  blobs.push(spBlob);
+  header.refs.push({ offset: 123, target: spBlob });
+  h[126] = spells.length;
+
   // enemies: a 32-byte record each, and a picture blob each
   const enemyTable = blob("enemy table", new Array(Math.max(1, enemies.length) * 32).fill(0));
   enemies.forEach((e, i) => {
@@ -467,6 +497,11 @@ export function buildRom(project, engine) {
       xp & 255, xp >> 8, gold & 255, gold >> 8, size / 8, size / 8, ...[0, 1, 2].map((k) => (e.pal?.[k] ?? 0x30) & 0x3f));
     enemyTable.refs.push({ offset: o + 14, target: pic });
     asciiName(e.name || `enemy ${i + 1}`).forEach((ch, k) => { r[o + 17 + k] = ch; });
+    // its spell (+1, 0 = none) and how often it casts, in 4 turns
+    if (e.spell != null && e.spell >= 0) {
+      if (!(p.spells ?? [])[e.spell]) fail(`The enemy "${e.name}" casts a spell that doesn't exist.`);
+      r[o + 26] = e.spell + 1; r[o + 27] = clampN(e.often ?? 1, 1, 3);
+    }
   });
   blobs.push(enemyTable);
   header.refs.push({ offset: 103, target: enemyTable });
