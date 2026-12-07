@@ -34,6 +34,8 @@ export function renderMapTab(root, app) {
       v.map = Math.max(0, v.map - 1); v.event = null; commit();
     } }, "delete")));
 
+  if (v.map === p.titleMap) side.append(h("p", { class: "hint" }, "This map is the title screen's picture (set in the game tab). Only its top-left screen shows, without people. The dashed boxes show where the game's name, the menu and the list of saved games will cover it."));
+
   side.append(h("div", { class: "row", style: "margin-top:10px" },
     seg([["paint", "paint"], ["event", "people + events"], ["battles", "battles"], ["start", "start"]], v.tool, (t) => { v.tool = t; rerender(); })));
 
@@ -52,7 +54,8 @@ export function renderMapTab(root, app) {
   const where = h("span", { class: "hint" }, "");
   stage.append(view);
   const tiles = tileImages(p, map);
-  const drawCell = (x, y) => drawMapCell(ctx, p, map, v, tiles, x, y);
+  const isTitle = v.map === p.titleMap;
+  const drawCell = (x, y) => { drawMapCell(ctx, p, map, v, tiles, x, y); if (isTitle && x < 16 && y < 15) drawTitleGuide(ctx, p); };
   map.battles ??= noBattles();
   const B = LIMITS.zoneBlock, zoning = v.tool === "battles" && map.battles.mode === "area";
   // one battle square: its tiles, then the zone overlay on top
@@ -61,8 +64,9 @@ export function renderMapTab(root, app) {
     drawZoneSquare(ctx, map, bx, by);
   };
   const drawAll = () => {
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) drawCell(x, y);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) drawMapCell(ctx, p, map, v, tiles, x, y);
     if (zoning) { const [bw, bh] = zoneBlocks(map); for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) drawZoneSquare(ctx, map, bx, by); }
+    if (isTitle) drawTitleGuide(ctx, p);
   };
   drawAll();
 
@@ -244,6 +248,27 @@ function drawMapCell(ctx, p, map, v, tiles, x, y) {
   if (v.tool === "event" && v.event == null && v.cell && v.cell.x === x && v.cell.y === y) {
     ctx.strokeStyle = "#fff"; ctx.strokeRect(X + 0.5, Y + 0.5, 15, 15);
   }
+}
+
+// Title picture guide: dashed outlines of the windows the title screen
+// draws over the map (see title14 in engine/saves.asm). Canvas pixels are
+// NES pixels here; window rows/columns are 8px tiles. The name box is rows
+// 8-11, (len+7)&~3 tiles wide, centered; the menu rows 16-19 x columns
+// 10-21; the save list rows 20-25 x columns 2-29. Plus the edge of the one
+// screen that shows (256x240).
+function drawTitleGuide(ctx, p) {
+  const box = (c0, r0, c1, r1) => ctx.strokeRect(c0 * 8 + 0.5, r0 * 8 + 0.5, (c1 - c0 + 1) * 8 - 1, (r1 - r0 + 1) * 8 - 1);
+  ctx.save();
+  ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+  for (const [color, off] of [["#000", 0], ["#fff", 4]]) {
+    ctx.strokeStyle = color; ctx.lineDashOffset = off;
+    box(0, 0, 31, 29);
+    const len = String(p.title ?? "").trim().slice(0, LIMITS.title).length;
+    if (len && p.titleName !== false) { const w = (len + 7) & ~3, c0 = (32 - w) >> 1; box(c0, 8, c0 + w - 1, 11); }
+    box(10, 16, 21, 19);
+    box(2, 20, 29, 25);
+  }
+  ctx.restore();
 }
 
 // Battle squares overlay, drawn only in black and white: a thin frame per

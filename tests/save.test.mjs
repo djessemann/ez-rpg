@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { Emu, engineBytes } from "./emu.mjs";
 import { buildRom } from "../src/core/export.js";
 import { STARTER } from "../src/core/starter.js";
-import { clone } from "../src/core/project.js";
+import { clone, blankMap, removeMap } from "../src/core/project.js";
 
 const row = (e, r, c = 3, n = 26) => String.fromCharCode(...e.nes.ppu.vramMem.slice(0x2000 + r * 32 + c, 0x2000 + r * 32 + c + n)).replace(/[\0\s]+$/, "");
 const box = (e) => [21, 23, 25].map((r) => row(e, r)).join("|");
@@ -74,7 +74,7 @@ test("switch off and on: CONTINUE loads the log, where and as it was saved", () 
   assert.deepEqual([row(t, 17, 12, 8), row(t, 18, 12, 8)], ["CONTINUE", "NEW GAME"]);
   assert.equal(t.ram("mn_n"), 2);
   t.press("a", 2, 40);
-  assert.deepEqual([21, 22, 23].map((r) => row(t, r, 5, 22)), ["LOG 1  EMPTY", "LOG 2  ARIN      LV 4", "LOG 3  EMPTY"]);
+  assert.deepEqual([21, 22, 23].map((r) => row(t, r, 4, 22)), ["LOG 1  EMPTY", "LOG 2  ARIN      LV 4", "LOG 3  EMPTY"]);
   assert.equal(t.ram("mn_sel"), 1, "the cursor starts on the log that's used");
   t.press("a", 2, 80);
   assert.deepEqual([t.ram("map_id"), t.ram("px"), t.ram("py"), t.ram("pdir")], [0, 8, 8, 0]);
@@ -100,7 +100,7 @@ test("CONTINUE: B goes back, an empty log can't be picked, NEW GAME starts fresh
   assert.equal(t.ram("mn_n"), 3, "still picking");
   assert.equal(t.ram("map_id"), 0);
   t.press("b", 2, 40);
-  assert.equal(row(t, 22, 5, 22), "", "the list is gone");
+  assert.equal(row(t, 22, 4, 22), "", "the list is gone");
   assert.equal(t.ram("mn_n"), 2);
   t.press("down", 2, 4); t.press("a", 2, 80);   // NEW GAME
   assert.equal(gold(t), STARTER.gold);
@@ -121,4 +121,58 @@ test("a damaged log, or one from a game with fewer maps, isn't offered", () => {
   assert.equal(title(rom, bad).ram("mn_n"), 1, "the checksum doesn't match");
   const far = Uint8Array.from(s); far[4] = 9; far[3] = (far[3] + 9) & 255;
   assert.equal(title(rom, far).ram("mn_n"), 1, "map 10 doesn't exist");
+});
+
+// a one-screen map to use as the title picture: trees around grass, water
+function withPicture(p = clone(STARTER)) {
+  const m = blankMap(p, "title");
+  m.cells = m.cells.map((_, i) => (i % 16 === 0 || i % 16 === 15 || i < 16 || i >= 14 * 16 ? 2 : i % 16 < 5 && i >= 8 * 16 ? 3 : 1));
+  p.maps.push(m);
+  p.titleMap = p.maps.length - 1;
+  return p;
+}
+const nt = (e, r) => Array.from(e.nes.ppu.vramMem.slice(0x2000 + r * 32, 0x2000 + r * 32 + 32));
+
+test("title picture: a map behind the title, the name in a box, nobody on it", () => {
+  const p = withPicture();
+  p.title = "The Long Road";
+  const e = title(romOf(p));
+  assert.equal(row(e, 9, 9, 13), "The Long Road");
+  assert.equal(e.nes.ppu.vramMem[0x2000 + 8 * 32 + 6], 1, "the box's top-left corner (13 letters -> 20 wide, columns 6-25)");
+  assert.notDeepEqual(nt(e, 2), new Array(32).fill(0), "the picture shows");
+  assert.equal(row(e, 17, 12, 8), "NEW GAME");
+  assert.ok([...Array(64).keys()].every((k) => e.ram("oam", k * 4) >= 0xef), "no people");
+  p.titleName = false;
+  assert.doesNotMatch(row(title(romOf(p)), 9, 0, 32), /Long/, "the name can be hidden");
+});
+
+test("title picture: the log list closes back to the picture; the game starts normally", () => {
+  const p = withPicture(saveP());
+  const rom = romOf(p);
+  const e = new Emu(rom);
+  e.frames(40);
+  assert.deepEqual([e.ram("map_id"), e.ram("px"), e.ram("py")], [0, 8, 8], "NEW GAME starts at the start");
+  toLogs(e);
+  e.press("a", 2, 40);                          // save in log 1
+  const t = title(rom, e.sram());
+  const before = [20, 21, 22, 23, 24, 25].map((r) => nt(t, r));
+  t.press("a", 2, 40);                          // CONTINUE
+  assert.equal(row(t, 21, 4, 22), "LOG 1  ARIN      LV 1");
+  t.press("b", 2, 40);
+  assert.deepEqual([20, 21, 22, 23, 24, 25].map((r) => nt(t, r)), before, "the picture is back");
+  t.press("a", 2, 40); t.press("a", 2, 80);
+  assert.deepEqual([t.ram("map_id"), t.ram("px"), t.ram("py")], [0, 8, 8]);
+});
+
+test("title picture: deleting its map takes it away; a missing one can't export", () => {
+  const p = withPicture();
+  const k = p.titleMap;
+  p.maps.splice(k, 0, blankMap(p, "extra"));    // (a map before it moves it along)
+  p.titleMap = k + 1;
+  assert.equal(removeMap(p, k), null);
+  assert.equal(p.titleMap, k);
+  assert.equal(removeMap(p, k), null);
+  assert.equal(p.titleMap, null);
+  p.titleMap = 40;
+  assert.throws(() => romOf(p), /title picture/);
 });

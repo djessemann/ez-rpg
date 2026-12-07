@@ -23,6 +23,9 @@ sv_dir:    .res 1
 tl_n:      .res 1       ; title menu: 2 with CONTINUE, 1 without
 tl_mode:   .res 1
 tl_c:      .res 1
+tl_pic:    .res 1       ; title picture: map + 1, 0 none (from the header)
+tl_hide:   .res 1       ; 1: no name on the title screen
+tl_len:    .res 1       ; the name's length
 
 SV_BASE = $7800
 SV_DATA = 4
@@ -603,8 +606,7 @@ save14:
 title14:
   lda #0
   sta sv_cur
-  jsr blank_screen
-  ldx #0                ; the name, centered on row 10
+  ldx #0                ; the name's length
 :
   lda bt_buf,x
   beq :+
@@ -612,8 +614,14 @@ title14:
   cpx #24
   bne :-
 :
-  stx tmp1
-  txa
+  stx tl_len
+  lda tl_hide           ; no name: hidden, or none
+  bne @on
+  lda tl_len
+  beq @on
+  lda tl_pic            ; over a picture: in a box, once the PPU is on
+  bne @on
+  lda tl_len            ; on black: centered on row 10
   eor #$FF
   sec
   adc #32
@@ -623,14 +631,22 @@ title14:
   jsr ppu_rc
   ldx #0
 :
-  cpx tmp1
-  beq :+
+  cpx tl_len
+  beq @on
   lda bt_buf,x
   sta PPUDATA
   inx
   bne :-
-:
+@on:
   jsr ppu_on
+  lda tl_pic
+  beq :+
+  lda tl_hide
+  bne :+
+  lda tl_len
+  beq :+
+  jsr tl_name
+:
 
   lda #1                ; CONTINUE only if a log holds a game
   sta tl_n
@@ -643,9 +659,8 @@ title14:
 :
   dex
   bpl @any
-  jsr tl_main
-  lda #1
-  jsr tl_box
+  ldx #WIN_TMENU
+  jsr tl_open
   ldy #0
   lda tl_n
   cmp #2
@@ -664,7 +679,8 @@ title14:
   sta mn_sel
 
 @menu:
-  jsr tl_main
+  ldx #WIN_TMENU
+  jsr win_set
   lda tl_n
   sta mn_n
   lda #0
@@ -679,16 +695,8 @@ title14:
   beq @leave
 
 @logs:                  ; CONTINUE: which log?
-  lda #20
-  sta wn_r0
-  lda #24
-  sta wn_r1
-  lda #3
-  sta wn_c0
-  lda #28
-  sta wn_c1
-  lda #1
-  jsr tl_box
+  ldx #WIN_TLOGS
+  jsr tl_open
   jsr log_lines
   ldx #0                ; the cursor starts on the first one used
 :
@@ -715,8 +723,7 @@ title14:
   lda #1
   bne @leave
 @back:
-  lda #0
-  jsr tl_box
+  jsr tl_close
   lda #0
   sta mn_sel
   beq @menu
@@ -729,19 +736,60 @@ title14:
   pla
   rts
 
-; the title menu's window
-tl_main:
-  lda #16
+; X = window: open it on the title screen. Over a picture it's a normal
+; window (closing it puts the picture back); on black, tl_box.
+tl_open:
+  lda tl_pic
+  beq :+
+  jmp win_open
+:
+  jsr win_set
+  lda #1
+  jmp tl_box
+; close the window at wn_r0..wn_c1
+tl_close:
+  lda tl_pic
+  beq :+
+  jmp win_close
+:
+  lda #0
+  jmp tl_box
+
+; the name in a box over the picture: rows 8-11, the name on row 9, as
+; wide as the name + 4, rounded up to 4 so the box's corners sit on the
+; 16-pixel palette grid (see win_open)
+tl_name:
+  lda #8
   sta wn_r0
-  clc
-  adc tl_n
-  adc #1
+  lda #11
   sta wn_r1
-  lda #10
+  lda tl_len
+  clc
+  adc #7
+  and #$FC
+  sta tl_c              ; width
+  eor #$FF
+  sec
+  adc #32
+  lsr a
   sta wn_c0
-  lda #21
+  clc
+  adc tl_c
+  sec
+  sbc #1
   sta wn_c1
-  rts
+  lda #1
+  jsr win_draw
+  lda #9
+  sta pt_r
+  lda tl_len
+  eor #$FF
+  sec
+  adc #32
+  lsr a
+  sta pt_c
+  jsr pr_buf
+  jmp wait_frame
 
 ; A = 1: draw a box at wn_r0..wn_r1 x wn_c0..wn_c1 (no map behind it, so
 ; not win_open), 0: blank it out. PPU on.

@@ -110,5 +110,5 @@ test("the setting goes into the ROM; old projects wake up with half the gold", (
   delete old.afterLosing; old.version = 11;
   normalize(old);
   assert.equal(old.afterLosing, "gold");
-  assert.equal(old.version, 12);
+  assert.equal(old.version, 13);
 });

@@ -32,7 +32,11 @@ export class Emu {
     this.nes.loadROM(s);
     if (sram) this.nes.cpu.mem.set(sram, 0x7800);
     this.lbl = labels();
-    if (!title) { this.frames(30); this.press("a", 2, 10); }   // NEW GAME
+    if (!title) {                                // NEW GAME, once the title has faded in
+      for (let i = 0; i < 300 && !(this.ram("mn_n") && !this.ram("fade_lv")); i++) this.frames(1);
+      this.frames(2);
+      this.press("a", 2, 10);
+    }
   }
   sram() { return Uint8Array.from(this.nes.cpu.mem.slice(0x7800, 0x8000)); }
   frames(n) { for (let i = 0; i < n; i++) this.nes.frame(); }

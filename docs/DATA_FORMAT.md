@@ -57,7 +57,9 @@ of them together.
 | 136 | 24 | starting items: 8 per member, item + 1 (0 = none), packed to the front |
 | 160 | 25 | the game's name for the title screen: up to 24 ASCII characters, 0-ended |
 | 185 | 1 | after losing: 0 GAME OVER and back to the last save, 1 wake up at the save spot with half the gold |
-| 186 | 6 | (unused, 0) |
+| 186 | 1 | title picture: map + 1 (0 = black) |
+| 187 | 1 | title name: 0 show the game's name, 1 hide it |
+| 188 | 4 | (unused, 0) |
 
 ## Background tiles (pattern table 0)
 
@@ -423,9 +425,18 @@ nametable 0 cleared, scroll 0, no sprites, the window colors, faded out.
 
 **Title screen** (`title14`, bank 14, run at power-on and after game over with no log):
 the game's name centered on row 10, then a menu at rows 16-19, columns
-10-21: CONTINUE (only if a log counts) and NEW GAME. CONTINUE lists the 3
-logs at rows 20-24, columns 3-28 ("LOG 1  ARIN      LV 3" or "LOG 2
-EMPTY"); A on a used log loads it, B goes back. A loaded log puts the party
+10-21 (window 40): CONTINUE (only if a log counts) and NEW GAME. CONTINUE
+lists the 3 logs in window 44 (rows 20-25, columns 2-29; text at column 4:
+"LOG 1  ARIN      LV 3" or "LOG 2  EMPTY"); A on a used log loads it, B
+goes back.
+
+With a title picture (header 186), RESET loads that map at 0,0 first
+(`load_map`, no people drawn: `spr_hide`), so its top-left screen shows.
+The name then sits in a window at rows 8-11, `(len+7)&~3` columns wide,
+centered, text on row 9 (header 187 = 1 leaves it out). `tl_open` and
+`tl_close` open and close the menu and log windows with `win_open` /
+`win_close` (which put the map back) when there's a picture, or just draw
+and blank them (`tl_box`) on black. A loaded log puts the party
 where it was saved (if that spot is off its map, at the start instead).
 The log being played (`sv_cur`, log + 1) is where the save step's cursor
 starts; otherwise it starts on the first empty log.

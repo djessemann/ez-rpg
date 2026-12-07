@@ -466,6 +466,10 @@ export function buildRom(project, engine) {
   for (let i = 0; i < 16; i++) h[22 + i] = sprPal[i];
   // after losing: 0 back to the last save, 1 wake up with half the gold
   h[185] = p.afterLosing === "save" ? 0 : 1;
+  // the title screen: picture (map + 1, 0 = none), 1 = hide the name
+  if (p.titleMap != null && !p.maps[p.titleMap]) fail("The title picture is a map that doesn't exist. Pick another in the game tab.");
+  h[186] = p.titleMap == null ? 0 : p.titleMap + 1;
+  h[187] = p.titleName === false ? 1 : 0;
   // the game's name for the title screen (up to 24 characters, 0-ended)
   [...String(p.title ?? "").trim().slice(0, LIMITS.title)].forEach((ch, i) => {
     const c = ch.charCodeAt(0); h[160 + i] = c >= 0x20 && c < 0x7f ? c : 0x20;

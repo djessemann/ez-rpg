@@ -67,6 +67,8 @@ H_INV      = HDR+136    ; starting items, 3 x 8 (item + 1, 0 = none)
 H_TITLE    = HDR+160    ; the game's name, up to 24 characters, 0-ended
 H_LOSE     = HDR+185    ; after losing: 0 back to the last save, 1 wake up at
                         ; the save spot with half the gold
+H_TPIC     = HDR+186    ; title picture: map + 1 (its top-left screen), 0 none
+H_TNAME    = HDR+187    ; 1: don't show the game's name on the title screen
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0
@@ -377,7 +379,29 @@ RESET:
   lda #$FF
   sta mv_ev
 
-  ; the title screen: the game's name -> bt_buf, then CONTINUE / NEW GAME
+  ; the title screen: a black screen, or the picture (a map's top-left
+  ; screen, nobody on it); the game's name -> bt_buf; then title14 puts
+  ; the name and CONTINUE / NEW GAME on it
+  jsr blank_screen
+  lda #0
+  jsr bankswitch
+  lda H_MAPCOUNT
+  sta sv_maps
+  lda H_TNAME
+  sta tl_hide
+  lda H_TPIC
+  sta tl_pic
+  beq :+
+  sec
+  sbc #1
+  ldx #0
+  stx px
+  stx py
+  stx pdir
+  jsr load_map
+  lda #MASK_ON          ; (a wide map would hide the left column)
+  sta map_mask
+:
   lda #0
   jsr bankswitch
   ldx #24
@@ -386,8 +410,6 @@ RESET:
   sta bt_buf,x
   dex
   bpl :-
-  lda H_MAPCOUNT
-  sta sv_maps
   lda #CODE_BANK
   jsr bankswitch
   jsr title14           ; A = 1 if a log was loaded
@@ -3686,6 +3708,8 @@ win_tbl:  .byte 14, 17, 22, 29    ; yes/no, just above the text box
           .byte 2, 11, 12, 29     ; shop: what's for sale (8)
           .byte 12, 17, 2, 11     ; shop: whose (3 names)
           .byte 2, 7, 2, 27       ; save: the 3 logs
+          .byte 16, 19, 10, 21    ; title: CONTINUE / NEW GAME
+          .byte 20, 25, 2, 29     ; title: the 3 logs
 str_yes:  .byte "YES", 0
 str_no:   .byte "NO", 0
 op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1

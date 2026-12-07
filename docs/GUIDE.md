@@ -498,6 +498,14 @@ takes or checks for it, change that event first.
 
 - **title**: your game's name. The title screen shows the first 24
   letters. It's also used for the file names.
+- **title screen**: what's behind the title.
+  - **picture**: **none (black)**, or one of your maps. Tap **+ new
+    picture** to make a one-screen map for it, or **paint it** to open the
+    one you picked. Only its top-left screen shows, and no people.
+    In the map tab, dashed boxes show where the game's name, the menu and
+    the list of saved games will cover it.
+  - **game name**: **show** or **hide** the name (hide it if your picture
+    already has the name painted in).
 - **after losing**: what happens when everyone falls in battle.
   - **wake up, lose half the gold** (like Dragon Quest): the party wakes up
     where they last saved (or at the start) with full HP and MP and half

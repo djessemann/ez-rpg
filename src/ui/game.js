@@ -1,7 +1,7 @@
 // Game tab: title, saving and loading, space used, switches, and export.
-import { h, split, seg } from "./dom.js";
+import { h, split, seg, select } from "./dom.js";
 import { buildRom, LIMITS } from "../core/export.js";
-import { newProject, switchName, counterName } from "../core/project.js";
+import { newProject, switchName, counterName, blankMap } from "../core/project.js";
 import { loadEngine } from "./play.js";
 
 const slug = (s) => (s || "game").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game";
@@ -21,7 +21,27 @@ export function renderGameTab(root, app) {
   const [stage, side] = split(root, false);
 
   stage.append(h("h2", { style: "margin-top:0" }, "title"),
-    h("input", { type: "text", value: p.title, onChange: (e) => { p.title = e.target.value.slice(0, 40) || p.title; commit(); } }));
+    h("input", { type: "text", "aria-label": "title", value: p.title, onChange: (e) => { p.title = e.target.value.slice(0, 40) || p.title; commit(); } }));
+
+  // title screen: a picture (a map's top-left screen) and the name on it
+  const paint = () => { app.view.map = p.titleMap; app.view.event = null; app.view.tool = "paint"; app.tab = "map"; app.render(); };
+  stage.append(h("h2", {}, "title screen"),
+    h("div", { class: "row" }, h("span", { class: "hint" }, "picture"),
+      select([["", "none (black)"], ...p.maps.map((m, k) => [k, m.name])], p.titleMap ?? "",
+        (val) => { p.titleMap = val === "" ? null : +val; commit(); }, { class: "grow", "aria-label": "title picture" }),
+      p.titleMap == null
+        ? h("button", { class: "btn sm", onClick: () => {
+          if (p.maps.length >= LIMITS.maps) return alert(`The limit is ${LIMITS.maps} maps.`);
+          p.maps.push(blankMap(p, "title picture"));
+          p.titleMap = p.maps.length - 1;
+          app.save(); paint();
+        } }, "+ new picture")
+        : h("button", { class: "btn sm", onClick: paint }, "paint it")),
+    h("div", { class: "row", style: "margin-top:8px" }, h("span", { class: "hint" }, "game name"),
+      seg([[true, "show"], [false, "hide"]], p.titleName !== false, (v) => { p.titleName = v; commit(); })),
+    h("p", { class: "hint" }, p.titleMap == null
+      ? `The title screen shows the game's name (first ${LIMITS.title} letters) on black, with "new game" and "continue" below. Pick a map as a picture to put behind it.`
+      : `The picture is a map: paint it with tiles in the map tab. The title screen shows its top-left screen, without people. The name sits in a box a bit above the middle, and the menu near the bottom, so leave room there (or hide the name if you drew your own). See it in the play tab.`));
 
   // after losing
   stage.append(h("h2", {}, "after losing"),

@@ -454,7 +454,10 @@ Steps (Dec 7):
   black screen, a page at a time, then THE END, then the title screen) and
   a **game over** step (GAME OVER, then the last save or the title
   screen).
-- Step 4: drawing the title screen in the editor.
+- Step 4 (done): a title picture. In the game tab, pick a map (or make a
+  new one-screen map) to show behind the title; the name sits in a box, or
+  can be hidden. On that map, the map tab outlines where the name, menu
+  and saved games list go.
 - Step 5: the sample game gets a save spot and an ending.
 
 ---

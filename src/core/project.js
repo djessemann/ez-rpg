@@ -82,6 +82,8 @@ export function removeMap(p, i) {
   p.maps.splice(i, 1);
   eachCommand(p, (c) => { if (c.op === "warp" && c.map > i) c.map--; });
   if (p.start.map > i) p.start.map--;
+  if (p.titleMap === i) p.titleMap = null;           // the title picture: none
+  else if (p.titleMap > i) p.titleMap--;
   return null;
 }
 
@@ -313,7 +315,9 @@ export function normalize(p) {
   for (const m of p.party) m.items ??= [];
   for (const it of p.items) it.cant ??= [];           // v11: gear
   p.afterLosing ??= "gold";                           // v12: saves
-  p.version = 12;
+  p.titleMap ??= null;                                // v13: title picture (a map)
+  p.titleName ??= true;
+  p.version = 13;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];
