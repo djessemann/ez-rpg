@@ -72,9 +72,9 @@ bt_nty:    .res 1       ; kinds
 bt_nen:    .res 1       ; enemies
 bt_tile:   .res 1
 bt_cp:     .res 16      ; palette of each 2-column strip of the enemy area
-bt_cmd:    .res 3       ; each member's choice: 0 fight, 1 spell, 2 run
+bt_cmd:    .res 3       ; each member's choice: 0 fight, 1 spell, 2 run, 3 item
 bt_tg:     .res 3       ; ... who they attack or cast on
-bt_sp:     .res 3       ; ... and which spell
+bt_sp:     .res 3       ; ... and which spell (or item)
 bt_run:    .res 1       ; someone picked RUN
 bt_sl:     .res 6       ; spell menu: the spells shown, and how many
 bt_sn:     .res 1
@@ -430,12 +430,20 @@ battle:
   beq @next
   ldx bt_who
   lda bt_cmd,x
-  bne :+
+  bne @nf
   jsr bt_attack
-  jmp :++
-:
+  jmp @did
+@nf:
+  cmp #3
+  bne @cast
+  lda #CODE_BANK        ; ITEM (in bank 14); never ends the battle
+  jsr bankswitch
+  jsr bt_use14
+  clc
+  bcc @did
+@cast:
   jsr bt_cast
-:
+@did:
   bcc @next
   jmp bt_win
 @en:
@@ -478,6 +486,8 @@ bt_commands:
   jsr bt_menu
   ldx bt_k
   sta bt_cmd,x
+  cmp #3
+  beq @item
   cmp #2
   beq @run
   cmp #1
@@ -490,6 +500,12 @@ bt_commands:
 @spell:
   jsr bt_spell_menu
   bcs @m
+  bcc @next
+@item:                  ; (in bank 14)
+  lda #CODE_BANK
+  jsr bankswitch
+  jsr bt_items14
+  bcs @m
 @next:
   inc bt_k
   lda bt_k
@@ -501,7 +517,7 @@ bt_commands:
   sta bt_run
   jmp bt_clear
 
-; member bt_k's name, then FIGHT / SPELL / RUN -> A (0, 1, 2)
+; member bt_k's name, then FIGHT / SPELL / RUN / ITEM -> A (0-3)
 bt_menu:
   jsr bt_clear
   jsr bb_clear
@@ -527,9 +543,14 @@ bt_menu:
   lda #<s_run
   ldx #>s_run
   jsr put_rom
+  lda #14
+  sta t_col
+  lda #<s_item
+  ldx #>s_item
+  jsr put_rom
   lda #1
   sta gm_r
-  lda #3
+  lda #4
   sta bt_tn
 :
   jsr grid_menu
@@ -2865,6 +2886,8 @@ twelve:     .byte 0,12,24,36,48,60,72,84,96,108,120,132,144,156,168,180
 twelve_hi:  .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
             .byte 0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1
 s_run:      .byte "RUN",0
+s_item:     .byte "ITEM",0
+s_nouse:    .byte "Nothing to use.",0
 s_which:    .byte "Attack which one?",0
 s_reaches:  .byte " reaches level ",0
 s_upby:     .byte " goes up by ",0

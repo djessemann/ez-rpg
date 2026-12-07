@@ -201,7 +201,7 @@ test("items in the editor data: new, remove, chests, old projects", () => {
 // pause menu -> EQUIP -> member k
 function equipMenu(e, k) {
   e.press("start", 2, 30);
-  e.press("down", 2, 4); e.press("a", 2, 30);   // EQUIP
+  e.press("down", 2, 4); e.press("down", 2, 4); e.press("a", 2, 30);   // EQUIP
   for (let i = 0; i < k; i++) e.press("down", 2, 4);
   e.press("a", 2, 90);
 }
@@ -231,7 +231,7 @@ test("EQUIP: take off, put on, swap the same kind, and class limits", () => {
   e.press("b", 2, 30); e.press("down", 2, 4); e.press("a", 2, 60);   // BRUNO: LEATHER only
   assert.match(box(e), /DEFENSE 14/);
   e.press("b", 2, 30); e.press("b", 2, 30);
-  assert.deepEqual([e.ram("mn_n"), e.ram("mn_sel")], [3, 1], "the pause menu is still on EQUIP");
+  assert.deepEqual([e.ram("mn_n"), e.ram("mn_sel")], [4, 2], "the pause menu is still on EQUIP");
   const q = clone(STARTER);
   q.party[1].items = [0];
   const f = boot(q);
@@ -246,7 +246,7 @@ test("a weapon adds its power to attack, up to 255 (battles use this attack)", (
     p.party[0].items = [p.items.length - 1];
     const e = boot(p);
     // the status screen runs the same sum a battle does (eq_calc)
-    e.press("start", 2, 30); e.press("down", 2, 4); e.press("down", 2, 4); e.press("a", 2, 90);
+    e.press("start", 2, 30); e.press("up", 2, 4); e.press("a", 2, 90);   // STATUS (the cursor wraps)
     return atk(e, 0);
   };
   assert.equal(hits(0), 12);

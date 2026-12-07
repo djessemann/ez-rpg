@@ -407,7 +407,10 @@ Steps (Dec 7):
   price, not key items), LEAVE. **+ inn** has a price; staying heals
   everyone fully, even someone who's down. Menu prompts now print at once
   so quick presses aren't lost.
-- Step 4: items in battle (ITEM command) and healing spells outside battle.
+- Step 4 (done): items in battle and healing spells outside battle. The
+  battle menu is FIGHT / SPELL / RUN / ITEM; ITEM lists healing items
+  with how many. The pause menu gets **SPELL** for healing spells (one
+  member or everyone). Also: menus no longer leave an old cursor behind.
 - Step 5: the sample game: a shop, an inn, and a door that needs a key.
 
 ---

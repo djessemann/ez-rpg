@@ -32,7 +32,8 @@ st_k:      .res 1
 og_m:      .res 1
 ec_s:      .res 1
 eq_n:      .res 1       ; gear in the EQUIP list
-eq_map:    .res 8       ; list row -> slot
+eq_map:    .res 8       ; list row -> slot (EQUIP), or spell (SPELL)
+bt_ic:     .res 6       ; battle ITEM: how many of each kind
 ec_w:      .res 1       ; eq_wear: the slot being put on
 eq_base:   .res 1       ; eq_wear: the member's first slot
 who_w:     .res 1       ; the window pick_who uses
@@ -523,8 +524,19 @@ amount:
   sta tmp2
   rts
 
+; spell helpers for bank 14 code: the spell table can be in any bank, so
+; these put bank 14 back afterwards
+known14:
+  jsr known_spells
+  lda #CODE_BANK
+  jmp bankswitch
+sp_load14:
+  jsr sp_load
+  lda #CODE_BANK
+  jmp bankswitch
+
 ; ---------------------------------------------------------------------
-; pause menu (Start): ITEM, STATUS. B or Start closes it.
+; pause menu (Start): ITEM, SPELL, EQUIP, STATUS. B or Start closes it.
 
 pause_menu:
   lda #<pause14
@@ -564,18 +576,22 @@ pause14:
   ldx #>str_item
   ldy #0
   jsr win_item
+  lda #<s_spell
+  ldx #>s_spell
+  ldy #1
+  jsr win_item
   lda #<str_equip
   ldx #>str_equip
-  ldy #1
+  ldy #2
   jsr win_item
   lda #<str_status
   ldx #>str_status
-  ldy #2
+  ldy #3
   jsr win_item
 @menu:
   ldx #WIN_PAUSE
   jsr win_set
-  lda #3                ; back on the last choice
+  lda #4                ; back on the last choice
   ldy ps_sel
   jsr menu_keep
   cmp #$FF
@@ -583,11 +599,16 @@ pause14:
   jmp win_close
 :
   sta ps_sel
-  cmp #2
+  cmp #3
   beq @status
-  cmp #1
+  cmp #2
   beq @equip
+  cmp #1
+  beq @spell
   jsr item_menu
+  jmp @menu
+@spell:
+  jsr spell_menu
   jmp @menu
 @equip:
   jsr equip_menu
@@ -733,45 +754,10 @@ item_menu:
   sta mu_to
   jsr bb_uses
   jsr bb_nl
-  ldx mu_to
-  jsr alive
-  bne :+
-  lda #<s_nothing       ; can't help someone who's down
-  ldx #>s_nothing
-  jsr bb_str
-  jmp @say
-:
-  lda IT_POW
-  jsr amount
-  ldx mu_to
-  ldy IT_KIND
-  cpy #2
-  bne :+
-  ldy #12               ; MP
-  sty tmp3
-  txa
-  clc
-  adc tmp3
-  tax
-  lda tmp2
-:
-  jsr heal
-  ldx mu_to
-  jsr bb_name
-  lda #<s_recovers
-  ldx #>s_recovers
-  jsr bb_str
-  jsr bb_num
-  lda #<s_hpdot
-  ldx #>s_hpdot
-  ldy IT_KIND
-  cpy #2
-  bne :+
-  lda #<s_mpdot
-  ldx #>s_mpdot
-:
-  jsr bb_str
+  jsr use_heal
+  bcs :+
   jsr drop_cur
+:
   jmp @say
 @give:
   lda #<s_towhom
@@ -840,6 +826,52 @@ item_menu:
   jsr win_set
   jsr win_close
   jmp @who
+
+; the healing item in it_rec on mu_to: adds "BRUNO recovers 20 HP." to
+; bt_buf. Someone who's down: "But nothing happens." and C set (the item
+; isn't used up).
+use_heal:
+  ldx mu_to
+  jsr alive
+  bne :+
+  lda #<s_nothing
+  ldx #>s_nothing
+  jsr bb_str
+  sec
+  rts
+:
+  lda IT_POW
+  jsr amount
+  ldx mu_to
+  ldy IT_KIND
+  cpy #2
+  bne :+
+  ldy #12               ; MP
+  sty tmp3
+  txa
+  clc
+  adc tmp3
+  tax
+  lda tmp2
+:
+  jsr heal
+  ldx mu_to
+  jsr bb_name
+  lda #<s_recovers
+  ldx #>s_recovers
+  jsr bb_str
+  jsr bb_num
+  lda #<s_hpdot
+  ldx #>s_hpdot
+  ldy IT_KIND
+  cpy #2
+  bne :+
+  lda #<s_mpdot
+  ldx #>s_mpdot
+:
+  jsr bb_str
+  clc
+  rts
 
 ; "ARIN uses HERB."
 bb_uses:
@@ -1468,6 +1500,352 @@ inn14:
 @r:
   rts
 
+; ---------------------------------------------------------------------
+; SPELL (pause menu): healing spells outside battle
+
+spell_menu:
+  jsr who_open
+@who:
+  jsr close_box
+  jsr pick_who
+  cmp #$FF
+  bne :+
+  jmp win_close
+:
+  sta mu_who
+  tax
+  jsr alive
+  bne :+
+  jsr bb_clear          ; "CORA is down."
+  ldx mu_who
+  jsr bb_name
+  lda #<s_isdown
+  ldx #>s_isdown
+  jsr bb_str
+  jsr say_buf
+  jmp @who
+:
+  lda mu_who            ; the healing spells they know -> eq_map, eq_n
+  sta bt_k
+  jsr known14
+  lda #0
+  sta eq_n
+  sta bt_j
+@k:
+  lda bt_j
+  cmp bt_sn
+  beq @got
+  tax
+  lda bt_sl,x
+  jsr sp_load14
+  lda SP_KIND
+  and #6                ; heals, own side
+  cmp #6
+  bne :+
+  ldx bt_j
+  lda bt_sl,x
+  ldy eq_n
+  sta eq_map,y
+  inc eq_n
+:
+  inc bt_j
+  bne @k
+@got:
+  lda eq_n
+  bne @list
+  lda #<s_nofield
+  ldx #>s_nofield
+  jsr bb_cs
+  jsr say_buf
+  jmp @who
+@list:
+  ldx #WIN_ITEMS        ; "HEAL       3": name, MP cost
+  jsr win_open
+  lda #0
+  sta bt_j
+@row:
+  ldx bt_j
+  lda eq_map,x
+  jsr sp_load14
+  jsr bb_clear
+  jsr bb_spell
+:
+  lda bb_i              ; pad the name to 8
+  cmp #8
+  bcs :+
+  lda #' '
+  jsr bb_chr
+  bne :-
+:
+  lda SP_MP
+  sta bn_l
+  lda #0
+  sta bn_h
+  jsr bb_num3
+  lda #<bt_buf
+  ldx #>bt_buf
+  ldy bt_j
+  jsr win_item
+  inc bt_j
+  lda bt_j
+  cmp eq_n
+  bne @row
+@pick:
+  jsr bb_clear          ; "ARIN has 4 MP."
+  ldx mu_who
+  jsr bb_name
+  lda #<s_has
+  ldx #>s_has
+  jsr bb_str
+  ldx mu_who
+  lda pm_mpl,x
+  sta bn_l
+  lda pm_mph,x
+  sta bn_h
+  jsr bb_num
+  lda #<s_mpdot
+  ldx #>s_mpdot
+  jsr bb_str
+  lda #2
+  sta t_nowait
+  jsr say_buf
+  lda #0
+  sta t_nowait
+  ldx #WIN_ITEMS
+  jsr win_set
+  lda eq_n
+  jsr menu_b
+  cmp #$FF
+  bne :+
+  jsr win_close
+  jmp @who
+:
+  tax
+  lda eq_map,x
+  jsr sp_load14
+  ldx mu_who            ; enough MP?
+  lda pm_mph,x
+  bne :+
+  lda pm_mpl,x
+  cmp SP_MP
+  bcs :+
+  lda #<s_nomp
+  ldx #>s_nomp
+  jsr bb_cs
+  jsr say_buf
+  jmp @pick
+:
+  lda SP_KIND
+  and #1
+  bne @cast             ; everyone: no question
+  lda #<s_castwhom
+  ldx #>s_castwhom
+  jsr prompt
+  jsr pick_who
+  cmp #$FF
+  bne :+
+  jmp @pick
+:
+  sta mu_to
+@cast:
+  ldx mu_who            ; pay
+  lda pm_mpl,x
+  sec
+  sbc SP_MP
+  sta pm_mpl,x
+  lda pm_mph,x
+  sbc #0
+  sta pm_mph,x
+  jsr bb_clear          ; "ARIN casts HEAL!"
+  ldx mu_who
+  jsr bb_name
+  jsr bb_casts
+  jsr bb_nl
+  lda SP_KIND
+  and #1
+  bne @all
+  ldx mu_to             ; one member
+  jsr alive
+  bne :+
+  lda #<s_nothing
+  ldx #>s_nothing
+  jsr bb_str
+  jmp @said
+:
+  jsr sp_amount
+  ldx mu_to
+  jsr heal
+  ldx mu_to
+  jsr bb_name
+  jsr bb_recovers
+  jmp @said
+@all:
+  lda #2
+  sta mu_to
+:
+  ldx mu_to
+  jsr alive
+  beq :+
+  jsr sp_amount
+  ldx mu_to
+  jsr heal
+:
+  dec mu_to
+  bpl :--
+  lda #<s_allrec
+  ldx #>s_allrec
+  jsr bb_str
+@said:
+  jsr say_buf
+  jmp @pick
+
+; ---------------------------------------------------------------------
+; ITEM in battle (called with bank 14 selected; battle code is all in the
+; fixed bank, so it doesn't mind)
+
+; member bt_k picks a healing item (each kind once, with how many) and who
+; it's for -> bt_sp, bt_tg. C set: back to the menu.
+bt_items14:
+  lda bt_k
+  sta mu_who
+  lda #0
+  sta bt_sn
+  sta mu_slot
+@s:
+  jsr cur_slot
+  jsr inv_at
+  bcs @got
+  jsr it_load
+  lda IT_KIND
+  beq @n                ; key items
+  cmp #K_WEAPON
+  bcs @n                ; gear
+  ldy #0                ; seen already? count it
+:
+  cpy bt_sn
+  beq @new
+  lda bt_sl,y
+  cmp it_id
+  beq @more
+  iny
+  bne :-
+@more:
+  lda bt_ic,y
+  clc
+  adc #1
+  sta bt_ic,y
+  jmp @n
+@new:
+  cpy #6
+  beq @n
+  lda it_id
+  sta bt_sl,y
+  lda #1
+  sta bt_ic,y
+  inc bt_sn
+@n:
+  inc mu_slot
+  lda mu_slot
+  cmp #8
+  bne @s
+@got:
+  lda bt_sn
+  bne @list
+  lda #<s_nouse
+  ldx #>s_nouse
+  jsr bt_note
+  sec
+  rts
+@list:
+  jsr bt_clear
+  lda #0
+  sta gm_r
+  sta bt_j
+@nm:                    ; "HERB      2": name, how many
+  ldx bt_j
+  lda bt_sl,x
+  jsr it_load
+  ldx bt_j
+  jsr pk_pos
+  inc t_col
+  jsr bb_clear
+  jsr bb_item
+:
+  lda bb_i
+  cmp #9
+  bcs :+
+  lda #' '
+  jsr bb_chr
+  bne :-
+:
+  ldx bt_j
+  lda bt_ic,x
+  ora #'0'
+  jsr bb_chr
+  jsr bt_put
+  inc bt_j
+  lda bt_j
+  cmp bt_sn
+  bne @nm
+  lda bt_sn
+  sta bt_tn
+  jsr grid_menu
+  bcc :+
+  rts
+:
+  tax
+  lda bt_sl,x
+  sta bt_spl
+  jsr bt_pick_ally
+  bcc :+
+  jmp @list
+:
+  ldx bt_k
+  sta bt_tg,x
+  lda bt_spl
+  sta bt_sp,x
+  clc
+  rts
+
+; member bt_who uses the item they picked: "ARIN uses HERB." then "BRUNO
+; recovers 20 HP." (or "But nothing happens." for someone who's down)
+bt_use14:
+  ldx bt_who
+  stx mu_who
+  lda bt_tg,x
+  sta mu_to
+  lda bt_sp,x
+  clc
+  adc #1
+  sta ia_item
+  lda #0
+  sta mu_slot
+:
+  jsr cur_slot
+  lda inv,x
+  and #$7F
+  cmp ia_item
+  beq :+
+  inc mu_slot
+  lda mu_slot
+  cmp #8
+  bne :-
+  rts                   ; not there any more
+:
+  jsr cur_item
+  jsr bb_uses
+  jsr bt_say
+  jsr bb_clear
+  jsr use_heal
+  php
+  jsr bt_say
+  plp
+  bcs :+
+  jsr drop_cur
+:
+  ldx mu_to
+  jmp bt_status
+
 ; A = 0-255 -> bt_buf
 bb_num8:
   sta bn_l
@@ -1577,6 +1955,11 @@ s_carry:    .byte "Who will carry it?",0
 s_nocarry:  .byte " can't carry any more.",0
 s_wear:     .byte "Wear it now?",0
 s_else:     .byte "Anything else?",0
+s_isdown:   .byte " is down.",0
+s_nofield:  .byte "No spells to use here.",0
+s_has:      .byte " has ",0
+s_castwhom: .byte "Cast it on whom?",0
+s_allrec:   .byte "Everyone recovers HP.",0
 s_whose:    .byte "Whose item will you sell?",0
 s_nosell:   .byte " has nothing to sell.",0
 s_cantbuy:  .byte "I can't buy that.",0

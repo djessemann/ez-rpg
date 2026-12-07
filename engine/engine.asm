@@ -3426,6 +3426,17 @@ menu_run:
   lda #0
   sta mn_sel
 menu_go:                ; (enter here to keep the cursor where mn_sel is)
+  lda mn_sel            ; wipe cursors an earlier menu here left behind
+  pha
+  ldx mn_n
+@clr:
+  dex
+  stx mn_sel
+  jsr mn_off
+  ldx mn_sel
+  bne @clr
+  pla
+  sta mn_sel
   jsr mn_on
 @wait:
   jsr wait_frame

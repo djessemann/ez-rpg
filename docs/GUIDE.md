@@ -325,6 +325,9 @@ Start opens the menu (B or Start backs out):
 - **ITEM**: pick whose items, then an item, then **USE**, **GIVE** or
   **DROP**. Healing items ask who to use them on. Give moves an item to
   someone with room. Key items can't be dropped. Worn gear shows an **E**.
+- **SPELL**: pick who casts, then a healing spell they know (with its MP
+  cost), then who it's for. Spells that hurt enemies only work in battle.
+  Someone who's down can't cast, and can't be healed by spells or items.
 - **EQUIP**: pick someone to see their gear (E = worn) and their attack
   and defense. Pick a piece to put it on (it swaps out what they wore of
   the same kind) or take it off. Some classes can't wear some gear.
@@ -430,9 +433,11 @@ and wilds farther out (more BATLINGs and the big OGRE).
 The screen shows each member's HP, MP and level at the top, the enemies in
 the middle, and messages at the bottom. Each member picks **FIGHT** (then
 which enemy, if there's more than one; B goes back), **SPELL** (then which
-spell and, if it's for one, who) or **RUN**. When the
+spell and, if it's for one, who), **ITEM** (a healing item they carry, then
+who it's for) or **RUN**. When the
 same enemy appears twice, they're called A and B. Then everyone acts, fastest (highest agility) first. Running away
-works most of the time. HP stays down after a battle (inns come later).
+works most of the time. HP stays down after a battle: heal with items,
+spells (SPELL in the menu) or an inn.
 After a win, anyone with enough XP levels up: the message says their new
 level and what went up, and their HP and MP rise by as much as the max.
 Losing shows GAME OVER; press A to start again.

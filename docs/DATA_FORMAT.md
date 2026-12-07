@@ -277,7 +277,13 @@ letters ("TOADCAP A", "TOADCAP B"). Messages longer than a line wrap at a
 space. Messages use the map text box's `put_char`
 and `wait_button` with the camera set to 0,0.
 
-**Rules:** each member still standing picks FIGHT, SPELL or RUN. FIGHT then
+**Rules:** each member still standing picks FIGHT, SPELL, RUN or ITEM (a
+2x2 grid). ITEM lists the healing items they carry, each kind once with how
+many (up to 6 kinds), then asks who for; on their turn they use one ("ARIN
+uses HERB.", then the healing, or "But nothing happens." for someone down,
+who keeps the item). The ITEM code is in bank 14 (`bt_items14`,
+`bt_use14`); battle code is all in the fixed bank, so it calls it by just
+switching to bank 14. FIGHT then
 asks which enemy (skipped when one is left; B goes back). SPELL lists the
 spells their class has learned by their level, with MP costs (up to 6, in
 2 columns), then asks who for when the spell is for one. Not enough MP
@@ -323,8 +329,17 @@ another puts it on and takes off what they wore of the same kind, unless
 their class can't wear it ("BRUNO can't use STAFF."). Attack and defense
 show in the text box, printed at once (`t_nowait` 2: no typing).
 
-**Pause menu** windows (screen tiles): menu 2-7 x 2-11 (ITEM, EQUIP,
-STATUS; the cursor stays on the last choice while the menu is open);
+**SPELL** (pause menu): a caster who's up, then the healing spells they
+know (kind bits 1 and 2 set) in the items window with MP costs, "ARIN has 7
+MP." under it. Not enough MP: "Not enough MP." A spell for one asks "Cast
+it on whom?"; for everyone it heals each member who's up ("Everyone
+recovers HP."). The spell table can be in any bank, so bank 14 code calls
+`known14` and `sp_load14`, which switch back to bank 14 afterwards.
+
+A menu wipes old cursors in its window when it starts (`menu_go`).
+
+**Pause menu** windows (screen tiles): menu 2-7 x 2-11 (ITEM, SPELL,
+EQUIP, STATUS; the cursor stays on the last choice while the menu is open);
 whose 2-7 x 12-23; a member's items 8-17 x 12-25; USE / GIVE / DROP 8-13
 x 2-11; status 2-15 x 2-29. None of the windows that are open together
 overlap, so closing one puts the map back without hurting the others.
