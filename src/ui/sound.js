@@ -79,10 +79,16 @@ export function wake() {
   if (ctx && ctx.state !== "running") ctx.resume().catch(() => {});
 }
 
-// queue a block of samples (a Float32Array; it's handed over, don't reuse it)
+// queue a block of samples (a Float32Array; it's handed over, don't reuse
+// it). Returns false if sound isn't on yet (the block is dropped).
 export function push(block) {
-  if (node && ctx.state === "running") node.port.postMessage(block, [block.buffer]);
+  if (!node || ctx.state !== "running") return false;
+  node.port.postMessage(block, [block.buffer]);
+  return true;
 }
+
+// the sound output's clock, in samples (stands still while sound is off)
+export const soundClock = () => (ctx ? ctx.currentTime * ctx.sampleRate : 0);
 
 export function clear() {
   if (node) node.port.postMessage("clear");

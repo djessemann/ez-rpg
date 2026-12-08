@@ -348,6 +348,10 @@ not here.
 3. Under **where songs play**, pick a song for the **title screen** and
    for each map.
 
+Tap **play** on a song to hear it (it shows which part is playing), and
+**stop** to stop. It sounds just like nes-tracker. Leaving the music tab
+stops it too.
+
 Each song shows how many parts it has, how long it is and where it plays.
 Rename it in its box. To change a song, change it in nes-tracker, save
 again, then tap **update** on the song here and pick the new file: it

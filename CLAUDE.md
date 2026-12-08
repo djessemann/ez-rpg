@@ -53,6 +53,7 @@ when the editor changes.
   (don't edit it here). `tests/tracker/` holds nes-tracker's NES export, the
   reference the engine's music is tested against.
 - `src/ui/sound.js` — the editor's sound output (playtest, previews).
+  `src/ui/preview.js` plays songs in the music tab with nes-tracker's Player.
 - `src/app.js` — shell: state, autosave, tabs, undo keys.
 - `src/core/history.js` — undo/redo for drawing only (map paint, pixel art).
 - `src/ui/map.js`, `art.js`, `party.js`, `enemies.js`, `items.js`,

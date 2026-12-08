@@ -10,6 +10,7 @@ import { renderPartyTab } from "./ui/party.js";
 import { renderEnemiesTab } from "./ui/enemies.js";
 import { renderItemsTab } from "./ui/items.js";
 import { renderMusicTab } from "./ui/music.js";
+import { stopPreview } from "./ui/preview.js";
 
 const LS_KEY = "ez-rpg-v1";
 
@@ -66,6 +67,7 @@ const root = document.getElementById("app");
 
 function render() {
   if (app.tab !== "play") stopPlay();
+  if (app.tab !== "music") stopPreview();
   const body = h("main");
   root.replaceChildren(
     h("header", {},

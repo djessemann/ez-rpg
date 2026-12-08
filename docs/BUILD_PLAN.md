@@ -504,7 +504,7 @@ Steps (Dec 8):
   (one bank, patterns stored once), and keeps playing while the screen is
   dark. The playtest has sound. Test: an imported song plays the same
   notes and volumes, frame by frame, as nes-tracker's player.
-- Step 2: listening in the editor: play and stop for each song, using
+- Step 2 (done): listening in the editor: play and stop for each song, using
   nes-tracker's own sound code.
 - Step 3: battle music and fanfares: song slots for battle, victory, level
   up, the inn, game over and the ending; play-once songs that go back to

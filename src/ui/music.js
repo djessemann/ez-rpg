@@ -5,6 +5,7 @@ import { h, select, split } from "./dom.js";
 import { LIMITS } from "../core/export.js";
 import { readSong, songLength, SONG_NAME } from "../core/music.js";
 import { addSong, removeSong } from "../core/project.js";
+import { startPreview, stopPreview, previewing, previewPart } from "./preview.js";
 
 export const songOptions = (p) => [["", "none"], ...(p.songs ?? []).map((s, i) => [i, s.name])];
 const pick = (val) => (val === "" ? null : +val);
@@ -37,22 +38,36 @@ export function renderMusicTab(root, app) {
     ...p.songs.map((s, i) => {
       const { parts, seconds } = songLength(s);
       const used = usedBy(i);
+      const playing = previewing() === s;
+      const now = h("span", { class: "hint", id: "song-now" }, playing ? `playing part ${previewPart()} of ${parts}` : "");
+      const playBtn = h("button", { class: "btn sm" + (playing ? " on" : ""), "aria-label": playing ? `stop ${s.name}` : `play ${s.name}`, onClick: () => {
+        if (previewing() === s) stopPreview();
+        else startPreview(s, (part) => {
+          const el = document.getElementById("song-now");   // (the tab may have been redrawn since)
+          if (el) el.textContent = `playing part ${part} of ${parts}`;
+        });
+        app.render();
+      } }, playing ? "stop" : "play");
       return h("div", { class: "box", style: "margin-top:8px" },
         h("div", { class: "row" },
+          playBtn,
           h("input", { type: "text", class: "grow", value: s.name, maxlength: SONG_NAME, "aria-label": `song ${i + 1} name`,
             onChange: (e) => { s.name = e.target.value.trim().slice(0, SONG_NAME) || s.name; commit(); } }),
           h("button", { class: "btn sm", onClick: () => chooseFiles(false, (n) => {
+            if (previewing() === s) stopPreview();
             p.songs[i] = { ...n, name: s.name, once: s.once };
             commit();
           }) }, "update"),
           h("button", { class: "btn sm", onClick: () => {
             if (!confirm(`Delete the song "${s.name}"?` + (used.length ? ` It plays on: ${used.join(", ")}.` : ""))) return;
+            if (previewing() === s) stopPreview();
             removeSong(p, i);
             commit();
           } }, "delete")),
         h("div", { class: "hint", style: "margin-top:6px" },
           `${parts} ${parts === 1 ? "part" : "parts"}, ${seconds} seconds, then it starts over. `,
-          used.length ? `Plays on: ${used.join(", ")}.` : "Not used yet."));
+          used.length ? `Plays on: ${used.join(", ")}.` : "Not used yet."),
+        playing ? h("div", { style: "margin-top:6px" }, now) : null);
     }),
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "btn sm", onClick: () => chooseFiles(true, (s) => {
@@ -60,7 +75,7 @@ export function renderMusicTab(root, app) {
         if (err) return alert(err);
         commit();
       }) }, "+ import song")),
-    h("p", { class: "hint" }, "Make songs in nes-tracker and save them there (save, then the .json file). Import that file here. To change a song, change it in nes-tracker, save again, and tap update. The game plays it exactly as nes-tracker does."));
+    h("p", { class: "hint" }, "Make songs in nes-tracker and save them there (save, then the .json file). Import that file here. To change a song, change it in nes-tracker, save again, and tap update. Play sounds the same as nes-tracker, and so does the game."));
 
   side.append(h("h2", { style: "margin-top:0" }, "where songs play"),
     h("div", { class: "row" }, h("span", { class: "lbl grow" }, "title screen"),

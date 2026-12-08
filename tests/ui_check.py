@@ -253,6 +253,12 @@ async def main():
         got = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.songs.length, p.songs[0].name, p.music.title, p.maps[0].song]; })()")
         assert got == [1, "test tune", 0, 0], f"music not saved: {got}"
         assert await pg.locator("text=Plays on: title screen, village.").count() == 1
+        await pg.click("button[aria-label='play test tune']")
+        await pg.wait_for_selector("text=playing part")
+        await pg.wait_for_timeout(1200)
+        await pg.screenshot(path=str(OUT / "ui_music_play.png"), full_page=True)
+        await pg.click("button[aria-label='stop test tune']")
+        await pg.wait_for_selector("button[aria-label='play test tune']")
         await pg.screenshot(path=str(OUT / "ui_music.png"), full_page=True)
         await pg.click(".tabs button:has-text('map')")
         await pg.locator("select.grow").first.select_option("0")
