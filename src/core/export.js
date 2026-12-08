@@ -8,6 +8,7 @@
 // Pure functions, no DOM: runs in the browser and in node (tests).
 
 import { FONT_HEX } from "./font.js";
+import { musicBank, MUSIC_BANK, SONGS } from "./music.js";
 
 export const LIMITS = {
   mapW: 16,           // smallest map: one screen
@@ -50,6 +51,7 @@ export const LIMITS = {
   steps: 32,          // steps per page
   path: 16,           // steps in one "move person" path
   maps: 64,
+  songs: SONGS,
   textCols: 26,
   textLines: 3,
 };
@@ -555,6 +557,12 @@ export function buildRom(project, engine) {
   });
   const spBlob = blob("spells", spBytes);
   blobs.push(spBlob);
+  // music: always the start of its own bank (the engine reads its tables at $8000)
+  const muBytes = musicBank(p, fail);
+  if (muBytes.length > BANK_DATA) fail(`The songs take too much room: ${muBytes.length} of ${BANK_DATA} bytes. Remove a song, or use fewer different parts.`);
+  const muBlob = blob("music", muBytes);
+  muBlob.pin = MUSIC_BANK;
+  blobs.push(muBlob);
   header.refs.push({ offset: 123, target: spBlob });
   h[126] = spells.length;
 
@@ -639,6 +647,7 @@ export function buildRom(project, engine) {
   const start = new Array(BANKS).fill(0);
   start[CODE_BANK] = codeLen;
   const used = pack(blobs, start.slice());
+  if (muBlob.addr !== 0x8000) fail("Engine ROM is broken (music bank).");
 
   // write into a copy of the engine ROM
   const rom = new Uint8Array(engine);

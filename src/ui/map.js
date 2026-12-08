@@ -5,6 +5,7 @@ import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS, mapLooks, zoneBlocks, ZONE_RATES } from "../core/export.js";
 import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel, newZone, noBattles, newChest } from "../core/project.js";
 import { undoButtons } from "./undo.js";
+import { songOptions } from "./music.js";
 
 export function renderMapTab(root, app) {
   const p = app.project, v = app.view;
@@ -39,8 +40,11 @@ export function renderMapTab(root, app) {
   side.append(h("div", { class: "row", style: "margin-top:10px" },
     seg([["paint", "paint"], ["event", "people + events"], ["battles", "battles"], ["start", "start"]], v.tool, (t) => { v.tool = t; rerender(); })));
 
-  // ---- size ----
-  side.append(sizeRow(app, map, v, commit));
+  // ---- size, music ----
+  side.append(sizeRow(app, map, v, commit),
+    h("div", { class: "row", style: "margin-top:10px" }, h("span", { class: "lbl" }, "music"),
+      select(songOptions(p), map.song ?? "", (val) => { map.song = val === "" ? null : +val; commit(); }, { "aria-label": "map song" }),
+      p.songs?.length ? null : h("span", { class: "hint" }, "import songs in the music tab")));
 
   // ---- canvas ----
   // The canvas holds the whole map at 1 canvas pixel = 1 NES pixel, inside a

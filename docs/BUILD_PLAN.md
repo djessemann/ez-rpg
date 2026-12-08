@@ -497,6 +497,24 @@ Done when: the starter game has title, town, overworld and battle music, a
 level-up fanfare, and sound effects, and a song imported from nes-tracker
 sounds the same in the game as in the tracker.
 
+Steps (Dec 8):
+- Step 1 (done): songs in the game. A **music** tab imports nes-tracker save
+  files (list, rename, delete). The title screen and each map pick a
+  song. The engine gets nes-tracker's driver, extended to hold many songs
+  (one bank, patterns stored once), and keeps playing while the screen is
+  dark. The playtest has sound. Test: an imported song plays the same
+  notes and volumes, frame by frame, as nes-tracker's player.
+- Step 2: listening in the editor: play and stop for each song, using
+  nes-tracker's own sound code.
+- Step 3: battle music and fanfares: song slots for battle, victory, level
+  up, the inn, game over and the ending; play-once songs that go back to
+  the map's song; **play song** and **play fanfare** steps.
+- Step 4: sound effects: a built-in set (menu, hit, door, stairs, chest
+  and so on) that borrows a channel for a moment; a **play sound effect**
+  step.
+- Step 5: preset songs for the sample game (title, village, field,
+  battle, victory, level up, inn), also kept as nes-tracker files.
+
 ---
 
 ## Phase 7: nesprite tools in the art tab

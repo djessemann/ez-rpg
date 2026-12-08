@@ -1,0 +1,162 @@
+// Music: nes-tracker songs in the game. The engine must write exactly what
+// nes-tracker's own NES driver writes to the sound chip, frame by frame, so
+// a song sounds the same in the game as in the tracker. Run: npm test
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Emu, engineBytes } from "./emu.mjs";
+import { trackerWrites } from "./tracker/run.mjs";
+import { buildRom } from "../src/core/export.js";
+import { readSong, musicBank, songLength } from "../src/core/music.js";
+import { STARTER } from "../src/core/starter.js";
+import { clone, normalize, addSong, removeSong, blankMap } from "../src/core/project.js";
+
+// a made-up song in nes-tracker's save format: 3 patterns played
+// [0, 1, 0, 2, 1]; notes on every channel, some held across patterns
+function demoSong(name = "demo", seed = 3, bpm = 140) {
+  const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const pattern = () => {
+    const p = {};
+    for (const ch of ["p1", "p2", "tri", "noise"]) {
+      p[ch] = Array(16).fill(null);
+      for (let s = 0; s < 16; s += 1 + Math.floor(rand() * 3))
+        p[ch][s] = { n: ch === "noise" ? Math.floor(rand() * 16) : 45 + Math.floor(rand() * 30), len: 1 + Math.floor(rand() * 5) };
+    }
+    return p;
+  };
+  return {
+    format: "nestracker-v2", name, bpm,
+    patterns: [pattern(), pattern(), pattern()], order: [0, 1, 0, 2, 1],
+    chans: {
+      p1: { duty: 2, vol: 12, shape: "pluck", env: [15, 11, 8, 6, 4, 3, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0] },
+      p2: { duty: 0, vol: 9, shape: "long", env: [15, 14, 13, 13, 12, 12, 11, 11, 10, 10, 9, 9, 9, 8, 8, 8] },
+      tri: {},
+      noise: { vol: 8, shape: "crisp", env: [15, 10, 6, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    },
+    oct: { p1: 4, p2: 4, tri: 3 },
+  };
+}
+const imported = (d) => readSong(JSON.stringify(d));
+
+// the sound chip after each frame: register values, and which notes were
+// (re)started that frame (writing $4003/$4007/$400B/$400F restarts a note)
+const REGS = [0x4000, 0x4002, 0x4003, 0x4004, 0x4006, 0x4007, 0x4008, 0x400a, 0x400b, 0x400c, 0x400e, 0x400f];
+const TRIG = [0x4003, 0x4007, 0x400b, 0x400f];
+function states(init, frames) {
+  const st = {};
+  for (const [a, v] of init) st[a] = v;
+  return frames.map((ws) => {
+    const trig = new Set();
+    for (const [a, v] of ws) { st[a] = v; if (TRIG.includes(a)) trig.add(a); }
+    return REGS.map((r) => (st[r] ?? "-").toString(16)).join(" ") + " | " + [...trig].sort().join(",");
+  });
+}
+// play a ROM, logging sound chip writes per frame
+function recorder(rom) {
+  const e = new Emu(rom, { title: true });
+  const log = [];
+  const write = e.nes.papu.writeReg.bind(e.nes.papu);
+  e.nes.papu.writeReg = (a, v) => { log.at(-1)?.push([a, v]); write(a, v); };
+  e.frames = (n) => { for (let i = 0; i < n; i++) { log.push([]); e.nes.frame(); } };
+  e.log = log;
+  return e;
+}
+const newGame = (e) => {
+  for (let i = 0; i < 300 && !(e.ram("mn_n") && !e.ram("fade_lv")); i++) e.frames(1);
+  e.frames(2);
+  e.press("a", 2, 10);
+};
+// frame where the song starts: the first note started after `from`
+const firstNote = (log, from = 0) => log.findIndex((ws, f) => f >= from && ws.some(([a]) => TRIG.includes(a)));
+
+test("a song plays exactly as in nes-tracker's own NES driver, frame by frame", () => {
+  const doc = demoSong();
+  const p = clone(STARTER);
+  p.songs = [imported(doc)];
+  p.maps[0].song = 0;
+  const e = recorder(buildRom(p, engineBytes()).rom);
+  newGame(e);
+  e.frames(900);
+  const f0 = firstNote(e.log);
+  assert.ok(f0 > 0, "the song started");
+  const mine = states([], e.log).slice(f0);
+  const ref = trackerWrites(doc, mine.length);
+  const theirs = states(ref.init, ref.frames);
+  // 5 patterns x 16 steps x 6 frames = 480 frames: past the loop point
+  for (let f = 0; f < mine.length; f++) assert.equal(mine[f], theirs[f], `frame ${f}`);
+  assert.ok(mine.length > 600);
+});
+
+test("the song keeps playing through a door (the screen goes dark), unchanged", () => {
+  const doc = demoSong("walk", 9, 150);
+  const p = clone(STARTER);
+  p.songs = [imported(doc)];
+  p.maps[0].song = 0; p.maps[1].song = 0;    // the village and the house
+  p.start = { map: 0, x: 8, y: 5, dir: "up" };
+  const e = recorder(buildRom(p, engineBytes()).rom);
+  newGame(e);
+  e.frames(30);
+  e.press("up", 2, 120);                     // through the house door
+  assert.equal(e.ram("map_id"), 1, "in the house");
+  e.frames(300);
+  const f0 = firstNote(e.log);
+  const mine = states([], e.log).slice(f0);
+  const ref = trackerWrites(doc, mine.length);
+  const theirs = states(ref.init, ref.frames);
+  for (let f = 0; f < mine.length; f++) assert.equal(mine[f], theirs[f], `frame ${f}`);
+});
+
+test("each map's song; a map with none is silent; the title screen's song", () => {
+  const p = clone(STARTER);
+  p.songs = [imported(demoSong("a", 1)), imported(demoSong("b", 2, 180))];
+  p.music = { title: 1 };
+  p.maps[0].song = 0;                        // the village; the house has none
+  p.start = { map: 0, x: 8, y: 5, dir: "up" };
+  const e = recorder(buildRom(p, engineBytes()).rom);
+  for (let i = 0; i < 120; i++) e.frames(1);
+  assert.equal(e.ram("mus_cur"), 1, "the title song");
+  assert.equal(e.ram("mus_on"), 1);
+  newGame(e);
+  e.frames(30);
+  assert.equal(e.ram("mus_cur"), 0, "the village's song");
+  e.press("up", 2, 120);
+  assert.equal(e.ram("map_id"), 1);
+  assert.equal(e.ram("mus_cur"), 0xff, "the house is silent");
+  assert.equal(e.ram("mus_on"), 0);
+  const st = states([], e.log).at(-1).split(" ");
+  assert.deepEqual([st[0], st[3], st[6], st[9]], ["30", "30", "80", "30"], "all four channels quiet");
+});
+
+test("reading nes-tracker files: good ones come in clean, bad ones say why", () => {
+  const s = readSong(JSON.stringify({ ...demoSong(), name: "" }), "Town Theme.json");
+  assert.equal(s.name, "Town Theme");
+  assert.equal(s.oct, undefined, "only what the game needs");
+  assert.equal(s.patterns[0].p1.length, 16);
+  assert.deepEqual(songLength(s), { parts: 5, seconds: 8 });
+  assert.throws(() => readSong("not json"), /isn't a nes-tracker song/);
+  assert.throws(() => readSong(JSON.stringify({ patt: {}, bpm: 120 })), /old nes-tracker/);
+  assert.throws(() => readSong(JSON.stringify({ ...demoSong(), order: [7] })), /damaged/);
+  assert.throws(() => readSong(JSON.stringify({ ...demoSong(), format: "something-else" })), /isn't a nes-tracker song/);
+  const long = demoSong(); long.order = Array(256).fill(0);
+  assert.throws(() => readSong(JSON.stringify(long)), /too long/);
+});
+
+test("songs: add up to 16, delete keeps maps and slots right; old projects; export checks", () => {
+  const p = clone(STARTER);
+  for (let k = 0; k < 16; k++) assert.equal(addSong(p, imported(demoSong("s" + k, k + 1))), null);
+  assert.match(addSong(p, imported(demoSong())), /up to 16 songs/);
+  p.maps[0].song = 3; p.maps[1].song = 5; p.music = { title: 5, battle: 2 };
+  removeSong(p, 3);
+  assert.deepEqual([p.maps[0].song, p.maps[1].song, p.music.title, p.music.battle], [null, 4, 4, 2]);
+  assert.equal(p.songs.length, 15);
+  // repeated parts are stored once: 15 songs of 3 patterns fit easily
+  const bytes = musicBank(p, (m) => { throw new Error(m); });
+  assert.ok(bytes.length < 15 * 3 * 4 * 48 + 15 * 100, `${bytes.length} bytes`);
+  buildRom(p, engineBytes());
+  p.maps[2].song = 40;
+  assert.throws(() => buildRom(p, engineBytes()), /plays a song that doesn't exist/);
+  const old = clone(STARTER);
+  delete old.songs; delete old.music; for (const m of old.maps) delete m.song; old.version = 13;
+  normalize(old);
+  assert.deepEqual([old.songs, old.music, old.maps[0].song, old.version], [[], {}, null, 14]);
+  assert.equal(blankMap(old, "x").song, null);
+});

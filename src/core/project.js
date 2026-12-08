@@ -11,7 +11,7 @@ export function newProject() { return clone(STARTER); }
 const fillTile = (p) => Math.max(0, p.tiles.findIndex((t) => !t.solid));
 
 export function blankMap(p, name, w = LIMITS.mapW, h = LIMITS.mapH) {
-  return { name, w, h, cells: new Array(w * h).fill(fillTile(p)), events: [], battles: noBattles() };
+  return { name, w, h, cells: new Array(w * h).fill(fillTile(p)), events: [], battles: noBattles(), song: null };
 }
 
 // Change a map's size, keeping the top-left corner where it is. New space
@@ -85,6 +85,24 @@ export function removeMap(p, i) {
   if (p.titleMap === i) p.titleMap = null;           // the title picture: none
   else if (p.titleMap > i) p.titleMap--;
   return null;
+}
+
+// ---------- songs ----------
+
+// Add an imported song (from readSong). Returns an error message, or null.
+export function addSong(p, song) {
+  p.songs ??= [];
+  if (p.songs.length >= LIMITS.songs) return `A game can have up to ${LIMITS.songs} songs.`;
+  p.songs.push(song);
+  return null;
+}
+
+// Delete a song: maps and slots that played it play nothing; later songs move up.
+export function removeSong(p, i) {
+  p.songs.splice(i, 1);
+  const fix = (k) => (k == null || k === i ? null : k > i ? k - 1 : k);
+  for (const m of p.maps) m.song = fix(m.song);
+  for (const k of Object.keys(p.music ?? {})) p.music[k] = fix(p.music[k]);
 }
 
 // Delete a person or event and keep "move person" steps on that map pointing
@@ -317,7 +335,10 @@ export function normalize(p) {
   p.afterLosing ??= "gold";                           // v12: saves
   p.titleMap ??= null;                                // v13: title picture (a map)
   p.titleName ??= true;
-  p.version = 13;
+  p.songs ??= [];                                     // v14: music
+  p.music ??= {};
+  for (const m of p.maps) m.song ??= null;
+  p.version = 14;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

@@ -140,6 +140,7 @@ ptr:       .res 2
 src:       .res 2
 rp:        .res 2       ; pointer into the row ring
 nmi_ready: .res 1
+ppu_dark:  .res 1       ; 1 while the screen is off (see ppu_off)
 mask_val:  .res 1
 map_mask:  .res 1
 frame:     .res 1
@@ -344,6 +345,7 @@ RESET:
   bne @oam
 
   jsr mmc1_init
+  jsr music_init
   lda #$70              ; cartridge work RAM ($7000-$77FF) starts clear
   sta ptr+1             ; (the saves above it are kept)
   lda #0
@@ -410,6 +412,8 @@ RESET:
   sta bt_buf,x
   dex
   bpl :-
+  ldx #SL_TITLE
+  jsr music_slot
   lda #CODE_BANK
   jsr bankswitch
   jsr title14           ; A = 1 if a log was loaded
@@ -473,6 +477,9 @@ NMI:
   tya
   pha
 
+  lda ppu_dark          ; screen off: the main code may be writing to the
+  bne @music            ; PPU, so leave it alone; just the music
+
   lda #0
   sta OAMADDR
   lda #>oam
@@ -499,6 +506,8 @@ NMI:
   sta PPUSCROLL
   lda nsc_y
   sta PPUSCROLL
+@music:
+  jsr music_nmi
   inc frame
 
   pla
@@ -517,12 +526,15 @@ wait_frame:
   bne @w
   rts
 
-; rendering + NMI off, safe to write VRAM directly afterwards
+; rendering off, safe to write VRAM directly afterwards. The NMI stays on
+; for the music but doesn't touch the PPU (ppu_dark).
 ppu_off:
   lda #0
   sta mask_val
   jsr wait_frame
-  lda #(CTRL_VAL & $7F)
+  lda #1
+  sta ppu_dark
+  lda #CTRL_VAL         ; +1 per byte
   sta PPUCTRL
   rts
 
@@ -536,6 +548,8 @@ ppu_on:
   sta PPUCTRL
   lda map_mask
   sta mask_val
+  lda #0
+  sta ppu_dark
   jmp wait_frame
 
 ; ---------------------------------------------------------------------
@@ -589,9 +603,17 @@ mmc1_chr1:
   sta $C000
   rts
 
-; A = bank to map at $8000
+; A = bank to map at $8000. bs_busy tells the NMI (which maps the music
+; bank in and back out) not to touch the mapper halfway through.
 bankswitch:
+  inc bs_busy
   sta cur_bank
+  jsr mmc1_prg
+  dec bs_busy
+  rts
+
+; A = bank, written straight to the mapper (cur_bank isn't changed)
+mmc1_prg:
   sta $E000
   lsr
   sta $E000
@@ -844,6 +866,7 @@ load_map:
   jsr load_looks
   jsr party_place
   jsr zone_load         ; this map's random battles (switches banks)
+  jsr map_music         ; and its song
   lda map_bank
   jsr bankswitch
 
@@ -3747,6 +3770,7 @@ CODE_BANK = 14          ; the second engine bank (menus), see items.asm
 .include "battle.asm"
 .include "items.asm"
 .include "saves.asm"
+.include "music.asm"
 
 .segment "CODE2"
 code2_end:

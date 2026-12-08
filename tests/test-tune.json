@@ -1,0 +1,400 @@
+{
+ "format": "nestracker-v2",
+ "name": "test tune",
+ "bpm": 150,
+ "patterns": [
+  {
+   "p1": [
+    {
+     "n": 63,
+     "len": 1
+    },
+    null,
+    null,
+    {
+     "n": 60,
+     "len": 2
+    },
+    null,
+    {
+     "n": 62,
+     "len": 1
+    },
+    null,
+    {
+     "n": 59,
+     "len": 1
+    },
+    null,
+    {
+     "n": 64,
+     "len": 1
+    },
+    null,
+    {
+     "n": 65,
+     "len": 1
+    },
+    null,
+    {
+     "n": 58,
+     "len": 2
+    },
+    null,
+    {
+     "n": 57,
+     "len": 1
+    }
+   ],
+   "p2": [
+    {
+     "n": 62,
+     "len": 2
+    },
+    null,
+    {
+     "n": 57,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 58,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 67,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 65,
+     "len": 1
+    },
+    null,
+    {
+     "n": 64,
+     "len": 2
+    },
+    null,
+    null
+   ],
+   "tri": [
+    {
+     "n": 49,
+     "len": 1
+    },
+    null,
+    null,
+    {
+     "n": 54,
+     "len": 2
+    },
+    null,
+    {
+     "n": 46,
+     "len": 2
+    },
+    null,
+    {
+     "n": 50,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 54,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 51,
+     "len": 2
+    },
+    null,
+    null
+   ],
+   "noise": [
+    {
+     "n": 6,
+     "len": 1
+    },
+    null,
+    {
+     "n": 3,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 4,
+     "len": 1
+    },
+    null,
+    null,
+    {
+     "n": 10,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 10,
+     "len": 1
+    },
+    null,
+    null,
+    {
+     "n": 4,
+     "len": 1
+    },
+    null
+   ]
+  },
+  {
+   "p1": [
+    {
+     "n": 62,
+     "len": 1
+    },
+    null,
+    null,
+    {
+     "n": 58,
+     "len": 1
+    },
+    null,
+    null,
+    {
+     "n": 60,
+     "len": 2
+    },
+    null,
+    {
+     "n": 67,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 61,
+     "len": 2
+    },
+    null,
+    {
+     "n": 65,
+     "len": 1
+    },
+    null,
+    {
+     "n": 68,
+     "len": 1
+    }
+   ],
+   "p2": [
+    {
+     "n": 68,
+     "len": 1
+    },
+    null,
+    {
+     "n": 59,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 64,
+     "len": 2
+    },
+    null,
+    {
+     "n": 65,
+     "len": 2
+    },
+    null,
+    {
+     "n": 62,
+     "len": 2
+    },
+    null,
+    {
+     "n": 60,
+     "len": 1
+    },
+    null,
+    {
+     "n": 57,
+     "len": 1
+    },
+    null,
+    {
+     "n": 65,
+     "len": 2
+    }
+   ],
+   "tri": [
+    {
+     "n": 48,
+     "len": 2
+    },
+    null,
+    {
+     "n": 53,
+     "len": 2
+    },
+    null,
+    {
+     "n": 55,
+     "len": 1
+    },
+    null,
+    null,
+    {
+     "n": 52,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 55,
+     "len": 1
+    },
+    null,
+    {
+     "n": 56,
+     "len": 1
+    },
+    null,
+    {
+     "n": 55,
+     "len": 2
+    },
+    null
+   ],
+   "noise": [
+    {
+     "n": 3,
+     "len": 1
+    },
+    null,
+    null,
+    {
+     "n": 5,
+     "len": 1
+    },
+    null,
+    {
+     "n": 10,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 8,
+     "len": 2
+    },
+    null,
+    null,
+    {
+     "n": 10,
+     "len": 1
+    },
+    null,
+    {
+     "n": 7,
+     "len": 1
+    },
+    null,
+    {
+     "n": 5,
+     "len": 2
+    }
+   ]
+  }
+ ],
+ "order": [
+  0,
+  1
+ ],
+ "chans": {
+  "p1": {
+   "duty": 2,
+   "vol": 12,
+   "shape": "pluck",
+   "env": [
+    15,
+    11,
+    8,
+    6,
+    4,
+    3,
+    2,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "p2": {
+   "duty": 1,
+   "vol": 10,
+   "shape": "soft",
+   "env": [
+    5,
+    7,
+    8,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9
+   ]
+  },
+  "tri": {},
+  "noise": {
+   "vol": 8,
+   "shape": "crisp",
+   "env": [
+    15,
+    10,
+    6,
+    3,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "oct": {
+  "p1": 4,
+  "p2": 4,
+  "tri": 3
+ }
+}

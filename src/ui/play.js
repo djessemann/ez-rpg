@@ -1,6 +1,7 @@
 // Play tab: builds the ROM and runs it in an NES emulator right on the page.
 // Test tools change the running game's memory (see core/debug.js).
-import { h, split } from "./dom.js";
+import { h, split, seg } from "./dom.js";
+import { push, clear, soundRate, soundOn, setSoundOn } from "./sound.js";
 import { buildRom, LIMITS } from "../core/export.js";
 import { parseLabels, maxStats } from "../core/debug.js";
 import { NES, Controller } from "../../vendor/jsnes/index.js";
@@ -46,6 +47,17 @@ export function stopPlay() {
   window.removeEventListener("keydown", running.kd);
   window.removeEventListener("keyup", running.ku);
   running = null;
+  clear();
+}
+
+// the emulator's sound: jsnes hands over one sample at a time as it runs
+// frames; they're sent to the sound output in a block after each batch
+function emuSound() {
+  let buf = new Float32Array(4096), n = 0;
+  return {
+    add(l, r) { if (n < buf.length) buf[n++] = (l + r) * 0.5; },
+    send() { if (n) { push(buf.slice(0, n)); n = 0; } },
+  };
 }
 
 const KEYS = {
@@ -74,6 +86,8 @@ export function renderPlayTab(root, app) {
         localStorage.removeItem(SAVES_KEY);
         app.render();
       } }, "erase saves")),
+    h("div", { class: "row", style: "margin-top:10px" }, h("span", { class: "hint" }, "sound"),
+      seg([[true, "on"], [false, "off"]], soundOn(), (on) => { setSoundOn(on); app.render(); })),
     h("p", { class: "hint" }, "Keyboard: arrows to walk, X = A (talk, next), Z = B, Enter = start (menu)."),
     h("h2", {}, "test tools"),
     h("div", { class: "row" },
@@ -109,10 +123,14 @@ function start(canvas, rom) {
   const ctx = canvas.getContext("2d");
   const img = ctx.createImageData(256, 240);
   const buf32 = new Uint32Array(img.data.buffer);
+  const snd = soundOn() ? emuSound() : null;
   const nes = new NES({
     onFrame: (fb) => { for (let i = 0; i < 256 * 240; i++) buf32[i] = 0xff000000 | fb[i]; },
-    onAudioSample: () => {},
+    onAudioSample: snd ? (l, r) => snd.add(l, r) : () => {},
+    emulateSound: !!snd,
+    sampleRate: soundRate(),
   });
+  clear();
   let s = "";
   for (const b of rom) s += String.fromCharCode(b);
   nes.loadROM(s);
@@ -127,6 +145,7 @@ function start(canvas, rom) {
     run.last = now;
     let n = 0;
     while (run.acc >= 1000 / 60 && n < 4) { nes.frame(); run.acc -= 1000 / 60; n++; }
+    snd?.send();
     if ((run.n += n) >= 30) { run.n = 0; keepSaves(run); }
     if (n) ctx.putImageData(img, 0, 0);
     run.raf = requestAnimationFrame(tick);

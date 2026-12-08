@@ -7,7 +7,7 @@ from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp")
-BASE = "http://ez-rpg.test/"
+BASE = "https://ez-rpg.test/"
 
 async def serve(route):
     path = ROOT / route.request.url[len(BASE):].split("?")[0]
@@ -239,6 +239,29 @@ async def main():
         assert await pg.locator("text=Worn by: hero, soldier.").count() >= 1, "gear says who wears it"
         await pg.screenshot(path=str(OUT / "ui_items.png"), full_page=True)
         print("items tab ok")
+
+        # music tab: import a nes-tracker song, play it on the title screen
+        # and the village, then check the map tab and the play tab's sound
+        await pg.click(".tabs button:has-text('music')")
+        async with pg.expect_file_chooser() as fc:
+            await pg.click("button:text-is('+ import song')")
+        await (await fc.value).set_files(str(ROOT / "tests" / "test-tune.json"))
+        await pg.wait_for_selector("input[aria-label='song 1 name']")
+        await pg.select_option("select[aria-label='title screen song']", "0")
+        await pg.select_option("select[aria-label='song for map 1']", "0")
+        await pg.wait_for_timeout(600)
+        got = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.songs.length, p.songs[0].name, p.music.title, p.maps[0].song]; })()")
+        assert got == [1, "test tune", 0, 0], f"music not saved: {got}"
+        assert await pg.locator("text=Plays on: title screen, village.").count() == 1
+        await pg.screenshot(path=str(OUT / "ui_music.png"), full_page=True)
+        await pg.click(".tabs button:has-text('map')")
+        await pg.locator("select.grow").first.select_option("0")
+        assert await pg.input_value("select[aria-label='map song']") == "0", "the map tab shows the village's song"
+        await pg.click(".tabs button:has-text('play')")
+        await pg.wait_for_selector(".seg button.on:text-is('on')")
+        await pg.wait_for_timeout(1500)
+        await pg.click(".tabs button:has-text('music')")
+        print("music tab ok")
         # big map: zoom, and a second finger cancels the stroke and pans
         await pg.click(".tabs button:has-text('map')")
         await pg.click("text=paint")

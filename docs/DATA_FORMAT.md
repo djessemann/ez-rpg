@@ -16,6 +16,8 @@ of them together.
 - The last 32 bytes of every data bank are a copy of the engine's reset stub
   and vectors (from the end of bank 15), so the console boots no matter which
   bank MMC1 maps at power-on.
+- Bank 13 always starts with the **music** (see "Music"); other data
+  can follow it.
 - Bank 15: engine code, fixed at `$C000`.
 - A **far pointer** is 3 bytes: bank, address lo, address hi. Every object
   (a map, a script, a text) sits entirely inside one bank.
@@ -444,6 +446,50 @@ starts; otherwise it starts on the first empty log.
 The playtest keeps `$7800-$797F` in the browser (`localStorage`
 "ez-rpg-saves-v1"); exported ROMs set the iNES battery flag, so emulators
 keep a `.sav` file.
+
+## Music
+
+Songs come from nes-tracker save files and play through nes-tracker's own
+6502 driver, extended (`engine/music.asm`). The note data and envelopes
+are made by nes-tracker's `compileSong()` and note period functions
+(`src/core/apu.js`, copied unchanged), so the sound chip gets exactly the
+writes nes-tracker's NES export makes. `tests/music.test.mjs` checks this
+frame by frame against nes-tracker's driver.
+
+The music bank (13) starts at `$8000`:
+
+| offset | size | what |
+|---|---|---|
+| `$00` | 8 | slot songs ($FF = none): 0 title screen, 1 battle, 2 victory, 3 level up, 4 inn, 5 game over, 6 the end, 7 unused |
+| `$08` | 16 | song addresses, low bytes |
+| `$18` | 16 | song addresses, high bytes |
+| `$28` | 64 | each map's song ($FF = none) |
+
+A song:
+
+| offset | size | what |
+|---|---|---|
+| 0 | 1 | frames per step |
+| 1 | 2 | pulse 1, pulse 2: duty bits `<< 6` \| `$30` |
+| 3 | 1 | bit 0: play once (otherwise it loops) |
+| 4 | 1 | rows (1-255): one per entry in the song's order |
+| 5 | 48 | envelopes, 16 bytes each: pulse 1, pulse 2, noise (volume per frame from note start, already scaled by the channel volume) |
+| 53 | 8 per row | pointers to the row's 16-step blocks: pulse 1, pulse 2, triangle, noise |
+
+Blocks are nes-tracker's step tables cut into patterns: pulse and
+triangle 3 bytes a step (period lo, period hi or `$FF` = nothing new,
+length in steps), noise 2 bytes (period index or `$FF`, length). Blocks
+that are the same are stored once, across all songs.
+
+**Playing.** `music_song` (A = song, `$FF` = silence) asks for a song; the
+NMI starts it next frame, unless it's the one already asked for (so a map
+with the same song keeps it going). `load_map` asks for the map's song;
+power-on asks for the title screen's. The NMI calls `music_nmi` every
+frame: it maps bank 13 in, plays one frame (more if it owes some) and maps
+`cur_bank` back. `bankswitch` raises `bs_busy` while it writes the mapper;
+an NMI that lands then skips the music and plays two frames next time.
+`ppu_off` leaves the NMI on (`ppu_dark`): it then skips the PPU work and
+only plays music, so songs keep going while the screen is dark.
 
 ## Text
 

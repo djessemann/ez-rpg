@@ -1,0 +1,71 @@
+// Music tab: songs imported from nes-tracker save files, and which song
+// plays where (the title screen, each map). No music editing here: songs
+// are made and changed in nes-tracker (see docs/DECISIONS.md, "Music").
+import { h, select, split } from "./dom.js";
+import { LIMITS } from "../core/export.js";
+import { readSong, songLength, SONG_NAME } from "../core/music.js";
+import { addSong, removeSong } from "../core/project.js";
+
+export const songOptions = (p) => [["", "none"], ...(p.songs ?? []).map((s, i) => [i, s.name])];
+const pick = (val) => (val === "" ? null : +val);
+
+// ask for nes-tracker files, then call got(song, fileName) for each
+function chooseFiles(multiple, got) {
+  const input = h("input", { type: "file", accept: ".json,application/json", multiple, style: "display:none" });
+  input.addEventListener("change", async () => {
+    for (const f of input.files) {
+      try { got(readSong(await f.text(), f.name), f.name); }
+      catch (e) { alert(`${f.name}: ${e.message}`); }
+    }
+    input.remove();
+  });
+  document.body.append(input);
+  input.click();
+}
+
+export function renderMusicTab(root, app) {
+  const p = app.project;
+  p.songs ??= []; p.music ??= {};
+  const commit = () => { app.save(); app.render(); };
+  const [stage, side] = split(root, false);
+  const usedBy = (i) => [
+    ...(p.music.title === i ? ["title screen"] : []),
+    ...p.maps.filter((m) => m.song === i).map((m) => m.name),
+  ];
+
+  stage.append(h("h2", { style: "margin-top:0" }, `songs (${p.songs.length} of ${LIMITS.songs})`),
+    ...p.songs.map((s, i) => {
+      const { parts, seconds } = songLength(s);
+      const used = usedBy(i);
+      return h("div", { class: "box", style: "margin-top:8px" },
+        h("div", { class: "row" },
+          h("input", { type: "text", class: "grow", value: s.name, maxlength: SONG_NAME, "aria-label": `song ${i + 1} name`,
+            onChange: (e) => { s.name = e.target.value.trim().slice(0, SONG_NAME) || s.name; commit(); } }),
+          h("button", { class: "btn sm", onClick: () => chooseFiles(false, (n) => {
+            p.songs[i] = { ...n, name: s.name, once: s.once };
+            commit();
+          }) }, "update"),
+          h("button", { class: "btn sm", onClick: () => {
+            if (!confirm(`Delete the song "${s.name}"?` + (used.length ? ` It plays on: ${used.join(", ")}.` : ""))) return;
+            removeSong(p, i);
+            commit();
+          } }, "delete")),
+        h("div", { class: "hint", style: "margin-top:6px" },
+          `${parts} ${parts === 1 ? "part" : "parts"}, ${seconds} seconds, then it starts over. `,
+          used.length ? `Plays on: ${used.join(", ")}.` : "Not used yet."));
+    }),
+    h("div", { class: "row", style: "margin-top:8px" },
+      h("button", { class: "btn sm", onClick: () => chooseFiles(true, (s) => {
+        const err = addSong(p, s);
+        if (err) return alert(err);
+        commit();
+      }) }, "+ import song")),
+    h("p", { class: "hint" }, "Make songs in nes-tracker and save them there (save, then the .json file). Import that file here. To change a song, change it in nes-tracker, save again, and tap update. The game plays it exactly as nes-tracker does."));
+
+  side.append(h("h2", { style: "margin-top:0" }, "where songs play"),
+    h("div", { class: "row" }, h("span", { class: "lbl grow" }, "title screen"),
+      select(songOptions(p), p.music.title ?? "", (val) => { p.music.title = pick(val); commit(); }, { "aria-label": "title screen song" })),
+    ...p.maps.map((m, i) => h("div", { class: "row", style: "margin-top:6px" }, h("span", { class: "lbl grow" }, m.name),
+      select(songOptions(p), m.song ?? "", (val) => { m.song = pick(val); commit(); }, { "aria-label": `song for map ${i + 1}` }))),
+    h("p", { class: "hint" }, "Each map plays its song over and over. Going to another map with the same song keeps it playing; a different song starts from the top. A map with none is quiet. You can also pick a map's song in the map tab."));
+}

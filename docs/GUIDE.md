@@ -25,6 +25,7 @@ The app has seven tabs along the top:
 | **party** | name your 3 heroes, pick their classes, looks and stats |
 | **enemies** | draw enemies and give them stats |
 | **items** | healing items, gear, key items, starting gold and items |
+| **music** | import songs from nes-tracker and pick where each one plays |
 | **play** | play your game right now, on the page |
 | **game** | name your game, export it, save or open project files |
 
@@ -71,6 +72,11 @@ The menu at the top picks which map you're working on.
 - **rename** changes its name. Only you see map names.
 - **delete** removes it. You can't delete the map the game starts on, or a
   map that a door still leads to. Fix those first.
+
+### Map music
+
+**music** under the size picks the song that plays on this map (import
+songs in the music tab first). Same as picking it in the music tab.
 
 ### Map size
 
@@ -332,6 +338,27 @@ is easy to read.
 
 ---
 
+## Music tab
+
+Songs are made in **nes-tracker** (the music app that goes with ez-rpg),
+not here.
+
+1. In nes-tracker, make a song and tap **save**. You get a `.json` file.
+2. Here, tap **+ import song** and pick that file. You can pick several.
+3. Under **where songs play**, pick a song for the **title screen** and
+   for each map.
+
+Each song shows how many parts it has, how long it is and where it plays.
+Rename it in its box. To change a song, change it in nes-tracker, save
+again, then tap **update** on the song here and pick the new file: it
+keeps its name and everywhere it plays. **delete** removes it; maps that
+played it go quiet.
+
+Songs play over and over. Walking to another map with the same song keeps
+it playing without a break; a different song starts from its beginning. A
+map with no song is quiet. The game plays songs exactly as nes-tracker
+does.
+
 ## Play tab
 
 Plays your game in an NES emulator right on the page. It's the same game
@@ -370,7 +397,8 @@ stacked on the leader's spot and spread out as you walk.
 Tap **restart** to start over from the title screen. Saved games stay in
 this browser, so restart works like switching the game off and on, and
 **CONTINUE** brings your save back. **erase saves** empties all 3 logs.
-There's no sound yet.
+**sound** turns the game's sound on or off (tap the screen or a button
+once if you don't hear anything: browsers wait for a tap).
 
 **Test tools** (only in the play tab, never in the exported game):
 
@@ -590,6 +618,7 @@ The NES is small. These are the current limits:
 | steps per page | 32 |
 | steps in one "move person" path | 16 |
 | text | 26 letters per line, 3 lines per box |
+| songs | 16 (about 16KB of music in all; parts used again are free) |
 
 If you hit the 8x8 quarters limit, make tiles share more of the same art,
 like using the same plain grass quarter in several tiles.
