@@ -58,7 +58,7 @@ export const LIMITS = {
 
 export const DIRS = ["down", "up", "left", "right"];
 const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8, wait: 9, fade: 10, move: 11, battle: 12,
-  give: 13, take: 14, gold: 15, shop: 16, inn: 17, save: 18, theend: 19, gameover: 20 };
+  give: 13, take: 14, gold: 15, shop: 16, inn: 17, save: 18, theend: 19, gameover: 20, song: 21, fanfare: 22 };
 const BANKS = 15;
 const CODE_BANK = 14;            // the engine's second bank: menu code, then the item table
 // item kinds -> the byte the engine reads
@@ -734,6 +734,11 @@ function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
       bytes.push(OP.save);
     } else if (c.op === "gameover") {
       bytes.push(OP.gameover);
+    } else if (c.op === "song" || c.op === "fanfare") {
+      const k = c.song ?? null;
+      if (k != null && !p.songs?.[k]) fail(`${where}: "${c.op === "song" ? "play song" : "play fanfare"}" uses a song that doesn't exist.`);
+      if (k == null && c.op === "fanfare") fail(`${where}: "play fanfare" has no song picked.`);
+      bytes.push(OP[c.op], k ?? 0xff);
     } else if (c.op === "theend") {
       const t = blob(`${where} ending`, encodeEnding(c.text ?? ""));
       blobs.push(t);

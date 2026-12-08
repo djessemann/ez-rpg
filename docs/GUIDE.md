@@ -210,6 +210,12 @@ Every person or event has these settings:
     starts a new page), then THE END. Pressing A goes back to the title
     screen. Put it on the last thing the player does, like talking to the
     king after the final boss.
+  - **+ play song**: starts a song (from the music tab), over and over,
+    until the party goes to another map; then that map's song plays.
+    **none (quiet)** stops the music. For a scary moment or a boss.
+  - **+ play fanfare**: plays a song once and waits for it to end before
+    the next step, like a jingle for finding a treasure. Then the song
+    from before starts again.
   - **+ start battle**: the party fights an enemy group (make enemies and
     groups in the enemies tab first). If they win or run away, the next
     steps happen. Set **running away** to **not allowed** for a boss, so
@@ -345,8 +351,15 @@ not here.
 
 1. In nes-tracker, make a song and tap **save**. You get a `.json` file.
 2. Here, tap **+ import song** and pick that file. You can pick several.
-3. Under **where songs play**, pick a song for the **title screen** and
-   for each map.
+3. Under **where songs play**, pick songs for the game's moments, and
+   under **maps**, a song for each map:
+   - **title screen**
+   - **battle**: during fights. None: the map's song keeps playing.
+   - **winning a battle**: plays once when the enemies are beaten.
+   - **level up**: plays once when someone reaches a new level; the
+     message waits for it.
+   - **inn**: plays once while the party sleeps.
+   - **game over** and **the end** (with the ending text).
 
 Tap **play** on a song to hear it (it shows which part is playing), and
 **stop** to stop. It sounds just like nes-tracker. Leaving the music tab
@@ -358,9 +371,10 @@ again, then tap **update** on the song here and pick the new file: it
 keeps its name and everywhere it plays. **delete** removes it; maps that
 played it go quiet.
 
-Songs play over and over. Walking to another map with the same song keeps
-it playing without a break; a different song starts from its beginning. A
-map with no song is quiet. The game plays songs exactly as nes-tracker
+Map songs play over and over. Walking to another map with the same song
+keeps it playing without a break; a different song starts from its
+beginning. A map with no song is quiet. After a battle or a fanfare, the
+map's song starts again from the top. The game plays songs exactly as nes-tracker
 does.
 
 ## Play tab

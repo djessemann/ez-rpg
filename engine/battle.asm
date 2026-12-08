@@ -338,6 +338,8 @@ battle:
 :
   lda #1
   sta bt_on
+  ldx #SL_BATTLE        ; the battle song (none: the map's keeps playing)
+  jsr music_slot_keep
   lda #0
   jsr fade_to
   jsr ppu_off
@@ -1562,6 +1564,10 @@ calc_dmg:
 ; win, lose, end
 
 bt_win:
+  ldx #SL_VICTORY       ; the victory fanfare, then quiet till the map
+  lda mus_slots,x
+  ldx #$FF
+  jsr music_fanfare
   ; the group's XP and gold (4 x 9999 fits in 16 bits)
   lda #0
   sta bt_xpl
@@ -1679,6 +1685,7 @@ bt_end:
   sta cam_ty
   lda bt_save+5
   sta map_mask
+  jsr map_music         ; the map's song again
   jsr load_chr
   lda map_bank
   jsr bankswitch
@@ -1822,6 +1829,11 @@ bt_levelup:
   sta pm_def,x
   ; the news
   jsr bt_status
+  jsr wait_music        ; (the victory fanfare, or an earlier level up)
+  ldx #SL_LEVELUP
+  lda mus_slots,x
+  ldx #$FF
+  jsr music_fanfare
   jsr bb_clear
   ldx lu_k
   jsr bb_name

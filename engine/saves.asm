@@ -81,6 +81,8 @@ blank_screen:
 ; faded out, PPU off: GAME OVER until A or Start, then back to the last
 ; save (lose_save). From losing a battle or the "game over" step.
 game_over:
+  ldx #SL_GAMEOVER
+  jsr music_slot
   jsr blank_screen
   lda #14
   ldy #11
@@ -129,6 +131,8 @@ op_theend:
   sta tx_ptr
   jsr sc_fetch
   sta tx_ptr+1
+  ldx #SL_THEEND
+  jsr music_slot
   jsr close_box
   lda #0
   jsr fade_to

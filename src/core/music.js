@@ -95,7 +95,7 @@ export function musicBank(p, fail) {
   const headers = songs.map((s) => {
     const c = compileSong(s, { mode: "song" });
     const ctrl = (d) => (d << 6) | 0x30;          // duty + constant volume + length halt
-    return [c.framesPerStep, ctrl(c.chans.p1.duty), ctrl(c.chans.p2.duty), s.once ? 1 : 0, s.order.length,
+    return [c.framesPerStep, ctrl(c.chans.p1.duty), ctrl(c.chans.p2.duty), 0, s.order.length,
       ...c.chans.p1.env, ...c.chans.p2.env, ...c.chans.noise.env];
   });
   let at = 0x8000 + T_END + songs.reduce((n, s) => n + H_ORDER + 8 * s.order.length, 0);

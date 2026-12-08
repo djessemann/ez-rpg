@@ -501,6 +501,11 @@ function eventPanel(p, map, v, commit, rerender) {
     add("+ save game", () => ({ op: "save" })),
     add("+ game over", () => ({ op: "gameover" })),
     add("+ the end", () => ({ op: "theend", text: "" })),
+    add("+ play song", () => ({ op: "song", song: p.songs?.length ? 0 : null })),
+    add("+ play fanfare", () => {
+      if (!p.songs?.length) { alert("Import a song in the music tab first."); return null; }
+      return { op: "fanfare", song: 0 };
+    }),
     add("+ start battle", () => {
       if (!p.enemies.length) { alert("Make an enemy in the enemies tab first."); return null; }
       if (!p.groups.length) newGroup(p, [0]);     // the first battle: a group of the first enemy
@@ -583,6 +588,16 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
   if (c.op === "save") {
     return h("div", { class: "cmd" }, head("save game"),
       h("p", { class: "hint" }, `Asks "Save in which log?" and shows the 3 logs. The player picks one, or presses B to skip saving. Either way the next steps run. A saved game comes back with "continue" on the title screen.`));
+  }
+  if (c.op === "song") {
+    return h("div", { class: "cmd" }, head("play song"),
+      h("div", { class: "row" }, select(songOptions(p).map(([v, l]) => [v, v === "" ? "none (quiet)" : l]), c.song ?? "", (val) => { c.song = val === "" ? null : +val; commit(); }, { "aria-label": "song" })),
+      h("p", { class: "hint" }, "Starts this song, over and over, until the party goes to another map (then that map's song plays). None makes it quiet."));
+  }
+  if (c.op === "fanfare") {
+    return h("div", { class: "cmd" }, head("play fanfare"),
+      h("div", { class: "row" }, select(songOptions(p).slice(1), c.song ?? 0, (val) => { c.song = +val; commit(); }, { "aria-label": "fanfare" })),
+      h("p", { class: "hint" }, "Plays the song once and waits for it to end, like a jingle for finding a treasure. Then the song from before starts again."));
   }
   if (c.op === "gameover") {
     return h("div", { class: "cmd" }, head("game over"),

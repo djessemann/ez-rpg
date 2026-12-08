@@ -1470,6 +1470,8 @@ inn14:
   sta gold+1
   stx gold
   jsr close_box
+  ldx #SL_INN           ; the inn's song, then back to the map's
+  jsr fanfare_slot
   lda #0
   jsr fade_to
   jsr heal_all          ; full HP and MP
@@ -1478,6 +1480,7 @@ inn14:
   jsr wait_frame
   dex
   bne :-
+  jsr wait_music
   lda #1
   jsr fade_to
   inc in_ok

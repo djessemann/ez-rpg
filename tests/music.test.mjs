@@ -160,3 +160,101 @@ test("songs: add up to 16, delete keeps maps and slots right; old projects; expo
   assert.deepEqual([old.songs, old.music, old.maps[0].song, old.version], [[], {}, null, 14]);
   assert.equal(blankMap(old, "x").song, null);
 });
+
+// ---- step 3: battles, fanfares, the inn, game over, the end ----
+const row = (e, r, c = 3, n = 26) => String.fromCharCode(...e.nes.ppu.vramMem.slice(0x2000 + r * 32 + c, 0x2000 + r * 32 + c + n)).replace(/[\0\s]+$/, "");
+const box = (e) => [21, 23, 25].map((r) => row(e, r)).join("|");
+const short = (name, parts = 1) => { const d = demoSong(name, name.length * 7, 300); d.order = d.order.slice(0, parts); return imported(d); };
+// songs: 0 village, 1 battle, 2 victory, 3 level up, 4 inn, 5 game over, 6 the end, 7 a fanfare
+function musicP() {
+  const p = clone(STARTER);
+  p.songs = [imported(demoSong("village")), imported(demoSong("battle", 4)), short("victory"), short("level up"),
+    short("inn"), imported(demoSong("game over", 6)), imported(demoSong("the end", 7)), short("chest")];
+  p.music = { battle: 1, victory: 2, levelup: 3, inn: 4, gameover: 5, theend: 6 };
+  p.maps[0].song = 0;
+  p.start = { map: 0, x: 5, y: 11, dir: "down" };          // above the practice-battle soldier
+  return p;
+}
+const play = (p) => { const e = new Emu(buildRom(p, engineBytes()).rom); e.frames(60); return e; };
+
+test("battle song in fights, the victory and level up fanfares, then the map's song", () => {
+  const p = musicP();
+  Object.assign(p.enemies[0], { hp: 1, def: 0, xp: 200 });  // one hit, and a level up
+  const e = play(p);
+  assert.equal(e.ram("mus_cur"), 0);
+  e.press("a", 2, 120); e.press("a", 2, 60);               // "Want to practice?" -> battle
+  assert.equal(e.ram("bt_on"), 1);
+  assert.equal(e.ram("mus_cur"), 1, "the battle song");
+  const seen = new Set();
+  for (let i = 0; i < 200 && e.ram("bt_on"); i++) {
+    e.press("a", 2, 0);
+    for (let f = 0; f < 20; f++) { e.frames(1); if (e.ram("mus_on")) seen.add(`${e.ram("mus_cur")}${e.ram("mus_once") ? " once" : ""}`); }
+  }
+  assert.ok(seen.has("2 once"), "the victory fanfare, once");
+  assert.ok(seen.has("3 once"), "the level up fanfare, once");
+  e.frames(30);
+  assert.equal(e.ram("bt_on"), 0);
+  assert.equal(e.ram("mus_cur"), 0, "the village's song again");
+  assert.equal(e.ram("mus_once"), 0);
+});
+
+test("no battle song: the map's song keeps playing through the fight", () => {
+  const p = musicP();
+  p.music = {};
+  const e = play(p);
+  e.press("a", 2, 120); e.press("a", 2, 60);
+  assert.equal(e.ram("bt_on"), 1);
+  assert.equal(e.ram("mus_cur"), 0);
+});
+
+test("play song, play fanfare (waits, then the song before), the inn", () => {
+  const p = musicP();
+  p.start = { map: 0, x: 8, y: 8, dir: "down" };
+  p.maps[0].events.push({ x: 8, y: 9, pages: [{ trigger: "talk", char: 1, script: [
+    { op: "song", song: 6 }, { op: "text", text: "A new song." }, { op: "fanfare", song: 7 }, { op: "text", text: "After the jingle." },
+    { op: "song", song: null }, { op: "text", text: "Quiet." }, { op: "inn", price: 0 }] }] });
+  const e = play(p);
+  e.press("a", 2, 90);
+  assert.match(box(e), /A new song/);
+  assert.equal(e.ram("mus_cur"), 6);
+  e.press("a", 2, 10);
+  assert.equal(e.ram("mus_cur"), 7, "the fanfare");
+  assert.doesNotMatch(box(e), /After the jingle/, "the next step waits for it");
+  for (let i = 0; i < 600 && e.ram("mus_once"); i++) e.frames(1);
+  e.frames(60);
+  assert.match(box(e), /After the jingle/);
+  assert.equal(e.ram("mus_cur"), 6, "the song from before, again");
+  e.press("a", 2, 60);
+  assert.equal(e.ram("mus_on"), 0, "none: quiet");
+  e.press("a", 2, 60);                                       // -> the inn
+  e.press("a", 2, 30);                                       // yes, stay
+  let inn = false;
+  for (let i = 0; i < 300; i++) { e.frames(1); inn ||= e.ram("mus_cur") === 4 && !!e.ram("mus_once"); }
+  assert.ok(inn, "the inn's song, once");
+  assert.equal(e.ram("mus_on"), 0, "then back to the song before: none");
+});
+
+test("game over and the end have their songs", () => {
+  const p = musicP();
+  p.start = { map: 0, x: 8, y: 8, dir: "down" };
+  p.maps[0].events.push({ x: 8, y: 9, pages: [{ trigger: "talk", char: 1, script: [{ op: "gameover" }] }] });
+  p.maps[0].events.push({ x: 9, y: 8, pages: [{ trigger: "talk", char: 1, script: [{ op: "theend", text: "Bye" }] }] });
+  const e = play(p);
+  e.press("a", 2, 90);
+  assert.equal(e.ram("mus_cur"), 5);
+  const f = play(p);
+  f.press("right", 2, 20); f.press("a", 2, 90);
+  assert.equal(f.ram("mus_cur"), 6);
+});
+
+test("song steps: deleting a song fixes them; a missing song can't export", () => {
+  const p = musicP();
+  p.maps[0].events.push({ x: 8, y: 9, pages: [{ trigger: "talk", char: 1, script: [{ op: "song", song: 6 }, { op: "fanfare", song: 7 }, { op: "song", song: 3 }] }] });
+  const script = p.maps[0].events.at(-1).pages[0].script;
+  removeSong(p, 3);
+  assert.deepEqual(script.map((c) => c.song), [5, 6, null]);
+  assert.equal(p.music.levelup, null);
+  buildRom(p, engineBytes());
+  script[1].song = 30;
+  assert.throws(() => buildRom(p, engineBytes()), /play fanfare.*doesn't exist/);
+});

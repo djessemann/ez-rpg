@@ -6,7 +6,7 @@
 ;   - songs are started by request (music_song) and played from the NMI,
 ;     which maps the music bank in and back out; while the main code is
 ;     switching banks (bs_busy) the NMI skips and catches up next frame
-;   - play-once songs stop at their end
+;   - fanfares: play once, then a "back" song starts (from the top)
 ; Note data, envelopes and register writes are exactly the tracker's, so
 ; a song sounds the same here as in nes-tracker. See docs/DATA_FORMAT.md,
 ; "Music".
@@ -18,12 +18,18 @@ MB_SONG_LO  = $8008     ; 16 song addresses
 MB_SONG_HI  = $8018
 MB_MAPSONG  = $8028     ; each map's song ($FF = none), 64 maps
 SL_TITLE    = 0
+SL_BATTLE   = 1
+SL_VICTORY  = 2
+SL_LEVELUP  = 3
+SL_INN      = 4
+SL_GAMEOVER = 5
+SL_THEEND   = 6
 
 ; song header
 SH_FPS   = 0            ; frames per step
 SH_C1    = 1            ; pulse 1 duty bits | $30
 SH_C2    = 2
-SH_FLAGS = 3            ; bit 0: play once
+SH_FLAGS = 3            ; (unused, 0)
 SH_ROWS  = 4            ; rows in the song (1-255)
 SH_ENV1  = 5            ; 16-byte envelopes: pulse 1, pulse 2, noise
 SH_ENV2  = 21
@@ -43,9 +49,13 @@ bs_busy:     .res 1     ; the main code is switching banks
 mus_owe:     .res 1     ; frames to play at the next chance
 mus_on:      .res 1     ; a song is playing
 mus_cur:     .res 1     ; which ($FF = none)
-mus_want:    .res 1     ; the last one asked for
+mus_want:    .res 1     ; the last one asked for ($FE: a fanfare)
+mus_loop:    .res 1     ; the last song asked for with music_song
 mus_req:     .res 1     ; 1: start mus_next at the next NMI
 mus_next:    .res 1
+mus_nonce:   .res 1     ; ... once (a fanfare) if 1
+mus_nback:   .res 1     ; ... and then this song
+mus_back:    .res 1     ; the playing fanfare's back song
 mus_fps:     .res 1
 mus_c1:      .res 1
 mus_c2:      .res 1
@@ -61,6 +71,10 @@ mus_p1_env:  .res 1     ; envelope index into the header (SH_ENV1-SH_ENV1+15)
 mus_p2_env:  .res 1
 mus_no_env:  .res 1
 
+.segment "BWRAM"
+mus_slots:   .res 8     ; copies of the music bank's slot and map tables
+mus_maps:    .res 64
+
 .segment "CODE"
 
 ; at power-on: the tracker's music_init APU setup, nothing playing
@@ -75,6 +89,7 @@ music_init:
   lda #$FF
   sta mus_cur
   sta mus_want
+  sta mus_loop
   ; fall through
 mus_quiet:
   lda #$30
@@ -85,43 +100,103 @@ mus_quiet:
   sta $4008             ; triangle silent
   rts
 
-; Main code: A = song to play ($FF = silence). Starts at the next NMI,
-; unless it's the one already asked for.
+; Main code: A = song to play over and over ($FF = silence). Starts at
+; the next NMI, unless it's the one already asked for.
 music_song:
+  sta mus_loop
   cmp mus_want
   beq :+
   sta mus_want
   sta mus_next
+  lda #0
+  sta mus_nonce
   lda #1
   sta mus_req
 :
   rts
 
-; Main code (fixed bank only: it switches banks): X = slot -> its song
+; Main code: A = song to play once (a fanfare), X = the song to start
+; after it ($FF = silence). Always starts over.
+music_fanfare:
+  cmp #$FF
+  beq @out
+  sta mus_next
+  stx mus_nback
+  lda #$FE
+  sta mus_want
+  lda #1
+  sta mus_nonce
+  sta mus_req
+@out:
+  rts
+
+; X = slot: its song over and over (none set: silence)
 music_slot:
-  jsr mus_peek
+  lda mus_slots,x
   jmp music_song
 
-; Main code: the current map's song
+; X = slot: its song over and over; none set: the music stays as it is
+music_slot_keep:
+  lda mus_slots,x
+  cmp #$FF
+  bne music_song
+  rts
+
+; X = slot: its fanfare, then back to the song before it (mus_loop)
+fanfare_slot:
+  lda mus_slots,x
+  ldx mus_loop
+  jmp music_fanfare
+
+; the current map's song
 map_music:
-  lda map_id
-  clc
-  adc #<(MB_MAPSONG - $8000)
-  tax
-  jsr mus_peek
+  ldx map_id
+  lda mus_maps,x
   jmp music_song
 
-; X = offset into the music bank's tables -> A; the bank is put back
-mus_peek:
-  lda cur_bank
-  pha
+; script step: play song (A = song, $FF = silence), until the next map
+op_song:
+  jsr sc_fetch
+  jsr music_song
+  jmp run_script
+
+; script step: play fanfare (song): once, waiting for it to end; then the
+; song from before it starts again
+op_fanfare:
+  jsr sc_fetch
+  ldx mus_loop
+  jsr music_fanfare
+  jsr wait_music
+  jmp run_script
+
+; Wait while a fanfare plays (or is about to start)
+wait_music:
+  jsr wait_frame
+  lda mus_req
+  bne wait_music
+  lda mus_on
+  beq :+
+  lda mus_once
+  bne wait_music
+:
+  rts
+
+; at power-on: the slot and map tables -> RAM (any code can read them)
+music_tables:
   lda #MUSIC_BANK
   jsr bankswitch
-  lda $8000,x
-  tax
-  pla
-  jsr bankswitch
-  txa
+  ldx #7
+:
+  lda MB_SLOTS,x
+  sta mus_slots,x
+  dex
+  bpl :-
+  ldx #63
+:
+  lda MB_MAPSONG,x
+  sta mus_maps,x
+  dex
+  bpl :-
   rts
 
 ; From the NMI, every frame (A/X/Y are saved there)
@@ -135,6 +210,10 @@ music_nmi:
   beq @play
   lda #0
   sta mus_req
+  lda mus_nonce
+  sta mus_once
+  lda mus_nback
+  sta mus_back
   lda mus_next
   jsr mus_start
 @play:
@@ -173,10 +252,6 @@ mus_start:
   iny
   lda (mus_hdr),y
   sta mus_c2
-  iny
-  lda (mus_hdr),y
-  and #1
-  sta mus_once
   jsr mus_rewind
   lda #0
   sta mus_p1_rem
@@ -269,9 +344,11 @@ mus_step:
   bne @row
   lda mus_once
   beq @loop
-  lda #0
-  sta mus_on
-  jmp mus_quiet
+  lda #0                ; a fanfare ended: its back song, over and over
+  sta mus_once
+  lda mus_back
+  sta mus_want
+  jmp mus_start
 @loop:
   jsr mus_rewind
 @row:

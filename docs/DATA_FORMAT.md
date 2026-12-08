@@ -206,6 +206,8 @@ block movement; invisible ones don't.
 | `$12` | 1 | save game: "Save in which log?" over the 3 logs (window 36); A saves ("Saved in log 2."), B doesn't. The script goes on either way (see "Saves") |
 | `$13` | 4 | the end: far ptr to the ending text (lines already centered by the exporter). Fades to black, types it on rows 11, 13, 15 (a new page waits for A/B and clears), then THE END (row 14) until A or Start, then the title screen |
 | `$14` | 1 | game over: fades to black, GAME OVER until A or Start, then the last save (as after losing with setting 0), or the title screen |
+| `$15` | 2 | play song: song number (`$FF` = quiet), over and over until the next map |
+| `$16` | 2 | play fanfare: song number. Plays it once, waits for it to end (`wait_music`), then the song asked for before it (`mus_loop`) starts again |
 | `$11` | 3 | inn: price (16-bit). "A night is N gold. Will you stay?" Yes and enough gold: pay, fade out, everyone to full HP and MP (even if down), fade in, go on. No, B, or too little gold ("You need more gold."): the script ends |
 
 Fading darkens every color one brightness row per step (`$x0-$xC` minus
@@ -471,7 +473,7 @@ A song:
 |---|---|---|
 | 0 | 1 | frames per step |
 | 1 | 2 | pulse 1, pulse 2: duty bits `<< 6` \| `$30` |
-| 3 | 1 | bit 0: play once (otherwise it loops) |
+| 3 | 1 | (unused, 0) |
 | 4 | 1 | rows (1-255): one per entry in the song's order |
 | 5 | 48 | envelopes, 16 bytes each: pulse 1, pulse 2, noise (volume per frame from note start, already scaled by the channel volume) |
 | 53 | 8 per row | pointers to the row's 16-step blocks: pulse 1, pulse 2, triangle, noise |
@@ -481,10 +483,22 @@ triangle 3 bytes a step (period lo, period hi or `$FF` = nothing new,
 length in steps), noise 2 bytes (period index or `$FF`, length). Blocks
 that are the same are stored once, across all songs.
 
-**Playing.** `music_song` (A = song, `$FF` = silence) asks for a song; the
-NMI starts it next frame, unless it's the one already asked for (so a map
-with the same song keeps it going). `load_map` asks for the map's song;
-power-on asks for the title screen's. The NMI calls `music_nmi` every
+At power-on `music_tables` copies the slot songs and map songs into
+cartridge RAM (`mus_slots`, `mus_maps`), so code in any bank can read them.
+
+**Playing.** `music_song` (A = song, `$FF` = silence) asks for a song to
+play over and over; the NMI starts it next frame, unless it's the one
+already asked for (so a map with the same song keeps it going).
+`music_fanfare` (A = song, X = the song after it) asks for one to play
+once; at its end the driver starts the "back" song from the top.
+`wait_music` waits while a fanfare plays.
+
+Where songs start: `load_map` (the map's), power-on (title screen),
+`battle` (the battle song; none set: the map's keeps playing), `bt_win`
+(victory fanfare, then quiet), each level up (its fanfare, after waiting
+for the one before), `bt_end` (the map's again), the inn (its fanfare
+while the screen is dark, then back), `game_over` and `op_theend` (their
+songs; none set: quiet). The NMI calls `music_nmi` every
 frame: it maps bank 13 in, plays one frame (more if it owes some) and maps
 `cur_bank` back. `bankswitch` raises `bs_busy` while it writes the mapper;
 an NMI that lands then skips the music and plays two frames next time.

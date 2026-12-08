@@ -249,10 +249,11 @@ async def main():
         await pg.wait_for_selector("input[aria-label='song 1 name']")
         await pg.select_option("select[aria-label='title screen song']", "0")
         await pg.select_option("select[aria-label='song for map 1']", "0")
+        await pg.select_option("select[aria-label='battle song']", "0")
         await pg.wait_for_timeout(600)
-        got = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.songs.length, p.songs[0].name, p.music.title, p.maps[0].song]; })()")
-        assert got == [1, "test tune", 0, 0], f"music not saved: {got}"
-        assert await pg.locator("text=Plays on: title screen, village.").count() == 1
+        got = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.songs.length, p.songs[0].name, p.music.title, p.music.battle, p.maps[0].song]; })()")
+        assert got == [1, "test tune", 0, 0, 0], f"music not saved: {got}"
+        assert await pg.locator("text=Plays on: title screen, battles, village.").count() == 1
         await pg.click("button[aria-label='play test tune']")
         await pg.wait_for_selector("text=playing part")
         await pg.wait_for_timeout(1200)
@@ -317,6 +318,14 @@ async def main():
         await pg.locator("textarea[aria-label='ending text']").scroll_into_view_if_needed()
         await pg.screenshot(path=str(OUT / "ui_end.png"))
         print("shop + inn + save + game over + the end steps ok")
+        await pg.click("button:text-is('+ play song')")
+        await pg.click("button:text-is('+ play fanfare')")
+        await pg.wait_for_timeout(400)
+        sc = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).maps[2].events.at(-1).pages[0].script")
+        assert sc[-2] == {"op": "song", "song": 0} and sc[-1] == {"op": "fanfare", "song": 0}, f"song steps: {sc}"
+        await pg.locator("text=like a jingle").scroll_into_view_if_needed()
+        await pg.screenshot(path=str(OUT / "ui_song_steps.png"))
+        print("play song + play fanfare steps ok")
         await pg.click("button:text-is('paint')")
         width = lambda: pg.evaluate("document.querySelector('canvas.mapcv').getBoundingClientRect().width")
         w0 = await width()

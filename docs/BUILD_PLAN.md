@@ -506,7 +506,7 @@ Steps (Dec 8):
   notes and volumes, frame by frame, as nes-tracker's player.
 - Step 2 (done): listening in the editor: play and stop for each song, using
   nes-tracker's own sound code.
-- Step 3: battle music and fanfares: song slots for battle, victory, level
+- Step 3 (done): battle music and fanfares: song slots for battle, victory, level
   up, the inn, game over and the ending; play-once songs that go back to
   the map's song; **play song** and **play fanfare** steps.
 - Step 4: sound effects: a built-in set (menu, hit, door, stairs, chest

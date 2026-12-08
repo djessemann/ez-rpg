@@ -9,6 +9,7 @@ import { startPreview, stopPreview, previewing, previewPart } from "./preview.js
 
 export const songOptions = (p) => [["", "none"], ...(p.songs ?? []).map((s, i) => [i, s.name])];
 const pick = (val) => (val === "" ? null : +val);
+const SLOT_NAMES = { title: "title screen", battle: "battles", victory: "winning", levelup: "level up", inn: "the inn", gameover: "game over", theend: "the end" };
 
 // ask for nes-tracker files, then call got(song, fileName) for each
 function chooseFiles(multiple, got) {
@@ -30,7 +31,7 @@ export function renderMusicTab(root, app) {
   const commit = () => { app.save(); app.render(); };
   const [stage, side] = split(root, false);
   const usedBy = (i) => [
-    ...(p.music.title === i ? ["title screen"] : []),
+    ...Object.entries(SLOT_NAMES).filter(([k]) => p.music[k] === i).map(([, n]) => n),
     ...p.maps.filter((m) => m.song === i).map((m) => m.name),
   ];
 
@@ -55,7 +56,7 @@ export function renderMusicTab(root, app) {
             onChange: (e) => { s.name = e.target.value.trim().slice(0, SONG_NAME) || s.name; commit(); } }),
           h("button", { class: "btn sm", onClick: () => chooseFiles(false, (n) => {
             if (previewing() === s) stopPreview();
-            p.songs[i] = { ...n, name: s.name, once: s.once };
+            p.songs[i] = { ...n, name: s.name };
             commit();
           }) }, "update"),
           h("button", { class: "btn sm", onClick: () => {
@@ -77,9 +78,19 @@ export function renderMusicTab(root, app) {
       }) }, "+ import song")),
     h("p", { class: "hint" }, "Make songs in nes-tracker and save them there (save, then the .json file). Import that file here. To change a song, change it in nes-tracker, save again, and tap update. Play sounds the same as nes-tracker, and so does the game."));
 
+  const slot = (key, label, hint) => [
+    h("div", { class: "row", style: "margin-top:6px" }, h("span", { class: "lbl grow" }, label),
+      select(songOptions(p), p.music[key] ?? "", (val) => { p.music[key] = pick(val); commit(); }, { "aria-label": `${label} song` })),
+    ...(hint ? [h("div", { class: "hint" }, hint)] : [])];
   side.append(h("h2", { style: "margin-top:0" }, "where songs play"),
-    h("div", { class: "row" }, h("span", { class: "lbl grow" }, "title screen"),
-      select(songOptions(p), p.music.title ?? "", (val) => { p.music.title = pick(val); commit(); }, { "aria-label": "title screen song" })),
+    ...slot("title", "title screen"),
+    ...slot("battle", "battle", "None: the map's song keeps playing."),
+    ...slot("victory", "winning a battle", "Plays once."),
+    ...slot("levelup", "level up", "Plays once; the message waits for it."),
+    ...slot("inn", "inn", "Plays once while the party sleeps."),
+    ...slot("gameover", "game over"),
+    ...slot("theend", "the end", "With the ending text."),
+    h("h2", {}, "maps"),
     ...p.maps.map((m, i) => h("div", { class: "row", style: "margin-top:6px" }, h("span", { class: "lbl grow" }, m.name),
       select(songOptions(p), m.song ?? "", (val) => { m.song = pick(val); commit(); }, { "aria-label": `song for map ${i + 1}` }))),
     h("p", { class: "hint" }, "Each map plays its song over and over. Going to another map with the same song keeps it playing; a different song starts from the top. A map with none is quiet. You can also pick a map's song in the map tab."));

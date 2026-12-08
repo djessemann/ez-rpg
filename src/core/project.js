@@ -102,6 +102,7 @@ export function removeSong(p, i) {
   p.songs.splice(i, 1);
   const fix = (k) => (k == null || k === i ? null : k > i ? k - 1 : k);
   for (const m of p.maps) m.song = fix(m.song);
+  eachCommand(p, (c) => { if (c.op === "song" || c.op === "fanfare") c.song = fix(c.song); });
   for (const k of Object.keys(p.music ?? {})) p.music[k] = fix(p.music[k]);
 }
 

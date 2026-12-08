@@ -110,7 +110,9 @@ OP_INN    = 17
 OP_SAVE   = 18
 OP_THEEND = 19
 OP_GAMEOVER = 20
-OP_COUNT  = 21
+OP_SONG   = 21
+OP_FANFARE = 22
+OP_COUNT  = 23
 PAGE_SIZE = 10          ; switch, value, variable, at least, trigger, slot, script ptr, item
 
 ; text control codes
@@ -359,6 +361,7 @@ RESET:
   ldx ptr+1
   cpx #$78
   bne @wr
+  jsr music_tables      ; (switches banks)
 
 @v2:
   bit PPUSTATUS
@@ -478,7 +481,11 @@ NMI:
   pha
 
   lda ppu_dark          ; screen off: the main code may be writing to the
-  bne @music            ; PPU, so leave it alone; just the music
+  beq :+                ; PPU, so leave it alone; just the music (and let
+  lda #0                ; wait_frame go on)
+  sta nmi_ready
+  beq @music
+:
 
   lda #0
   sta OAMADDR
@@ -3740,6 +3747,7 @@ op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
           .word op_wait-1, op_fade-1, op_move-1, op_battle-1
           .word op_give-1, op_take-1, op_gold-1, op_shop-1, op_inn-1
           .word op_save-1, op_theend-1, op_gameover-1
+          .word op_song-1, op_fanfare-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80
