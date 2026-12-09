@@ -531,6 +531,34 @@ as tabs.
 
 Needs: the nesprite repo attached to the session, to read its tools.
 
+Done when: map tiles, characters and enemy pictures are drawn with
+nesprite's tools, a PNG can be brought in, and the budget meters stop any
+drawing that wouldn't export.
+
+Steps (Dec 9):
+- Step 1: the drawing tools. One pixel editor for map tiles, characters
+  and enemy pictures, rebuilt from nesprite: **pencil**, **eraser**,
+  **fill**, **lasso** (outline pixels, drag to move them), **flip ↔** and
+  **flip ↕**, **clear**, a **grid** on/off, and nesprite's keys (B, E, G,
+  L). Fast strokes leave no gaps. Every tool records undo steps.
+- Step 2: colors and dialogs like nesprite: its NES color picker (a gray
+  column and 12 hues, dark to pale, with no repeated blacks) wherever a
+  color is picked (palettes, enemy colors), and in-app boxes for "are you
+  sure?" and messages instead of the browser's pop-ups, in every tab.
+- Step 3: characters: a moving preview of the walk in all 4 directions
+  (like nesprite's animation preview), frame pictures to pick from, and
+  copy or mirror one frame into another.
+- Step 4: PNG import for a tile, a character frame or an enemy picture.
+  Art drawn bigger than 1 pixel per pixel is shrunk back; each pixel snaps
+  to the nearest color of the palette (or, for an enemy, the 3 NES colors
+  that fit best are picked for it). A preview shows the result before it
+  replaces anything. A tile sheet PNG can also be cut into many tiles at
+  once, skipping repeats.
+- Step 5: live budgets while drawing: map tile pieces (of 128) and enemy
+  picture pieces (of 128) shown next to the canvas and updated after each
+  stroke. A stroke or import that would go over is undone, with a message
+  that says what to reuse. Buttons that would pass a limit are greyed out.
+
 ---
 
 ## Phase 8: Vehicles and polish
