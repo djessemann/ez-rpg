@@ -1,7 +1,8 @@
 // Song previews in the editor: nes-tracker's own Player (src/core/apu.js)
 // makes the samples, a little ahead of the sound output's clock, so a song
 // sounds here exactly as it does in nes-tracker.
-import { Player, compileSong } from "../core/apu.js";
+import { Player, APU, compileSong } from "../core/apu.js";
+import { SFX } from "../core/sfx.js";
 import { push, clear, soundRate, soundClock, wake } from "./sound.js";
 
 const LEAD = 0.1;        // seconds of sound made ahead of time
@@ -46,4 +47,33 @@ export function stopPreview() {
   clearInterval(cur.timer);
   cur = null;
   clear();
+}
+
+// play a built-in sound effect once (stops a song preview): the same
+// frames the game writes, through nes-tracker's APU
+export function playEffect(k, tries = 10) {
+  const e = SFX[k];
+  if (!e) return;
+  stopPreview();
+  const rate = soundRate();                      // (opens the sound output)
+  wake();
+  if (soundClock() <= 0) {                       // sound is still waking up
+    if (tries > 0) setTimeout(() => playEffect(k, tries - 1), 50);
+    return;
+  }
+  const apu = new APU(rate);
+  const per = rate / 60;
+  const out = new Float32Array(Math.ceil(per * (e.frames.length + 6)));
+  let n = 0, hi = -1;
+  e.frames.forEach((f, i) => {
+    if (e.ch === "noise") { apu.noise.pi = f.p; apu.noise.vol = f.v; }
+    else {
+      apu.p2.duty = f.d; apu.p2.vol = f.v;
+      if (f.t >> 8 !== hi) { apu.p2.setNote(f.t); hi = f.t >> 8; } else apu.p2.timer = f.t;
+    }
+    for (const end = Math.round(per * (i + 1)); n < end; n++) out[n] = apu.sample();
+  });
+  apu.silence();
+  for (; n < out.length; n++) out[n] = apu.sample();
+  push(out);
 }

@@ -5,7 +5,8 @@ import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS, mapLooks, zoneBlocks, ZONE_RATES } from "../core/export.js";
 import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel, newZone, noBattles, newChest } from "../core/project.js";
 import { undoButtons } from "./undo.js";
-import { songOptions } from "./music.js";
+import { songOptions, sfxOptions } from "./music.js";
+import { playEffect } from "./preview.js";
 
 export function renderMapTab(root, app) {
   const p = app.project, v = app.view;
@@ -506,6 +507,7 @@ function eventPanel(p, map, v, commit, rerender) {
       if (!p.songs?.length) { alert("Import a song in the music tab first."); return null; }
       return { op: "fanfare", song: 0 };
     }),
+    add("+ play sound effect", () => ({ op: "sfx", sfx: 3 })),
     add("+ start battle", () => {
       if (!p.enemies.length) { alert("Make an enemy in the enemies tab first."); return null; }
       if (!p.groups.length) newGroup(p, [0]);     // the first battle: a group of the first enemy
@@ -598,6 +600,12 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
     return h("div", { class: "cmd" }, head("play fanfare"),
       h("div", { class: "row" }, select(songOptions(p).slice(1), c.song ?? 0, (val) => { c.song = +val; commit(); }, { "aria-label": "fanfare" })),
       h("p", { class: "hint" }, "Plays the song once and waits for it to end, like a jingle for finding a treasure. Then the song from before starts again."));
+  }
+  if (c.op === "sfx") {
+    return h("div", { class: "cmd" }, head("play sound effect"),
+      h("div", { class: "row" }, select(sfxOptions(), c.sfx ?? 0, (val) => { c.sfx = +val; commit(); }, { "aria-label": "sound effect" }),
+        h("button", { class: "btn sm", onClick: () => playEffect(c.sfx ?? 0) }, "play")),
+      h("p", { class: "hint" }, "Plays a short sound and goes straight on to the next step. Hear them all in the music tab."));
   }
   if (c.op === "gameover") {
     return h("div", { class: "cmd" }, head("game over"),

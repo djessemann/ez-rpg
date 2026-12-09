@@ -260,6 +260,9 @@ async def main():
         await pg.screenshot(path=str(OUT / "ui_music_play.png"), full_page=True)
         await pg.click("button[aria-label='stop test tune']")
         await pg.wait_for_selector("button[aria-label='play test tune']")
+        await pg.click("button[aria-label='play sound menu pick']")
+        await pg.click("button[aria-label='play sound hurt']")
+        await pg.wait_for_timeout(300)
         await pg.screenshot(path=str(OUT / "ui_music.png"), full_page=True)
         await pg.click(".tabs button:has-text('map')")
         await pg.locator("select.grow").first.select_option("0")
@@ -297,7 +300,7 @@ async def main():
         await pg.click("button:has-text('+ chest')")
         await pg.wait_for_timeout(400)
         ev = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).maps[2].events.at(-1)")
-        assert len(ev["pages"]) == 2 and ev["pages"][0]["script"][0]["op"] == "give", f"chest not made: {ev}"
+        assert len(ev["pages"]) == 2 and [c["op"] for c in ev["pages"][0]["script"]] == ["sfx", "give", "switch"], f"chest not made: {ev}"
         await pg.screenshot(path=str(OUT / "ui_chest.png"), full_page=True)
         print("chest ok")
         # shop and inn steps on that page
@@ -326,6 +329,14 @@ async def main():
         await pg.locator("text=like a jingle").scroll_into_view_if_needed()
         await pg.screenshot(path=str(OUT / "ui_song_steps.png"))
         print("play song + play fanfare steps ok")
+        await pg.click("button:text-is('+ play sound effect')")
+        await pg.select_option("select[aria-label='sound effect'] >> nth=-1", "4")
+        await pg.wait_for_timeout(400)
+        sc = await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).maps[2].events.at(-1).pages[0].script")
+        assert sc[-1] == {"op": "sfx", "sfx": 4}, f"sound step: {sc}"
+        await pg.locator("text=goes straight on").last.scroll_into_view_if_needed()
+        await pg.screenshot(path=str(OUT / "ui_sfx_step.png"))
+        print("play sound effect step ok")
         await pg.click("button:text-is('paint')")
         width = lambda: pg.evaluate("document.querySelector('canvas.mapcv').getBoundingClientRect().width")
         w0 = await width()

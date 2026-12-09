@@ -64,6 +64,7 @@ const newGame = (e) => {
   for (let i = 0; i < 300 && !(e.ram("mn_n") && !e.ram("fade_lv")); i++) e.frames(1);
   e.frames(2);
   e.press("a", 2, 10);
+  return e.log.length;                       // (the menu's sound has ended)
 };
 // frame where the song starts: the first note started after `from`
 const firstNote = (log, from = 0) => log.findIndex((ws, f) => f >= from && ws.some(([a]) => TRIG.includes(a)));
@@ -74,9 +75,9 @@ test("a song plays exactly as in nes-tracker's own NES driver, frame by frame", 
   p.songs = [imported(doc)];
   p.maps[0].song = 0;
   const e = recorder(buildRom(p, engineBytes()).rom);
-  newGame(e);
+  const go = newGame(e);
   e.frames(900);
-  const f0 = firstNote(e.log);
+  const f0 = firstNote(e.log, go);
   assert.ok(f0 > 0, "the song started");
   const mine = states([], e.log).slice(f0);
   const ref = trackerWrites(doc, mine.length);
@@ -91,14 +92,15 @@ test("the song keeps playing through a door (the screen goes dark), unchanged", 
   const p = clone(STARTER);
   p.songs = [imported(doc)];
   p.maps[0].song = 0; p.maps[1].song = 0;    // the village and the house
+  for (const ev of p.maps[0].events) for (const pg of ev.pages) pg.script = pg.script.filter((c) => c.op !== "sfx");   // (song alone)
   p.start = { map: 0, x: 8, y: 5, dir: "up" };
   const e = recorder(buildRom(p, engineBytes()).rom);
-  newGame(e);
+  const go = newGame(e);
   e.frames(30);
   e.press("up", 2, 120);                     // through the house door
   assert.equal(e.ram("map_id"), 1, "in the house");
   e.frames(300);
-  const f0 = firstNote(e.log);
+  const f0 = firstNote(e.log, go);
   const mine = states([], e.log).slice(f0);
   const ref = trackerWrites(doc, mine.length);
   const theirs = states(ref.init, ref.frames);
@@ -257,4 +259,106 @@ test("song steps: deleting a song fixes them; a missing song can't export", () =
   buildRom(p, engineBytes());
   script[1].song = 30;
   assert.throws(() => buildRom(p, engineBytes()), /play fanfare.*doesn't exist/);
+});
+
+// ---- step 4: sound effects ----
+import { SFX, sfxBytes } from "../src/core/sfx.js";
+const fx = (key) => SFX.findIndex((s) => s.key === key);
+const ctrl = (f) => (f.d << 6) | 0x30 | f.v;
+// every sound chip write, as "addr=value" strings, from now on
+function tap(e) {
+  const ws = [];
+  const write = e.nes.papu.writeReg.bind(e.nes.papu);
+  e.nes.papu.writeReg = (a, v) => { ws.push(`${a.toString(16)}=${v.toString(16)}`); write(a, v); };
+  return ws;
+}
+// the writes `ws` hold, in order (others may come between)
+const hasRun = (ws, want) => { let i = 0; for (const w of ws) if (w === want[i]) i++; return i === want.length; };
+
+test("the music bank holds the sound effects; a sound step needs a real sound", () => {
+  const p = clone(STARTER);
+  const bank = musicBank(p, (m) => { throw new Error(m); });
+  SFX.forEach((s, k) => {
+    const at = bank[0x68 + k] | (bank[0x78 + k] << 8);
+    assert.deepEqual(bank.slice(at - 0x8000, at - 0x8000 + sfxBytes(s).length), sfxBytes(s), s.key);
+  });
+  for (let k = SFX.length; k < 16; k++) assert.equal(bank[0x78 + k], 0, "no effect");
+  assert.ok(SFX.length <= 16);
+  p.maps[0].events.push({ x: 8, y: 9, pages: [{ trigger: "talk", char: 1, script: [{ op: "sfx", sfx: fx("door") }] }] });
+  buildRom(p, engineBytes());
+  p.maps[0].events.at(-1).pages[0].script[0].sfx = 99;
+  assert.throws(() => buildRom(p, engineBytes()), /play sound effect.*doesn't exist/);
+});
+
+test("a sound effect borrows pulse 2, then the song gets it back, unchanged", () => {
+  const doc = demoSong("fx", 5, 120);
+  const p = clone(STARTER);
+  p.songs = [imported(doc)];
+  p.maps[0].song = 0;
+  p.start = { map: 0, x: 8, y: 8, dir: "down" };
+  p.maps[0].events.push({ x: 8, y: 9, pages: [{ trigger: "talk", char: 1, script: [{ op: "sfx", sfx: fx("coin") }] }] });
+  const e = recorder(buildRom(p, engineBytes()).rom);
+  const go = newGame(e);
+  e.frames(60);
+  const mark = e.log.length;
+  e.press("a", 2, 300);
+  const coin = SFX[fx("coin")].frames;
+  const start = e.log.findIndex((ws, f) => f >= mark && ws.some(([a, v]) => a === 0x4004 && v === ctrl(coin[0])));
+  assert.ok(start > 0, "the effect started");
+  for (let i = 0; i < coin.length; i++) {
+    const w = e.log[start + i].filter(([a]) => a === 0x4004 || a === 0x4006).map(([a, v]) => `${a.toString(16)}=${v}`);
+    assert.deepEqual(w, [`4004=${ctrl(coin[i])}`, `4006=${coin[i].t & 255}`], `effect frame ${i}`);
+  }
+  // the other channels never stopped; after the effect, everything is as in nes-tracker
+  const f0 = firstNote(e.log, go);
+  const mine = states([], e.log).slice(f0);
+  const theirs = states(...Object.values(trackerWrites(doc, mine.length)));
+  let after = 0;
+  const regs = (s, skip) => s.split(" | ")[0].split(" ").filter((_, i) => !skip.includes(REGS[i])).join(" ");
+  for (let f = 0; f < mine.length; f++) {
+    const during = f + f0 >= start && f + f0 <= start + coin.length;
+    if (during) assert.equal(regs(mine[f], [0x4004, 0x4006, 0x4007]), regs(theirs[f], [0x4004, 0x4006, 0x4007]), `frame ${f}`);
+    else if (f + f0 > start + coin.length) { assert.equal(regs(mine[f], []), regs(theirs[f], []), `frame ${f} (after)`); after++; }
+  }
+  assert.ok(after > 200);
+});
+
+test("a noise effect borrows the noise channel", () => {
+  const p = clone(STARTER);
+  p.songs = [imported(demoSong())];
+  p.maps[0].song = 0;
+  p.start = { map: 0, x: 8, y: 8, dir: "down" };
+  p.maps[0].events.push({ x: 8, y: 9, pages: [{ trigger: "talk", char: 1, script: [{ op: "sfx", sfx: fx("hit") }] }] });
+  const e = play(p);
+  const ws = tap(e);
+  e.press("a", 2, 40);
+  const hit = SFX[fx("hit")].frames.flatMap((f) => [`400c=${(0x30 | f.v).toString(16)}`, `400e=${f.p.toString(16)}`]);
+  assert.ok(hasRun(ws, hit), "every frame of the effect");
+  assert.equal(e.ram("sfx_on", 1), 0, "it ended");
+});
+
+test("menus, walking into someone, and battles make their sounds", () => {
+  const p = musicP();
+  const tone = (key, i = 0) => `4004=${ctrl(SFX[fx(key)].frames[i]).toString(16)}`;
+  const e = play(p);
+  let ws = tap(e);
+  e.press("start", 2, 30);
+  assert.ok(ws.includes(tone("confirm")), "the menu opens");
+  ws.length = 0;
+  e.press("down", 2, 20);
+  assert.ok(ws.includes(tone("cursor")), "the cursor moves");
+  e.press("b", 2, 30);
+  e.press("b", 2, 30);
+  ws.length = 0;
+  e.hold("down", 50);                                      // the soldier is in the way
+  assert.ok(ws.filter((w) => w === tone("bump")).length >= 2, "bump, again while held");
+  // a fight: the party hits; the enemy hits back
+  const f = play(musicP());
+  ws = tap(f);
+  f.press("a", 2, 120); f.press("a", 2, 60);
+  assert.equal(f.ram("bt_on"), 1);
+  for (let i = 0; i < 60 && f.ram("bt_on"); i++) f.press("a", 2, 20);
+  const noise = (key) => `400e=${SFX[fx(key)].frames[0].p.toString(16)}`;
+  assert.ok(ws.includes(tone("confirm")), "FIGHT picked");
+  assert.ok(ws.includes(noise("hit")) || ws.includes(tone("miss")), "the party's hit");
 });

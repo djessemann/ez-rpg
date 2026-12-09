@@ -112,7 +112,7 @@ OP_THEEND = 19
 OP_GAMEOVER = 20
 OP_SONG   = 21
 OP_FANFARE = 22
-OP_COUNT  = 23
+OP_COUNT  = 24
 PAGE_SIZE = 10          ; switch, value, variable, at least, trigger, slot, script ptr, item
 
 ; text control codes
@@ -2639,6 +2639,8 @@ update_player:
   lda pad_new
   and #$10              ; Start
   beq @dpad
+  lda #SFX_CONFIRM
+  jsr sfx_play
   jmp pause_menu
 @dpad:
   lda pad
@@ -2676,6 +2678,12 @@ update_player:
   sta step
   jmp party_start
 @blocked:
+  lda sfx_on            ; bump, unless the last bump (or another sound)
+  ora sfx_q             ; is still going: holding against a wall repeats it
+  bne :+
+  lda #SFX_BUMP
+  jmp sfx_play
+:
   rts
 ; tmp0, tmp1 = metatile. C clear = can walk there.
 passable:
@@ -3685,9 +3693,13 @@ menu_go:                ; (enter here to keep the cursor where mn_sel is)
   lda #0
   sta mn_sel
 @moved:
+  lda #SFX_CURSOR
+  jsr sfx_play
   jsr mn_on
   jmp @wait
 @pick:
+  lda #SFX_CONFIRM
+  jsr sfx_play
   lda mn_sel
   rts
 @back:
@@ -3747,7 +3759,7 @@ op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
           .word op_wait-1, op_fade-1, op_move-1, op_battle-1
           .word op_give-1, op_take-1, op_gold-1, op_shop-1, op_inn-1
           .word op_save-1, op_theend-1, op_gameover-1
-          .word op_song-1, op_fanfare-1
+          .word op_song-1, op_fanfare-1, op_sfx-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80

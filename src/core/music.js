@@ -5,6 +5,7 @@
 // from nes-tracker's own compileSong() and note periods (apu.js, copied
 // unchanged), laid out for engine/music.asm: see docs/DATA_FORMAT.md, "Music".
 import { compileSong, midiFreq, pulsePeriod, triPeriod } from "./apu.js";
+import { SFX, sfxBytes } from "./sfx.js";
 
 export const MUSIC_BANK = 13;
 export const STEPS = 16;             // steps in a nes-tracker pattern
@@ -13,7 +14,7 @@ export const SONG_NAME = 16;         // letters in a song's name
 // song slots, in the order of the 8 slot bytes at the start of the music bank
 export const SLOTS = ["title", "battle", "victory", "levelup", "inn", "gameover", "theend"];
 const MAPS = 64;                     // map songs table (LIMITS.maps)
-const T_SLOTS = 0, T_LO = 8, T_HI = 24, T_MAPS = 40, T_END = T_MAPS + MAPS;
+const T_SLOTS = 0, T_LO = 8, T_HI = 24, T_MAPS = 40, T_FXLO = T_MAPS + MAPS, T_FXHI = T_FXLO + 16, T_END = T_FXHI + 16;
 const H_ORDER = 53;                  // song header size (see music.asm)
 const CHANS = ["p1", "p2", "tri", "noise"];
 
@@ -91,6 +92,14 @@ export function musicBank(p, fail) {
     if (!songOk(m.song)) fail(`Map "${m.name}" plays a song that doesn't exist. Pick another in the map tab.`);
     if (m.song != null && i < MAPS) out[T_MAPS + i] = m.song;
   });
+  // the built-in sound effects
+  for (const [k, e] of SFX.entries()) {
+    const addr = 0x8000 + out.length;
+    out[T_FXLO + k] = addr & 0xff;
+    out[T_FXHI + k] = addr >> 8;
+    out.push(...sfxBytes(e));
+  }
+  for (let k = SFX.length; k < 16; k++) out[T_FXHI + k] = 0;       // none
   // song headers and rows first, then the 16-step blocks, each kept once
   const headers = songs.map((s) => {
     const c = compileSong(s, { mode: "song" });
@@ -98,7 +107,7 @@ export function musicBank(p, fail) {
     return [c.framesPerStep, ctrl(c.chans.p1.duty), ctrl(c.chans.p2.duty), 0, s.order.length,
       ...c.chans.p1.env, ...c.chans.p2.env, ...c.chans.noise.env];
   });
-  let at = 0x8000 + T_END + songs.reduce((n, s) => n + H_ORDER + 8 * s.order.length, 0);
+  let at = 0x8000 + out.length + songs.reduce((n, s) => n + H_ORDER + 8 * s.order.length, 0);
   const blocks = new Map(), blockBytes = [];
   const blockAt = (bytes) => {
     const key = bytes.join(",");

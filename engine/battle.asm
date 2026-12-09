@@ -412,6 +412,8 @@ battle:
   lda #<s_runs
   ldx #>s_runs
   jsr bb_str
+  lda #SFX_RUN
+  jsr sfx_play
   jsr bt_say
   lda bt_norun
   beq :+
@@ -614,6 +616,8 @@ grid_menu:
   lda pad_new
   and #$80              ; A: this one
   beq :+
+  lda #SFX_CONFIRM
+  jsr sfx_play
   lda bt_sel
   clc
   rts
@@ -644,6 +648,8 @@ grid_menu:
   cmp bt_tn
   bcs @wait
   sta bt_sel
+  lda #SFX_CURSOR
+  jsr sfx_play
   jmp @draw
 
 ; X = menu slot -> t_row, t_col of its cursor
@@ -1044,6 +1050,8 @@ bt_hit_enemy:
   lda #<s_miss
   ldx #>s_miss
   jsr bb_str
+  lda #SFX_MISS
+  jsr sfx_play
   jsr bt_say
   clc
   rts
@@ -1054,6 +1062,8 @@ bt_hit_enemy:
   ldx #>s_takes
   jsr bb_str
   jsr bb_dmg
+  lda #SFX_HIT
+  jsr sfx_play
   jsr bt_say
   ldx bt_tgt
   lda in_hpl,x
@@ -1078,6 +1088,8 @@ bt_hit_enemy:
   lda #<s_defeated
   ldx #>s_defeated
   jsr bb_str
+  lda #SFX_DEFEAT
+  jsr sfx_play
   jsr bt_say
   ldx bt_tgt
   jsr bt_erase
@@ -1186,6 +1198,8 @@ bt_cast:
 
 ; "<caster in bt_buf> casts HEAL!"
 bb_casts:
+  lda #SFX_SPELL
+  jsr sfx_play
   lda #<s_casts
   ldx #>s_casts
   jsr bb_str
@@ -1255,6 +1269,8 @@ bt_heal_m:
 
 ; " recovers N HP." with N in bn_l/bn_h
 bb_recovers:
+  lda #SFX_HEAL
+  jsr sfx_play
   lda #<s_recovers
   ldx #>s_recovers
   jsr bb_str
@@ -1415,6 +1431,8 @@ bt_hurt:
   lda #<s_dodges
   ldx #>s_dodges
   jsr bb_str
+  lda #SFX_MISS
+  jsr sfx_play
   jsr bt_say
   clc
   rts
@@ -1423,6 +1441,8 @@ bt_hurt:
   ldx #>s_takes
   jsr bb_str
   jsr bb_dmg
+  lda #SFX_HURT
+  jsr sfx_play
   jsr bt_say
   ldx bt_tgt
   lda pm_hpl,x

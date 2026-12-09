@@ -208,6 +208,7 @@ block movement; invisible ones don't.
 | `$14` | 1 | game over: fades to black, GAME OVER until A or Start, then the last save (as after losing with setting 0), or the title screen |
 | `$15` | 2 | play song: song number (`$FF` = quiet), over and over until the next map |
 | `$16` | 2 | play fanfare: song number. Plays it once, waits for it to end (`wait_music`), then the song asked for before it (`mus_loop`) starts again |
+| `$17` | 2 | play sound effect: effect number (see "Sound effects"). Doesn't wait |
 | `$11` | 3 | inn: price (16-bit). "A night is N gold. Will you stay?" Yes and enough gold: pay, fade out, everyone to full HP and MP (even if down), fade in, go on. No, B, or too little gold ("You need more gold."): the script ends |
 
 Fading darkens every color one brightness row per step (`$x0-$xC` minus
@@ -466,8 +467,10 @@ The music bank (13) starts at `$8000`:
 | `$08` | 16 | song addresses, low bytes |
 | `$18` | 16 | song addresses, high bytes |
 | `$28` | 64 | each map's song ($FF = none) |
+| `$68` | 16 | sound effect addresses, low bytes |
+| `$78` | 16 | sound effect addresses, high bytes (0 = no such effect) |
 
-A song:
+Then the sound effects, then the songs. A song:
 
 | offset | size | what |
 |---|---|---|
@@ -504,6 +507,41 @@ frame: it maps bank 13 in, plays one frame (more if it owes some) and maps
 an NMI that lands then skips the music and plays two frames next time.
 `ppu_off` leaves the NMI on (`ppu_dark`): it then skips the PPU work and
 only plays music, so songs keep going while the screen is dark.
+
+## Sound effects
+
+A built-in set, made in `src/core/sfx.js` and packed into the music bank
+by the exporter (the engine has no sound data of its own). An effect:
+
+| size | what |
+|---|---|
+| 1 | channel: 0 pulse 2, 1 noise |
+| 3 or 2 per frame | pulse: `$4004` value (duty `<< 6` \| `$30` \| volume), period lo, period hi. Noise: `$400C` value (`$30` \| volume), period index |
+| 1 | 0: the end (a frame never starts with 0, since `$30` is always set) |
+
+Numbers (`SFX_*` in `music.asm`, same order as `SFX` in sfx.js; only ever
+add to the end): 0 menu move, 1 menu pick, 2 bump, 3 door, 4 stairs,
+5 chest, 6 hit, 7 hurt, 8 miss, 9 spell, 10 heal, 11 enemy defeated,
+12 run away, 13 coins.
+
+`sfx_play` (A = effect; keeps X and Y; any bank) queues it in `sfx_q` (two
+places). Each NMI, `sfx_nmi` (before the song's frame) starts queued
+effects and writes one frame of each playing one: an effect has its
+channel (`sfx_on`), and a new one on the same channel replaces it. The
+pulse period hi (`$4007`) is only written when it changes, so slides don't
+click. While an effect has a channel the song still runs but doesn't write
+that channel's registers; it keeps the period it would have written
+(`mus_p2_lo`/`mus_p2_hi`, `mus_no_per`). When the effect ends, those go
+back, and the song's next frame sets the volume: the song carries on as if
+nothing happened (`tests/music.test.mjs` checks this frame by frame).
+
+The engine plays these itself: menu move and menu pick in `menu_go` and
+the battle menus (`grid_menu`), menu pick when Start opens the menu, bump
+when walking is blocked (again once the last bump has ended, so holding
+against a wall repeats it), hit, hurt, miss and enemy defeated in battle
+messages, spell in `bb_casts`, heal in `bb_recovers` and items that heal,
+run away, and coins when buying or selling. Door, stairs and chest only
+play from a **play sound effect** step (new chests start with one).
 
 ## Text
 

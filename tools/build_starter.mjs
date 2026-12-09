@@ -290,7 +290,7 @@ const project = {
       cells: village,
       battles: off(),
       events: [
-        { x: 8, y: 4, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 1, x: 7, y: 7 }] }] },
+        { x: 8, y: 4, pages: [{ trigger: "touch", char: null, script: [{ op: "sfx", sfx: 3 }, { op: "warp", map: 1, x: 7, y: 7 }] }] },
         { x: 8, y: 14, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 2, x: 24, y: 19 }] }] },
         {
           x: 4, y: 6,
@@ -362,8 +362,9 @@ const project = {
               { op: "text", text: "The OLD KEY opens the door!" },
               { op: "take", item: 2 },
               { op: "switch", sw: 4, on: true },
+              { op: "sfx", sfx: 3 },
               { op: "warp", map: 3, x: 7, y: 7 }] },
-            { cond: { sw: 4, on: true }, trigger: "touch", char: null, script: [{ op: "warp", map: 3, x: 7, y: 7 }] },
+            { cond: { sw: 4, on: true }, trigger: "touch", char: null, script: [{ op: "sfx", sfx: 3 }, { op: "warp", map: 3, x: 7, y: 7 }] },
           ],
         },
         {
@@ -382,7 +383,7 @@ const project = {
       cells: house,
       battles: off(),
       events: [
-        { x: 7, y: 8, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 0, x: 8, y: 5 }] }] },
+        { x: 7, y: 8, pages: [{ trigger: "touch", char: null, script: [{ op: "sfx", sfx: 3 }, { op: "warp", map: 0, x: 8, y: 5 }] }] },
         { x: 9, y: 4, pages: [{ trigger: "talk", char: 3, script: [
           { op: "text", text: "Oh, hello! Let me tidy up a bit." },
           { op: "move", who: "self", path: ["left", "left", "right", "right"] },
@@ -391,7 +392,7 @@ const project = {
           // a chest: gives its item once, then stays open
           x: 5, y: 3,
           pages: [
-            { trigger: "talk", char: 6, script: [{ op: "give", item: 1 }, { op: "switch", sw: 3, on: true }] },
+            { trigger: "talk", char: 6, script: [{ op: "sfx", sfx: 5 }, { op: "give", item: 1 }, { op: "switch", sw: 3, on: true }] },
             { cond: { sw: 3, on: true }, trigger: "talk", char: 7, script: [{ op: "text", text: "It's empty." }] },
           ],
         },
@@ -415,7 +416,7 @@ const project = {
           // the chest with the OLD KEY
           x: 5, y: 24,
           pages: [
-            { trigger: "talk", char: 6, script: [{ op: "give", item: 2 }, { op: "switch", sw: 6, on: true }] },
+            { trigger: "talk", char: 6, script: [{ op: "sfx", sfx: 5 }, { op: "give", item: 2 }, { op: "switch", sw: 6, on: true }] },
             { cond: { sw: 6, on: true }, trigger: "talk", char: 7, script: [{ op: "text", text: "It's empty." }] },
           ],
         },
@@ -449,11 +450,11 @@ const project = {
       cells: shed,
       battles: off(),
       events: [
-        { x: 7, y: 8, pages: [{ trigger: "touch", char: null, script: [{ op: "warp", map: 0, x: 12, y: 13 }] }] },
+        { x: 7, y: 8, pages: [{ trigger: "touch", char: null, script: [{ op: "sfx", sfx: 3 }, { op: "warp", map: 0, x: 12, y: 13 }] }] },
         {
           x: 8, y: 5,
           pages: [
-            { trigger: "talk", char: 6, script: [{ op: "give", item: 8 }, { op: "switch", sw: 5, on: true }] },
+            { trigger: "talk", char: 6, script: [{ op: "sfx", sfx: 5 }, { op: "give", item: 8 }, { op: "switch", sw: 5, on: true }] },
             { cond: { sw: 5, on: true }, trigger: "talk", char: 7, script: [{ op: "text", text: "It's empty." }] },
           ],
         },

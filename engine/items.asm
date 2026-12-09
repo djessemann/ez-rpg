@@ -851,6 +851,8 @@ use_heal:
   lda tmp2
 :
   jsr heal
+  lda #SFX_HEAL
+  jsr sfx_play
   ldx mu_to
   jsr bb_name
   lda #<s_recovers
@@ -1274,6 +1276,8 @@ buy:
   lda gold+1
   sbc it_rec+3
   sta gold+1
+  lda #SFX_COIN
+  jsr sfx_play
   jsr gold_show
   jsr bb_clear          ; "BRUNO gets CLUB."
   ldx mu_who
@@ -1426,6 +1430,8 @@ sell:
   sta gold
   sta gold+1
 :
+  lda #SFX_COIN
+  jsr sfx_play
   jsr gold_show
   jmp @list
 
@@ -1679,6 +1685,8 @@ spell_menu:
 :
   dec mu_to
   bpl :--
+  lda #SFX_HEAL
+  jsr sfx_play
   lda #<s_allrec
   ldx #>s_allrec
   jsr bb_str

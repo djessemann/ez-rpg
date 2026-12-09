@@ -52,8 +52,10 @@ when the editor changes.
   bank. `src/core/apu.js` is nes-tracker's sound core, copied unchanged
   (don't edit it here). `tests/tracker/` holds nes-tracker's NES export, the
   reference the engine's music is tested against.
+- `src/core/sfx.js` — the built-in sound effects (order must match the
+  `SFX_*` numbers in `engine/music.asm`; only add to the end).
 - `src/ui/sound.js` — the editor's sound output (playtest, previews).
-  `src/ui/preview.js` plays songs in the music tab with nes-tracker's Player.
+  `src/ui/preview.js` plays songs (nes-tracker's Player) and sound effects.
 - `src/app.js` — shell: state, autosave, tabs, undo keys.
 - `src/core/history.js` — undo/redo for drawing only (map paint, pixel art).
 - `src/ui/map.js`, `art.js`, `party.js`, `enemies.js`, `items.js`,

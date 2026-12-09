@@ -7,9 +7,12 @@
 ;     which maps the music bank in and back out; while the main code is
 ;     switching banks (bs_busy) the NMI skips and catches up next frame
 ;   - fanfares: play once, then a "back" song starts (from the top)
+;   - sound effects: a short list of per-frame register values that
+;     borrows pulse 2 or the noise channel; the song keeps going without it
+;     and gets the channel back when the effect ends
 ; Note data, envelopes and register writes are exactly the tracker's, so
 ; a song sounds the same here as in nes-tracker. See docs/DATA_FORMAT.md,
-; "Music".
+; "Music" and "Sound effects".
 ; =====================================================================
 
 MUSIC_BANK  = 13
@@ -17,6 +20,8 @@ MB_SLOTS    = $8000     ; 8 songs for title, battle, ... ($FF = none)
 MB_SONG_LO  = $8008     ; 16 song addresses
 MB_SONG_HI  = $8018
 MB_MAPSONG  = $8028     ; each map's song ($FF = none), 64 maps
+MB_SFX_LO   = $8068     ; 16 sound effect addresses (hi 0 = none)
+MB_SFX_HI   = $8078
 SL_TITLE    = 0
 SL_BATTLE   = 1
 SL_VICTORY  = 2
@@ -24,6 +29,22 @@ SL_LEVELUP  = 3
 SL_INN      = 4
 SL_GAMEOVER = 5
 SL_THEEND   = 6
+
+; built-in sound effects (src/core/sfx.js, in the same order)
+SFX_CURSOR  = 0
+SFX_CONFIRM = 1
+SFX_BUMP    = 2
+SFX_DOOR    = 3
+SFX_STAIRS  = 4
+SFX_CHEST   = 5
+SFX_HIT     = 6
+SFX_HURT    = 7
+SFX_MISS    = 8
+SFX_SPELL   = 9
+SFX_HEAL    = 10
+SFX_DEFEAT  = 11
+SFX_RUN     = 12
+SFX_COIN    = 13
 
 ; song header
 SH_FPS   = 0            ; frames per step
@@ -43,6 +64,7 @@ mus_p1_ptr:  .res 2     ; this row's blocks (in this order: copied as 8 bytes)
 mus_p2_ptr:  .res 2
 mus_tri_ptr: .res 2
 mus_no_ptr:  .res 2
+sfx_ptr:     .res 2
 
 .segment "BSS"
 bs_busy:     .res 1     ; the main code is switching banks
@@ -70,6 +92,14 @@ mus_no_rem:  .res 1
 mus_p1_env:  .res 1     ; envelope index into the header (SH_ENV1-SH_ENV1+15)
 mus_p2_env:  .res 1
 mus_no_env:  .res 1
+mus_p2_lo:   .res 1     ; the song's pulse 2 period and noise period, put
+mus_p2_hi:   .res 1     ; back when an effect lets go of the channel
+mus_no_per:  .res 1
+sfx_q:       .res 2     ; effects asked for: effect + 1 (0 = none)
+sfx_on:      .res 2     ; an effect has pulse 2 / the noise channel
+sfx_lo:      .res 2     ; ... its next frame
+sfx_hi:      .res 2
+sfx_ph:      .res 1     ; pulse 2 period hi the effect last wrote
 
 .segment "BWRAM"
 mus_slots:   .res 8     ; copies of the music bank's slot and map tables
@@ -94,8 +124,14 @@ music_init:
 mus_quiet:
   lda #$30
   sta $4000             ; silent, constant volume, length halt
+  ldx sfx_on            ; (not a channel an effect has)
+  bne :+
   sta $4004
+:
+  ldx sfx_on+1
+  bne :+
   sta $400c
+:
   lda #$80
   sta $4008             ; triangle silent
   rts
@@ -160,6 +196,27 @@ op_song:
   jsr music_song
   jmp run_script
 
+; Any code, any bank: A = sound effect, starting at the next NMI. Keeps X, Y.
+sfx_play:
+  clc
+  adc #1
+  pha
+  lda sfx_q
+  bne :+
+  pla
+  sta sfx_q
+  rts
+:
+  pla
+  sta sfx_q+1
+  rts
+
+; script step: play sound effect
+op_sfx:
+  jsr sc_fetch
+  jsr sfx_play
+  jmp run_script
+
 ; script step: play fanfare (song): once, waiting for it to end; then the
 ; song from before it starts again
 op_fanfare:
@@ -217,16 +274,126 @@ music_nmi:
   lda mus_next
   jsr mus_start
 @play:
+  jsr sfx_nmi
+@more:
   lda mus_on
   beq @done
   jsr music_play
   dec mus_owe
-  bne @play
+  bne @more
 @done:
   lda #0
   sta mus_owe
   lda cur_bank
   jmp mmc1_prg
+@out:
+  rts
+
+; From music_nmi (music bank in): start effects asked for, then play a
+; frame of each. A pulse 2 effect ending puts the song's note back.
+sfx_nmi:
+  ldx #0
+@q:
+  lda sfx_q,x
+  beq @nq
+  tay
+  lda #0
+  sta sfx_q,x
+  dey
+  lda MB_SFX_HI,y
+  beq @nq               ; no such effect
+  sta sfx_ptr+1
+  lda MB_SFX_LO,y
+  sta sfx_ptr
+  ldy #0
+  lda (sfx_ptr),y       ; its channel: 0 pulse 2, 1 noise
+  tay
+  lda sfx_ptr
+  clc
+  adc #1
+  sta sfx_lo,y
+  lda sfx_ptr+1
+  adc #0
+  sta sfx_hi,y
+  lda #1
+  sta sfx_on,y
+  cpy #0
+  bne @nld
+  lda #$FF
+  sta sfx_ph            ; pulse: write the period hi on its first frame
+  bne @nq
+@nld:
+  lda #$f8
+  sta $400f             ; noise: load the length counter (halted)
+@nq:
+  inx
+  cpx #2
+  bne @q
+  ; pulse 2
+  lda sfx_on
+  beq @noise
+  lda sfx_lo
+  sta sfx_ptr
+  lda sfx_hi
+  sta sfx_ptr+1
+  ldy #0
+  lda (sfx_ptr),y
+  beq @p2end
+  sta $4004
+  iny
+  lda (sfx_ptr),y
+  sta $4006
+  iny
+  lda (sfx_ptr),y
+  cmp sfx_ph
+  beq :+
+  sta sfx_ph
+  sta $4007             ; (restarts the wave: only when it changes)
+:
+  lda sfx_lo
+  clc
+  adc #3
+  sta sfx_lo
+  bcc @noise
+  inc sfx_hi
+  bcs @noise
+@p2end:
+  sty sfx_on
+  lda #$30
+  sta $4004             ; quiet, unless the song sounds a note this frame
+  lda mus_p2_rem
+  beq @noise
+  lda mus_p2_hi
+  sta $4007
+  lda mus_p2_lo
+  sta $4006
+@noise:
+  lda sfx_on+1
+  beq @out
+  lda sfx_lo+1
+  sta sfx_ptr
+  lda sfx_hi+1
+  sta sfx_ptr+1
+  ldy #0
+  lda (sfx_ptr),y
+  beq @noend
+  sta $400c
+  iny
+  lda (sfx_ptr),y
+  sta $400e
+  lda sfx_lo+1
+  clc
+  adc #2
+  sta sfx_lo+1
+  bcc @out
+  inc sfx_hi+1
+  rts
+@noend:
+  sty sfx_on+1
+  lda #$30
+  sta $400c
+  lda mus_no_per
+  sta $400e
 @out:
   rts
 
@@ -306,30 +473,43 @@ music_play:
   bcs @p2
   inc mus_p1_env
 @p2:
+  ldx sfx_on            ; (skip writes to a channel an effect has)
   lda mus_p2_rem
   bne @p2on
   lda #$30
+  cpx #0
+  bne @noise
   sta $4004
   jmp @noise
 @p2on:
   ldy mus_p2_env
   lda (mus_hdr),y
   ora mus_c2
+  cpx #0
+  bne :+
   sta $4004
+:
   cpy #SH_ENV2+15
   bcs @noise
   inc mus_p2_env
 @noise:
+  ldx sfx_on+1
   lda mus_no_rem
   bne @noon
   lda #$30
+  cpx #0
+  bne :+
   sta $400c
+:
   rts
 @noon:
   ldy mus_no_env
   lda (mus_hdr),y
   ora #$30
+  cpx #0
+  bne :+
   sta $400c
+:
   cpy #SH_ENVN+15
   bcs @done
   inc mus_no_env
@@ -399,10 +579,18 @@ mus_step:
   lda (mus_p2_ptr),y
   cmp #$ff
   beq @p2rest
+  sta mus_p2_hi
+  ldx sfx_on
+  bne :+
   sta $4007
+:
   ldy #0
   lda (mus_p2_ptr),y
+  sta mus_p2_lo
+  cpx #0
+  bne :+
   sta $4006
+:
   ldy #2
   lda (mus_p2_ptr),y
   sta mus_p2_rem
@@ -459,9 +647,13 @@ mus_step:
   lda (mus_no_ptr),y
   cmp #$ff
   beq @norest
+  sta mus_no_per
+  ldx sfx_on+1
+  bne :+
   sta $400e             ; period index, long mode
   lda #$f8
   sta $400f             ; reload length counter (halted)
+:
   ldy #1
   lda (mus_no_ptr),y
   sta mus_no_rem

@@ -509,7 +509,7 @@ Steps (Dec 8):
 - Step 3 (done): battle music and fanfares: song slots for battle, victory, level
   up, the inn, game over and the ending; play-once songs that go back to
   the map's song; **play song** and **play fanfare** steps.
-- Step 4: sound effects: a built-in set (menu, hit, door, stairs, chest
+- Step 4 (done): sound effects: a built-in set (menu, hit, door, stairs, chest
   and so on) that borrows a channel for a moment; a **play sound effect**
   step.
 - Step 5: preset songs for the sample game (title, village, field,

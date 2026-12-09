@@ -123,8 +123,8 @@ the **art** tab.
   - **+ chest**: gives an item once, then stays open and empty. It's a
     normal event with two pages, and it makes its own switch to remember
     it was opened. Pick the item in its "give item" step, or change it to
-    give gold instead. It uses the characters named "chest" and "open
-    chest" as its looks.
+    give gold instead. It starts with the chest sound. It uses the
+    characters named "chest" and "open chest" as its looks.
 - If something's already there, tap it to edit it.
 
 **battles** — Where enemies attack at random while you walk. Pick one:
@@ -216,6 +216,9 @@ Every person or event has these settings:
   - **+ play fanfare**: plays a song once and waits for it to end before
     the next step, like a jingle for finding a treasure. Then the song
     from before starts again.
+  - **+ play sound effect**: plays one of the built-in sounds (door,
+    stairs, chest and so on) and goes straight on to the next step. Put
+    **door** before a **go to map** into a house. Tap **play** to hear it.
   - **+ start battle**: the party fights an enemy group (make enemies and
     groups in the enemies tab first). If they win or run away, the next
     steps happen. Set **running away** to **not allowed** for a boss, so
@@ -376,6 +379,16 @@ keeps it playing without a break; a different song starts from its
 beginning. A map with no song is quiet. After a battle or a fanfare, the
 map's song starts again from the top. The game plays songs exactly as nes-tracker
 does.
+
+### Sound effects
+
+The music tab lists the game's built-in sound effects. Tap **play** to
+hear one. The game plays most of them by itself: menu move and menu pick
+in menus, bump when walking into a wall or a person, and hit, hurt, miss,
+spell, heal, enemy defeated and run away in battles, coins in shops. Door,
+stairs and chest only play where you add a **play sound effect** step. A
+new chest starts with the chest sound. A sound borrows one part of the
+song for a moment; the song keeps going.
 
 ## Play tab
 

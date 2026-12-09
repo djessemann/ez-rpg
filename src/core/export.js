@@ -9,6 +9,7 @@
 
 import { FONT_HEX } from "./font.js";
 import { musicBank, MUSIC_BANK, SONGS } from "./music.js";
+import { SFX } from "./sfx.js";
 
 export const LIMITS = {
   mapW: 16,           // smallest map: one screen
@@ -58,7 +59,7 @@ export const LIMITS = {
 
 export const DIRS = ["down", "up", "left", "right"];
 const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8, wait: 9, fade: 10, move: 11, battle: 12,
-  give: 13, take: 14, gold: 15, shop: 16, inn: 17, save: 18, theend: 19, gameover: 20, song: 21, fanfare: 22 };
+  give: 13, take: 14, gold: 15, shop: 16, inn: 17, save: 18, theend: 19, gameover: 20, song: 21, fanfare: 22, sfx: 23 };
 const BANKS = 15;
 const CODE_BANK = 14;            // the engine's second bank: menu code, then the item table
 // item kinds -> the byte the engine reads
@@ -739,6 +740,9 @@ function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
       if (k != null && !p.songs?.[k]) fail(`${where}: "${c.op === "song" ? "play song" : "play fanfare"}" uses a song that doesn't exist.`);
       if (k == null && c.op === "fanfare") fail(`${where}: "play fanfare" has no song picked.`);
       bytes.push(OP[c.op], k ?? 0xff);
+    } else if (c.op === "sfx") {
+      if (!Number.isInteger(c.sfx) || !SFX[c.sfx]) fail(`${where}: "play sound effect" uses a sound that doesn't exist.`);
+      bytes.push(OP.sfx, c.sfx);
     } else if (c.op === "theend") {
       const t = blob(`${where} ending`, encodeEnding(c.text ?? ""));
       blobs.push(t);

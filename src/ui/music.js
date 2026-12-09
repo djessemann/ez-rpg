@@ -5,8 +5,10 @@ import { h, select, split } from "./dom.js";
 import { LIMITS } from "../core/export.js";
 import { readSong, songLength, SONG_NAME } from "../core/music.js";
 import { addSong, removeSong } from "../core/project.js";
-import { startPreview, stopPreview, previewing, previewPart } from "./preview.js";
+import { SFX } from "../core/sfx.js";
+import { startPreview, stopPreview, previewing, previewPart, playEffect } from "./preview.js";
 
+export const sfxOptions = () => SFX.map((s, i) => [i, s.name]);
 export const songOptions = (p) => [["", "none"], ...(p.songs ?? []).map((s, i) => [i, s.name])];
 const pick = (val) => (val === "" ? null : +val);
 const SLOT_NAMES = { title: "title screen", battle: "battles", victory: "winning", levelup: "level up", inn: "the inn", gameover: "game over", theend: "the end" };
@@ -76,7 +78,13 @@ export function renderMusicTab(root, app) {
         if (err) return alert(err);
         commit();
       }) }, "+ import song")),
-    h("p", { class: "hint" }, "Make songs in nes-tracker and save them there (save, then the .json file). Import that file here. To change a song, change it in nes-tracker, save again, and tap update. Play sounds the same as nes-tracker, and so does the game."));
+    h("p", { class: "hint" }, "Make songs in nes-tracker and save them there (save, then the .json file). Import that file here. To change a song, change it in nes-tracker, save again, and tap update. Play sounds the same as nes-tracker, and so does the game."),
+    h("h2", {}, "sound effects"),
+    h("p", { class: "hint" }, "Built-in sounds. The game plays some of them by itself. Use any of them with a play sound effect step in a person's or event's steps (a door, stairs, a chest). A sound borrows one part of the song for a moment."),
+    ...SFX.map((e, i) => h("div", { class: "row", style: "margin-top:6px" },
+      h("button", { class: "btn sm", "aria-label": `play sound ${e.name}`, onClick: () => { playEffect(i); app.render(); } }, "play"),
+      h("span", { class: "lbl", style: "min-width:9em" }, e.name),
+      h("span", { class: "hint grow" }, e.auto ? `plays when: ${e.auto}` : "only in steps"))));
 
   const slot = (key, label, hint) => [
     h("div", { class: "row", style: "margin-top:6px" }, h("span", { class: "lbl grow" }, label),

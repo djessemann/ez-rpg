@@ -233,7 +233,7 @@ export function newChest(p, map, x, y) {
   p.switches.push(`${map.name} chest ${x},${y} opened`.slice(0, 32));
   const look = (name) => { const i = p.chars.findIndex((c) => c.name === name); return i > 0 ? i : null; };
   map.events.push({ x, y, pages: [
-    { trigger: "talk", char: look("chest"), script: [{ op: "give", item: 0 }, { op: "switch", sw, on: true }] },
+    { trigger: "talk", char: look("chest"), script: [{ op: "sfx", sfx: 5 }, { op: "give", item: 0 }, { op: "switch", sw, on: true }] },
     { cond: { sw, on: true }, trigger: "talk", char: look("open chest"), script: [{ op: "text", text: "It's empty." }] },
   ] });
   return null;
