@@ -43,7 +43,9 @@ key: it opens; after that, a switch makes it a plain doorway). The
 journal keeper (top right of the village) saves the game. The hermit at the
 north end of the field's east road is the last fight (running away not
 allowed), and beating them plays the ending. The title screen's picture
-is its own map, "title picture". Play it, then open each
+is its own map, "title picture". It has music too: songs for the title
+screen, the village (its house and shed keep the same song), the field,
+battles, winning, leveling up and the inn. Play it, then open each
 person in the map tab to see how they're built. That's the fastest way to
 learn.
 
@@ -373,6 +375,10 @@ Rename it in its box. To change a song, change it in nes-tracker, save
 again, then tap **update** on the song here and pick the new file: it
 keeps its name and everywhere it plays. **delete** removes it; maps that
 played it go quiet.
+
+**save file** saves a song as a nes-tracker file. Use it to change the
+songs that came with the sample game: save the file, open it in
+nes-tracker, change it, save, then tap **update** here and pick it.
 
 Map songs play over and over. Walking to another map with the same song
 keeps it playing without a break; a different song starts from its

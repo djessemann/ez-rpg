@@ -46,3 +46,13 @@ export function split(root, sticky = true) {
   root.append(h("div", { class: "split" }, stage, side));
   return [stage, side];
 }
+
+// save data as a file in the browser
+export function download(data, name, type) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = h("a", { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

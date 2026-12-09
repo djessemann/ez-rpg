@@ -57,6 +57,30 @@ export function readSong(text, fileName = "") {
   };
 }
 
+// A song -> a nes-tracker save file (text), as nes-tracker saves it, so it
+// opens there to be changed. Sound shapes get their nes-tracker names back.
+const SHAPES = {
+  pluck: [15, 11, 8, 6, 4, 3, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0], lead: [12, 15, 14, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13],
+  soft: [5, 7, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9], long: [15, 14, 13, 13, 12, 12, 11, 11, 10, 10, 9, 9, 9, 8, 8, 8],
+  crisp: [15, 10, 6, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], tight: [8, 5, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  boom: [15, 13, 12, 10, 9, 8, 6, 5, 4, 3, 2, 2, 1, 1, 0, 0], wash: [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7],
+};
+const PULSE_NAMES = ["pluck", "lead", "soft", "long"], NOISE_NAMES = ["crisp", "tight", "boom", "wash"];
+const shapeOf = (env, names) => names.find((n) => SHAPES[n].every((v, i) => v === env[i])) ?? "custom";
+export function songFile(s) {
+  const c = s.chans;
+  return JSON.stringify({
+    format: "nestracker-v2", name: s.name, bpm: s.bpm, patterns: s.patterns, order: s.order,
+    chans: {
+      p1: { ...c.p1, shape: shapeOf(c.p1.env, PULSE_NAMES) },
+      p2: { ...c.p2, shape: shapeOf(c.p2.env, PULSE_NAMES) },
+      tri: {},
+      noise: { ...c.noise, shape: shapeOf(c.noise.env, NOISE_NAMES) },
+    },
+    oct: { p1: 4, p2: 4, tri: 3 },
+  }, null, 1);
+}
+
 // How long a song is, for the music tab: parts (patterns in a row) and seconds.
 export function songLength(s) {
   const fps = compileSong(s, { mode: "song" }).framesPerStep;

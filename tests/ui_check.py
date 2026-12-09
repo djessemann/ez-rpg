@@ -2,7 +2,7 @@
 # (no web server), clicks through every tab at landscape iPad size, tries
 # undo, and saves screenshots.
 # Usage: python3 tests/ui_check.py OUTDIR
-import asyncio, mimetypes, pathlib, sys
+import asyncio, json, mimetypes, pathlib, sys
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -246,13 +246,13 @@ async def main():
         async with pg.expect_file_chooser() as fc:
             await pg.click("button:text-is('+ import song')")
         await (await fc.value).set_files(str(ROOT / "tests" / "test-tune.json"))
-        await pg.wait_for_selector("input[aria-label='song 1 name']")
-        await pg.select_option("select[aria-label='title screen song']", "0")
-        await pg.select_option("select[aria-label='song for map 1']", "0")
-        await pg.select_option("select[aria-label='battle song']", "0")
+        await pg.wait_for_selector("input[aria-label='song 8 name']")   # after the sample's 7
+        await pg.select_option("select[aria-label='title screen song']", "7")
+        await pg.select_option("select[aria-label='song for map 1']", "7")
+        await pg.select_option("select[aria-label='battle song']", "7")
         await pg.wait_for_timeout(600)
-        got = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.songs.length, p.songs[0].name, p.music.title, p.music.battle, p.maps[0].song]; })()")
-        assert got == [1, "test tune", 0, 0, 0], f"music not saved: {got}"
+        got = await pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('ez-rpg-v1')); return [p.songs.length, p.songs[7].name, p.music.title, p.music.battle, p.maps[0].song]; })()")
+        assert got == [8, "test tune", 7, 7, 7], f"music not saved: {got}"
         assert await pg.locator("text=Plays on: title screen, battles, village.").count() == 1
         await pg.click("button[aria-label='play test tune']")
         await pg.wait_for_selector("text=playing part")
@@ -260,13 +260,19 @@ async def main():
         await pg.screenshot(path=str(OUT / "ui_music_play.png"), full_page=True)
         await pg.click("button[aria-label='stop test tune']")
         await pg.wait_for_selector("button[aria-label='play test tune']")
+        async with pg.expect_download() as dl:
+            await pg.click("button[aria-label='save village as a nes-tracker file']")
+        d = await dl.value
+        assert d.suggested_filename == "village.json", d.suggested_filename
+        saved = json.loads(open(await d.path()).read())
+        assert saved["format"] == "nestracker-v2" and saved["name"] == "village" and saved["chans"]["p1"]["shape"] == "long", saved["chans"]
         await pg.click("button[aria-label='play sound menu pick']")
         await pg.click("button[aria-label='play sound hurt']")
         await pg.wait_for_timeout(300)
         await pg.screenshot(path=str(OUT / "ui_music.png"), full_page=True)
         await pg.click(".tabs button:has-text('map')")
         await pg.locator("select.grow").first.select_option("0")
-        assert await pg.input_value("select[aria-label='map song']") == "0", "the map tab shows the village's song"
+        assert await pg.input_value("select[aria-label='map song']") == "7", "the map tab shows the village's song"
         await pg.click(".tabs button:has-text('play')")
         await pg.wait_for_selector(".seg button.on:text-is('on')")
         await pg.wait_for_timeout(1500)

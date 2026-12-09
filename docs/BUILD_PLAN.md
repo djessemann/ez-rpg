@@ -465,7 +465,7 @@ Steps (Dec 7):
 
 ---
 
-## Phase 6: Music import
+## Phase 6: Music import (done)
 
 **No music editing in ez-rpg.** You make songs in nes-tracker and import its
 save file as-is. Nothing changes in nes-tracker.
@@ -512,7 +512,7 @@ Steps (Dec 8):
 - Step 4 (done): sound effects: a built-in set (menu, hit, door, stairs, chest
   and so on) that borrows a channel for a moment; a **play sound effect**
   step.
-- Step 5: preset songs for the sample game (title, village, field,
+- Step 5 (done): preset songs for the sample game (title, village, field,
   battle, victory, level up, inn), also kept as nes-tracker files.
 
 ---

@@ -52,6 +52,9 @@ when the editor changes.
   bank. `src/core/apu.js` is nes-tracker's sound core, copied unchanged
   (don't edit it here). `tests/tracker/` holds nes-tracker's NES export, the
   reference the engine's music is tested against.
+- `art/starter/songs/*.json` — the sample game's songs, as nes-tracker save
+  files, made by `node tools/build_songs.mjs` (notes are written there).
+  Rebuild them, then `node tools/build_starter.mjs`.
 - `src/core/sfx.js` — the built-in sound effects (order must match the
   `SFX_*` numbers in `engine/music.asm`; only add to the end).
 - `src/ui/sound.js` — the editor's sound output (playtest, previews).

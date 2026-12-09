@@ -1,19 +1,10 @@
 // Game tab: title, saving and loading, space used, switches, and export.
-import { h, split, seg, select } from "./dom.js";
+import { h, split, seg, select, download } from "./dom.js";
 import { buildRom, LIMITS } from "../core/export.js";
 import { newProject, switchName, counterName, blankMap } from "../core/project.js";
 import { loadEngine } from "./play.js";
 
 const slug = (s) => (s || "game").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game";
-
-function download(data, name, type) {
-  const url = URL.createObjectURL(new Blob([data], { type }));
-  const a = h("a", { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
 
 export function renderGameTab(root, app) {
   const p = app.project;

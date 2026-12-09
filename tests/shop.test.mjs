@@ -145,7 +145,7 @@ test("inn: staying costs gold and brings everyone back to full, even someone dow
   e.press("a", 2, 60);
   assert.match(box(e), /A night is 12 gold\.\|Will you stay\?/);
   press(e, "a");
-  e.frames(150);
+  e.frames(450);                                // (the inn's song plays while they sleep)
   assert.match(box(e), /Good morning!/);
   assert.equal(gold(e), 18);
   assert.deepEqual([0, 1, 2].map((k) => e.ram("pm_hpl", k)), [24, 30, 16]);
@@ -217,7 +217,7 @@ test("sample: the village shop sells 7 things, and the inn costs 6 gold", () => 
   e.frames(30);
   assert.match(box(e), /A night is 6 gold\./);
   press(e, "a");
-  e.frames(150);
+  e.frames(450);                                // (the inn's song plays while they sleep)
   assert.match(flat(e), /Good morning! Safe travels\./);
   assert.equal(gold(e), STARTER.gold - 6);
   assert.equal(e.ram("pm_hpl", 0), 24);

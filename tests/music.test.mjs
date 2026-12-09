@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { Emu, engineBytes } from "./emu.mjs";
 import { trackerWrites } from "./tracker/run.mjs";
 import { buildRom } from "../src/core/export.js";
-import { readSong, musicBank, songLength } from "../src/core/music.js";
+import { readSong, musicBank, songLength, songFile } from "../src/core/music.js";
 import { STARTER } from "../src/core/starter.js";
 import { clone, normalize, addSong, removeSong, blankMap } from "../src/core/project.js";
 
@@ -36,6 +36,13 @@ function demoSong(name = "demo", seed = 3, bpm = 140) {
   };
 }
 const imported = (d) => readSong(JSON.stringify(d));
+// the sample game without its music
+function bare() {
+  const p = clone(STARTER);
+  p.songs = []; p.music = {};
+  for (const m of p.maps) m.song = null;
+  return p;
+}
 
 // the sound chip after each frame: register values, and which notes were
 // (re)started that frame (writing $4003/$4007/$400B/$400F restarts a note)
@@ -71,7 +78,7 @@ const firstNote = (log, from = 0) => log.findIndex((ws, f) => f >= from && ws.so
 
 test("a song plays exactly as in nes-tracker's own NES driver, frame by frame", () => {
   const doc = demoSong();
-  const p = clone(STARTER);
+  const p = bare();
   p.songs = [imported(doc)];
   p.maps[0].song = 0;
   const e = recorder(buildRom(p, engineBytes()).rom);
@@ -89,7 +96,7 @@ test("a song plays exactly as in nes-tracker's own NES driver, frame by frame", 
 
 test("the song keeps playing through a door (the screen goes dark), unchanged", () => {
   const doc = demoSong("walk", 9, 150);
-  const p = clone(STARTER);
+  const p = bare();
   p.songs = [imported(doc)];
   p.maps[0].song = 0; p.maps[1].song = 0;    // the village and the house
   for (const ev of p.maps[0].events) for (const pg of ev.pages) pg.script = pg.script.filter((c) => c.op !== "sfx");   // (song alone)
@@ -108,7 +115,7 @@ test("the song keeps playing through a door (the screen goes dark), unchanged", 
 });
 
 test("each map's song; a map with none is silent; the title screen's song", () => {
-  const p = clone(STARTER);
+  const p = bare();
   p.songs = [imported(demoSong("a", 1)), imported(demoSong("b", 2, 180))];
   p.music = { title: 1 };
   p.maps[0].song = 0;                        // the village; the house has none
@@ -143,7 +150,7 @@ test("reading nes-tracker files: good ones come in clean, bad ones say why", () 
 });
 
 test("songs: add up to 16, delete keeps maps and slots right; old projects; export checks", () => {
-  const p = clone(STARTER);
+  const p = bare();
   for (let k = 0; k < 16; k++) assert.equal(addSong(p, imported(demoSong("s" + k, k + 1))), null);
   assert.match(addSong(p, imported(demoSong())), /up to 16 songs/);
   p.maps[0].song = 3; p.maps[1].song = 5; p.music = { title: 5, battle: 2 };
@@ -156,7 +163,7 @@ test("songs: add up to 16, delete keeps maps and slots right; old projects; expo
   buildRom(p, engineBytes());
   p.maps[2].song = 40;
   assert.throws(() => buildRom(p, engineBytes()), /plays a song that doesn't exist/);
-  const old = clone(STARTER);
+  const old = bare();
   delete old.songs; delete old.music; for (const m of old.maps) delete m.song; old.version = 13;
   normalize(old);
   assert.deepEqual([old.songs, old.music, old.maps[0].song, old.version], [[], {}, null, 14]);
@@ -169,7 +176,7 @@ const box = (e) => [21, 23, 25].map((r) => row(e, r)).join("|");
 const short = (name, parts = 1) => { const d = demoSong(name, name.length * 7, 300); d.order = d.order.slice(0, parts); return imported(d); };
 // songs: 0 village, 1 battle, 2 victory, 3 level up, 4 inn, 5 game over, 6 the end, 7 a fanfare
 function musicP() {
-  const p = clone(STARTER);
+  const p = bare();
   p.songs = [imported(demoSong("village")), imported(demoSong("battle", 4)), short("victory"), short("level up"),
     short("inn"), imported(demoSong("game over", 6)), imported(demoSong("the end", 7)), short("chest")];
   p.music = { battle: 1, victory: 2, levelup: 3, inn: 4, gameover: 5, theend: 6 };
@@ -276,7 +283,7 @@ function tap(e) {
 const hasRun = (ws, want) => { let i = 0; for (const w of ws) if (w === want[i]) i++; return i === want.length; };
 
 test("the music bank holds the sound effects; a sound step needs a real sound", () => {
-  const p = clone(STARTER);
+  const p = bare();
   const bank = musicBank(p, (m) => { throw new Error(m); });
   SFX.forEach((s, k) => {
     const at = bank[0x68 + k] | (bank[0x78 + k] << 8);
@@ -292,7 +299,7 @@ test("the music bank holds the sound effects; a sound step needs a real sound", 
 
 test("a sound effect borrows pulse 2, then the song gets it back, unchanged", () => {
   const doc = demoSong("fx", 5, 120);
-  const p = clone(STARTER);
+  const p = bare();
   p.songs = [imported(doc)];
   p.maps[0].song = 0;
   p.start = { map: 0, x: 8, y: 8, dir: "down" };
@@ -324,7 +331,7 @@ test("a sound effect borrows pulse 2, then the song gets it back, unchanged", ()
 });
 
 test("a noise effect borrows the noise channel", () => {
-  const p = clone(STARTER);
+  const p = bare();
   p.songs = [imported(demoSong())];
   p.maps[0].song = 0;
   p.start = { map: 0, x: 8, y: 8, dir: "down" };
@@ -361,4 +368,44 @@ test("menus, walking into someone, and battles make their sounds", () => {
   const noise = (key) => `400e=${SFX[fx(key)].frames[0].p.toString(16)}`;
   assert.ok(ws.includes(tone("confirm")), "FIGHT picked");
   assert.ok(ws.includes(noise("hit")) || ws.includes(tone("miss")), "the party's hit");
+});
+
+// ---- step 5: the sample game's songs ----
+import { readFileSync } from "node:fs";
+const SAMPLE = ["title", "village", "field", "battle", "victory", "levelup", "inn"];
+const sampleFile = (n) => JSON.parse(readFileSync(new URL(`../art/starter/songs/${n}.json`, import.meta.url), "utf8"));
+
+test("the sample's songs are its nes-tracker files, and each plays as in nes-tracker", () => {
+  assert.equal(STARTER.songs.length, SAMPLE.length);
+  SAMPLE.forEach((n, k) => {
+    const doc = sampleFile(n);
+    assert.equal(doc.format, "nestracker-v2");
+    assert.deepEqual(readSong(JSON.stringify(doc)), STARTER.songs[k], n);
+    const back = JSON.parse(songFile(STARTER.songs[k]));        // "save file" gives the same song back
+    assert.deepEqual(readSong(JSON.stringify(back)), STARTER.songs[k]);
+    assert.deepEqual(["p1", "p2", "noise"].map((c) => back.chans[c].shape), ["p1", "p2", "noise"].map((c) => doc.chans[c].shape));
+    const p = bare();
+    p.songs = [STARTER.songs[k]];
+    p.maps[0].song = 0;
+    const e = recorder(buildRom(p, engineBytes()).rom);
+    const go = newGame(e);
+    e.frames(700);
+    const f0 = firstNote(e.log, go);
+    const mine = states([], e.log).slice(f0);
+    const theirs = states(...Object.values(trackerWrites(doc, mine.length)));
+    for (let f = 0; f < mine.length; f++) assert.equal(mine[f], theirs[f], `${n}, frame ${f}`);
+  });
+});
+
+test("the sample plays its songs: title, village (and its houses), field, battle", () => {
+  const e = new Emu(buildRom(STARTER, engineBytes()).rom, { title: true });
+  e.frames(60);
+  assert.equal(e.ram("mus_cur"), 0, "title");
+  for (let i = 0; i < 300 && !(e.ram("mn_n") && !e.ram("fade_lv")); i++) e.frames(1);
+  e.frames(2);
+  e.press("a", 2, 60);
+  assert.equal(e.ram("map_id"), 0);
+  assert.equal(e.ram("mus_cur"), 1, "village");
+  assert.deepEqual(STARTER.maps.map((m) => m.song), [1, 1, 2, 1, null]);
+  assert.deepEqual(STARTER.music, { title: 0, battle: 3, victory: 4, levelup: 5, inn: 6 });
 });
