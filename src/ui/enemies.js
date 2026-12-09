@@ -95,7 +95,7 @@ export function renderEnemiesTab(root, app) {
   side.append(groupsSection(app, commit), zonesSection(app, commit));
 
   stage.append(
-    pixelEditor({ px: e.px, pal: pal4(e), transparent: false, size: n, color: () => ({ color: v.color, tool: v.pixTool }),
+    pixelEditor({ app, key: `enemy:${v.enemyEdit}`, px: e.px, pal: pal4(e), transparent: false, size: n,
       onChange: (px) => { if (app.record({ list: "enemies", owner: e, obj: e, key: "px", before: e.px, after: px, where: { tab: "enemies" } })) { e.px = px; commit(); } } }),
     colorBar(app, pal4(e), false),
     undoButtons(app),

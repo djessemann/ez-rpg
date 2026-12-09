@@ -92,6 +92,54 @@ async def main():
         assert drawn != before, "tile stroke didn't draw"
         assert await snap("canvas.pixcv") == before, "tile undo didn't restore"
         print("tile undo ok")
+        # the drawing tools: a fast stroke has no gaps; eraser, flip, fill, clear;
+        # the lasso picks pixels up and moves them (each move undoes); keys
+        async def tile1():
+            await pg.wait_for_timeout(400)
+            return await pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).tiles[1].px")
+        drawn0 = await tile1()
+        S = pb["width"] / 16
+        at = lambda x, y: (pb["x"] + (x + .5) * S, pb["y"] + (y + .5) * S)
+        await pg.click("button:text-is('clear')")
+        assert await tile1() == "0" * 256, "clear"
+        await pg.click(".swatch >> nth=3")
+        await pg.mouse.move(*at(0, 0)); await pg.mouse.down(); await pg.mouse.move(*at(15, 15), steps=1); await pg.mouse.up()
+        t = await tile1()
+        assert all(t[i * 17] == "3" for i in range(16)), "a fast stroke left gaps"
+        await pg.click("button:text-is('flip ↔')")
+        t = await tile1()
+        assert t[15] == "3" and t[0] == "0", "flip"
+        await pg.click("button:text-is('flip ↔')")
+        await pg.keyboard.press("e")
+        await pg.mouse.click(*at(5, 5))
+        assert (await tile1())[5 * 17] == "0", "eraser (E key)"
+        await pg.keyboard.press("g")
+        await pg.click(".swatch >> nth=2")
+        await pg.mouse.click(*at(15, 0))
+        t = await tile1()
+        assert t[15] == "2" and t[0] == "3", "fill (G key)"
+        before = await tile1()
+        await pg.keyboard.press("l")
+        await pg.mouse.move(*at(0, 0)); await pg.mouse.down()
+        for x, y in [(3, 0), (3, 3), (0, 3), (0, 0)]:
+            await pg.mouse.move(*at(x, y), steps=4)
+        await pg.mouse.up()
+        assert await tile1() == before, "picking up changes nothing yet"
+        await pg.mouse.move(*at(1, 1)); await pg.mouse.down(); await pg.mouse.move(*at(9, 1), steps=6); await pg.mouse.up()
+        t = await tile1()
+        assert t[0] == "0" and t[8] == "3" and t[16 + 9] == "3", "lasso move"
+        await pg.mouse.move(*at(9, 1)); await pg.mouse.down(); await pg.mouse.move(*at(9, 9), steps=6); await pg.mouse.up()
+        assert (await tile1())[8 * 16 + 8] == "3", "still picked up: moved again"
+        await pg.screenshot(path=str(OUT / "ui_lasso.png"))
+        await pg.click("button:has-text('undo')")
+        await pg.click("button:has-text('undo')")
+        assert await tile1() == before, "undo both lasso moves"
+        await pg.click("button:text-is('pencil')")
+        for _ in range(20):                         # undo the rest: the grass tile is back
+            if await pg.locator("button:has-text('undo')").is_disabled(): break
+            await pg.click("button:has-text('undo')")
+        assert await tile1() == drawn0, "undo all the tool steps"
+        print("drawing tools ok")
         await pg.click("text=characters")
         await pg.wait_for_timeout(300)
         await pg.screenshot(path=str(OUT / "ui_chars.png"), full_page=True)

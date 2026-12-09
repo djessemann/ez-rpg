@@ -147,8 +147,8 @@ they face.
 Made a mistake while drawing? Tap **undo** under the map. **redo** puts it
 back. On a keyboard, Ctrl+Z (Cmd+Z on a Mac) undoes and Shift+Ctrl+Z redoes.
 
-Undo works for drawing only: painting the map and drawing tiles and
-characters. It doesn't undo settings, or adding and deleting things. (Those
+Undo works for drawing only: painting the map and drawing tiles,
+characters and enemies. It doesn't undo settings, or adding and deleting things. (Those
 ask "are you sure?" first.) Undo remembers your last 100 strokes, and jumps
 to where each one happened so you can see what changed.
 
@@ -315,9 +315,26 @@ Each map tile is 16x16 pixels.
   the list. Deleting a tile turns every spot that used it into the first
   tile.
 - Pick its **palette**, and set it to **walkable** or **solid**.
-- Pick a color, then draw with **pencil** or **fill**.
+- Pick a color, then draw (see "Drawing tools" below).
 
-Tap **undo** or **redo** under the drawing to fix a mistake.
+### Drawing tools
+
+Map tiles, characters and enemy pictures all use the same tools, the same
+ones as nesprite. They're under the drawing:
+
+- **pencil** (key B): draws with the color you picked.
+- **eraser** (key E): draws with the first color: see-through on a
+  character, the backdrop on a tile, black on an enemy.
+- **fill** (key G): fills the area you tap.
+- **lasso** (key L): draw a loop around some pixels to pick them up, then
+  drag them somewhere else. They stay picked up, so you can drag them again.
+  Pick another tool when you're done.
+- **flip ↔** and **flip ↕**: mirror the whole drawing.
+- **clear**: wipes the drawing.
+- **grid**: shows or hides the lines between pixels.
+
+Keys 0 to 3 pick a color. Tap **undo** or **redo** under the drawing to fix
+a mistake; every tool can be undone.
 
 The faint lines in the middle split the tile into four 8x8 quarters. When two
 tiles share an identical quarter, the game stores it once. Reusing quarters

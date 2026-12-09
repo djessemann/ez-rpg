@@ -59,7 +59,7 @@ function tilesPanel(stage, side, app) {
     colorBar(app, p.palettes.bg[t.pal], false),
     h("p", { class: "hint" }, "Each tile is 16x16 and uses one palette. The four 8x8 quarters (marked by the center lines) are shared between tiles when they match, which saves space.")));
   stage.append(
-    pixelEditor({ px: t.px, pal: p.palettes.bg[t.pal], transparent: false, color: () => ({ color: v.color, tool: v.pixTool }),
+    pixelEditor({ app, key: `tile:${v.tileEdit}`, px: t.px, pal: p.palettes.bg[t.pal], transparent: false,
       onChange: (px) => { if (app.record({ list: "tiles", owner: t, obj: t, key: "px", before: t.px, after: px, where: { tab: "art" } })) { t.px = px; commit(); } } }),
     undoButtons(app));
 }
@@ -134,7 +134,7 @@ function charsPanel(stage, side, app) {
       } }, `mirror into ${v.dir === "left" ? "right" : "left"}`)),
     h("p", { class: "hint" }, "Characters are 16x16 with 3 colors plus transparent. Each direction has two steps that alternate as they walk. Tip: for down and up, \"mirror into step 2\" makes a walk cycle from one drawing.")));
   stage.append(
-    pixelEditor({ px: frames[v.frame], pal, transparent: true, color: () => ({ color: v.color, tool: v.pixTool }),
+    pixelEditor({ app, key: `char:${v.charEdit}:${v.dir}:${v.frame}`, px: frames[v.frame], pal, transparent: true,
       onChange: (px) => setFrames(v.dir, withFrame(v.frame, px), v.frame) }),
     undoButtons(app));
 }

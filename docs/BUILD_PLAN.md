@@ -536,7 +536,7 @@ nesprite's tools, a PNG can be brought in, and the budget meters stop any
 drawing that wouldn't export.
 
 Steps (Dec 9):
-- Step 1: the drawing tools. One pixel editor for map tiles, characters
+- Step 1 (done): the drawing tools. One pixel editor for map tiles, characters
   and enemy pictures, rebuilt from nesprite: **pencil**, **eraser**,
   **fill**, **lasso** (outline pixels, drag to move them), **flip ↔** and
   **flip ↕**, **clear**, a **grid** on/off, and nesprite's keys (B, E, G,
