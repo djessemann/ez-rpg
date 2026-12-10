@@ -1,7 +1,7 @@
 // Music tab: songs imported from nes-tracker save files, and which song
 // plays where (the title screen, each map). No music editing here: songs
 // are made and changed in nes-tracker (see docs/DECISIONS.md, "Music").
-import { h, select, split, download } from "./dom.js";
+import { h, select, split, download, alertBox, confirmBox } from "./dom.js";
 import { LIMITS } from "../core/export.js";
 import { readSong, songLength, songFile, SONG_NAME } from "../core/music.js";
 import { addSong, removeSong } from "../core/project.js";
@@ -19,7 +19,7 @@ function chooseFiles(multiple, got) {
   input.addEventListener("change", async () => {
     for (const f of input.files) {
       try { got(readSong(await f.text(), f.name), f.name); }
-      catch (e) { alert(`${f.name}: ${e.message}`); }
+      catch (e) { alertBox(`${f.name}: ${e.message}`); }
     }
     input.remove();
   });
@@ -63,8 +63,8 @@ export function renderMusicTab(root, app) {
           }) }, "update"),
           h("button", { class: "btn sm", "aria-label": `save ${s.name} as a nes-tracker file`, onClick: () =>
             download(songFile(s), (s.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "song") + ".json", "application/json") }, "save file"),
-          h("button", { class: "btn sm", onClick: () => {
-            if (!confirm(`Delete the song "${s.name}"?` + (used.length ? ` It plays on: ${used.join(", ")}.` : ""))) return;
+          h("button", { class: "btn sm", onClick: async () => {
+            if (!(await confirmBox(`Delete the song "${s.name}"?` + (used.length ? ` It plays on: ${used.join(", ")}.` : ""), "delete"))) return;
             if (previewing() === s) stopPreview();
             removeSong(p, i);
             commit();
@@ -77,7 +77,7 @@ export function renderMusicTab(root, app) {
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "btn sm", onClick: () => chooseFiles(true, (s) => {
         const err = addSong(p, s);
-        if (err) return alert(err);
+        if (err) return alertBox(err);
         commit();
       }) }, "+ import song")),
     h("p", { class: "hint" }, "Make songs in nes-tracker and save them there (save, then the .json file). Import that file here. To change a song, change it in nes-tracker, save again, and tap update. Save file gives you a song's file to open in nes-tracker (for songs that came with the game). Play sounds the same as nes-tracker, and so does the game."),

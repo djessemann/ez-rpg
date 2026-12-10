@@ -1,6 +1,6 @@
 // Items tab: the game's items (healing items, gear, key items), the gold
 // the party starts with, and what each member starts out carrying.
-import { h, select, num, split } from "./dom.js";
+import { h, select, num, split, alertBox, confirmBox } from "./dom.js";
 import { LIMITS, isGear, canWear } from "../core/export.js";
 import { newItem, removeItem } from "../core/project.js";
 
@@ -17,10 +17,10 @@ export function renderItemsTab(root, app) {
       h("div", { class: "row" },
         h("input", { type: "text", class: "grow", value: it.name, maxlength: LIMITS.name, "aria-label": `item ${i + 1} name`,
           onChange: (e) => { it.name = e.target.value.slice(0, LIMITS.name) || it.name; commit(); } }),
-        h("button", { class: "btn sm", onClick: () => {
-          if (!confirm(`Delete the item "${it.name}"?`)) return;
+        h("button", { class: "btn sm", onClick: async () => {
+          if (!(await confirmBox(`Delete the item "${it.name}"?`, "delete"))) return;
           const err = removeItem(p, i);
-          if (err) return alert(err);
+          if (err) return alertBox(err);
           commit();
         } }, "delete")),
       h("div", { class: "row", style: "margin-top:8px" },
@@ -36,7 +36,7 @@ export function renderItemsTab(root, app) {
           } }, c.name))) : null,
       h("div", { class: "hint", style: "margin-top:6px" }, itemSays(it, p)))),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => { const err = newItem(p); if (err) return alert(err); commit(); } }, "+ new item")),
+      h("button", { class: "btn sm", onClick: () => { const err = newItem(p); if (err) return alertBox(err); commit(); } }, "+ new item")),
     h("p", { class: "hint" }, `Use items from the pause menu (start, then ITEM). Healing items are used up. Gear is put on with EQUIP: one weapon, armor, shield and helmet each. Key items can't be used up or dropped: events check for them, like a locked door that needs a key ("when the party has" on a page, map tab). Names can be up to ${LIMITS.name} letters.`));
 
   side.append(h("h2", { style: "margin-top:0" }, "starting gold"),
@@ -50,7 +50,7 @@ export function renderItemsTab(root, app) {
       h("div", { class: "row", style: "margin-top:6px" },
         select([["", "+ add item"], ...p.items.map((it, i) => [i, it.name])], "", (val) => {
           if (val === "") return;
-          if (m.items.length >= LIMITS.carry) { alert(`Each member can carry up to ${LIMITS.carry} items.`); return app.render(); }
+          if (m.items.length >= LIMITS.carry) { alertBox(`Each member can carry up to ${LIMITS.carry} items.`); return app.render(); }
           m.items.push(+val); commit();
         }, { "aria-label": `add item to member ${k + 1}` })))),
     h("p", { class: "hint" }, `Each member carries up to ${LIMITS.carry} items. Gear they start with is worn from the start (if their class can wear it). Give more during the game with the "give item" step (map tab), or with a chest.`));

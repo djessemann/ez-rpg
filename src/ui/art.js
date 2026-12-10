@@ -1,11 +1,11 @@
 // Art tab: draw map tiles and characters, and pick palettes.
 // NES rules are built in: every tile and character uses one 4-color palette.
-import { h, select, seg, split } from "./dom.js";
+import { h, select, seg, split, alertBox, confirmBox } from "./dom.js";
 import { NES_RGB, nesCss, artCanvas } from "../core/nes.js";
 import { LIMITS, DIRS, mapLooks } from "../core/export.js";
 import { EMPTY_ART, blankChar, removeTile, removeChar, mirrorArt, clone } from "../core/project.js";
 import { undoButtons } from "./undo.js";
-import { pixelEditor, colorBar } from "./pixel.js";
+import { pixelEditor, colorBar, nesGrid } from "./pixel.js";
 
 export function renderArtTab(root, app) {
   const v = app.view;
@@ -33,19 +33,19 @@ function tilesPanel(stage, side, app) {
     })),
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "btn sm", onClick: () => {
-        if (p.tiles.length >= LIMITS.tiles) return alert(`The limit is ${LIMITS.tiles} tiles.`);
+        if (p.tiles.length >= LIMITS.tiles) return alertBox(`The limit is ${LIMITS.tiles} tiles.`);
         p.tiles.push({ name: `tile ${p.tiles.length + 1}`, pal: t.pal, solid: false, px: EMPTY_ART });
         v.tileEdit = p.tiles.length - 1; commit();
       } }, "+ new"),
       h("button", { class: "btn sm", onClick: () => {
-        if (p.tiles.length >= LIMITS.tiles) return alert(`The limit is ${LIMITS.tiles} tiles.`);
+        if (p.tiles.length >= LIMITS.tiles) return alertBox(`The limit is ${LIMITS.tiles} tiles.`);
         p.tiles.push({ ...clone(t), name: t.name + " copy" });
         v.tileEdit = p.tiles.length - 1; commit();
       } }, "duplicate"),
-      h("button", { class: "btn sm", onClick: () => {
-        if (!confirm(`Delete "${t.name}"? Map spots using it become "${p.tiles[0].name}".`)) return;
+      h("button", { class: "btn sm", onClick: async () => {
+        if (!(await confirmBox(`Delete "${t.name}"? Map spots using it become "${p.tiles[0].name}".`, "delete"))) return;
         const err = removeTile(p, v.tileEdit);
-        if (err) return alert(err);
+        if (err) return alertBox(err);
         app.clearHistory();   // recorded map strokes hold the old tile numbers
         v.tileEdit = Math.max(0, v.tileEdit - 1); commit();
       } }, "delete")));
@@ -89,19 +89,19 @@ function charsPanel(stage, side, app) {
     })),
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "btn sm", onClick: () => {
-        if (p.chars.length >= LIMITS.chars) return alert(`The limit is ${LIMITS.chars} characters.`);
+        if (p.chars.length >= LIMITS.chars) return alertBox(`The limit is ${LIMITS.chars} characters.`);
         p.chars.push(blankChar(`character ${p.chars.length + 1}`));
         v.charEdit = p.chars.length - 1; commit();
       } }, "+ new"),
       h("button", { class: "btn sm", onClick: () => {
-        if (p.chars.length >= LIMITS.chars) return alert(`The limit is ${LIMITS.chars} characters.`);
+        if (p.chars.length >= LIMITS.chars) return alertBox(`The limit is ${LIMITS.chars} characters.`);
         p.chars.push({ ...clone(ch), name: ch.name + " copy" });
         v.charEdit = p.chars.length - 1; commit();
       } }, "duplicate"),
-      h("button", { class: "btn sm", disabled: p.chars.length <= 1, onClick: () => {
-        if (!confirm(`Delete "${ch.name}"? Events using it become invisible.`)) return;
+      h("button", { class: "btn sm", disabled: p.chars.length <= 1, onClick: async () => {
+        if (!(await confirmBox(`Delete "${ch.name}"? Events using it become invisible.`, "delete"))) return;
         const err = removeChar(p, v.charEdit);
-        if (err) return alert(err);
+        if (err) return alertBox(err);
         v.charEdit = Math.max(0, v.charEdit - 1); commit();
       } }, "delete")));
 
@@ -191,16 +191,9 @@ function palettesPanel(stage, side, app) {
     h("h2", {}, "character palettes"), ...[0, 1, 2, 3].map((i) => row("spr", i)));
   side.append(
     h("h2", {}, `pick a color for ${sel.kind === "bg" ? "map" : "character"} palette ${sel.pal + 1}, box ${sel.color + 1}`),
-    h("div", { class: "nespal" }, NES_RGB.map((_, idx) => {
-      if ([0x0d, 0x0e, 0x1e, 0x1f, 0x2e, 0x2f, 0x3e, 0x3f].includes(idx)) return h("div", { style: "visibility:hidden" });
-      return h("div", {
-        style: `background:${nesCss(idx)}` + (p.palettes[sel.kind][sel.pal][sel.color] === idx ? ";outline:2px solid #fff" : ""),
-        title: "$" + idx.toString(16).padStart(2, "0"),
-        onClick: () => {
-          if (sel.kind === "bg" && sel.color === 0) p.palettes.bg.forEach((pal) => { pal[0] = idx; });
-          else p.palettes[sel.kind][sel.pal][sel.color] = idx;
-          commit();
-        },
-      });
-    })));
+    nesGrid(p.palettes[sel.kind][sel.pal][sel.color], (idx) => {
+      if (sel.kind === "bg" && sel.color === 0) p.palettes.bg.forEach((pal) => { pal[0] = idx; });
+      else p.palettes[sel.kind][sel.pal][sel.color] = idx;
+      commit();
+    }));
 }

@@ -52,6 +52,24 @@ async def main():
         assert redone == painted, "map redo didn't repaint"
         await pg.click("button:has-text('undo')")
         print("map undo/redo ok")
+        # rename asks in an in-app box: Enter keeps the new name, Esc keeps the old
+        name0 = await pg.locator(".side select >> nth=0").evaluate("s => s.selectedOptions[0].textContent")
+        await pg.click(".side button:text-is('rename')")
+        await pg.fill(".modal-input", "somewhere")
+        await pg.screenshot(path=str(OUT / "ui_prompt.png"), full_page=True)
+        await pg.keyboard.press("Enter")
+        await pg.wait_for_timeout(200)
+        assert await pg.locator(".side select >> nth=0").evaluate("s => s.selectedOptions[0].textContent") == "somewhere", "rename didn't take"
+        await pg.click(".side button:text-is('rename')")
+        await pg.fill(".modal-input", "nowhere")
+        await pg.keyboard.press("Escape")
+        await pg.wait_for_timeout(200)
+        assert await pg.locator(".side select >> nth=0").evaluate("s => s.selectedOptions[0].textContent") == "somewhere", "Esc renamed anyway"
+        await pg.click(".side button:text-is('rename')")
+        await pg.fill(".modal-input", name0)
+        await pg.click(".modal button:text-is('rename')")
+        await pg.wait_for_timeout(200)
+        print("rename box ok")
         await pg.click("text=people + events")
         await pg.wait_for_timeout(300)        # the map sizes itself to fit after it renders
         cv = pg.locator("canvas.mapcv")
@@ -156,6 +174,42 @@ async def main():
         await pg.click("text=palettes")
         await pg.wait_for_timeout(300)
         await pg.screenshot(path=str(OUT / "ui_pals.png"), full_page=True)
+        # the color picker is nesprite's: 4 rows of a gray plus 12 hues
+        proj = lambda: pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1'))")
+        assert await pg.locator(".nespal div").count() == 52, "color picker should have 52 colors"
+        await pg.click(".swatch >> nth=1")
+        old_col = (await proj())["palettes"]["bg"][0][1]
+        await pg.click(".nespal [aria-label='color 21']")
+        await pg.wait_for_timeout(400)
+        assert (await proj())["palettes"]["bg"][0][1] == 0x21, "picking a color didn't set it"
+        await pg.click(f".nespal [aria-label='color {old_col:02x}']")
+        await pg.wait_for_timeout(400)
+        assert (await proj())["palettes"]["bg"][0][1] == old_col
+        print("color picker ok")
+        # in-app boxes: Esc, cancel and tapping outside all keep things; ok goes ahead
+        await pg.click("text=tiles")
+        await pg.wait_for_timeout(200)
+        ntiles = len((await proj())["tiles"])
+        await pg.click(".side button:text-is('delete')")
+        assert await pg.locator(".modal").is_visible(), "delete should ask first"
+        await pg.screenshot(path=str(OUT / "ui_confirm.png"), full_page=True)
+        await pg.keyboard.press("e")                     # drawing keys don't reach the editor underneath
+        await pg.keyboard.press("Escape")
+        assert await pg.locator(".modal-overlay").count() == 0, "Esc should close the box"
+        assert await pg.locator(".seg button.on:text-is('pencil')").count() == 1, "a key went through the box"
+        await pg.click(".side button:text-is('delete')")
+        await pg.click(".modal button:text-is('cancel')")
+        await pg.click(".side button:text-is('delete')")
+        await pg.mouse.click(5, 5)
+        await pg.wait_for_timeout(400)
+        assert await pg.locator(".modal-overlay").count() == 0 and len((await proj())["tiles"]) == ntiles, "cancel deleted the tile"
+        await pg.click(".side button:text-is('duplicate')")
+        await pg.click(".side button:text-is('delete')")
+        await pg.click(".modal button:text-is('delete')")
+        await pg.wait_for_timeout(400)
+        assert len((await proj())["tiles"]) == ntiles, "ok didn't delete the copy"
+        await pg.click(".swatch >> nth=3")
+        print("in-app boxes ok")
         await pg.click(".tabs button:has-text('play')")
         await pg.wait_for_timeout(1500)
         await pg.screenshot(path=str(OUT / "ui_title.png"), full_page=True)

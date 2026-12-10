@@ -1,6 +1,6 @@
 // Map tab: paint tiles, place people and events, set the start position,
 // and paint where random battles happen.
-import { h, select, seg, num, split } from "./dom.js";
+import { h, select, seg, num, split, alertBox, confirmBox, promptBox } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS, mapLooks, zoneBlocks, ZONE_RATES } from "../core/export.js";
 import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel, newZone, noBattles, newChest } from "../core/project.js";
@@ -21,18 +21,18 @@ export function renderMapTab(root, app) {
   side.append(h("div", { class: "row" },
     select(p.maps.map((m, i) => [i, m.name]), v.map, (val) => { v.map = +val; v.event = null; rerender(); }, { class: "grow" }),
     h("button", { class: "btn sm", onClick: () => {
-      if (p.maps.length >= LIMITS.maps) return alert(`The limit is ${LIMITS.maps} maps.`);
+      if (p.maps.length >= LIMITS.maps) return alertBox(`The limit is ${LIMITS.maps} maps.`);
       p.maps.push(blankMap(p, `map ${p.maps.length + 1}`));
       v.map = p.maps.length - 1; v.event = null; commit();
     } }, "+ map"),
-    h("button", { class: "btn sm", onClick: () => {
-      const name = prompt("Map name", map.name);
+    h("button", { class: "btn sm", onClick: async () => {
+      const name = await promptBox("New name for this map", map.name, "rename");
       if (name) { map.name = name.trim().slice(0, 24) || map.name; commit(); }
     } }, "rename"),
-    h("button", { class: "btn sm", onClick: () => {
-      if (!confirm(`Delete "${map.name}"?`)) return;
+    h("button", { class: "btn sm", onClick: async () => {
+      if (!(await confirmBox(`Delete "${map.name}"?`, "delete"))) return;
       const err = removeMap(p, v.map);
-      if (err) return alert(err);
+      if (err) return alertBox(err);
       v.map = Math.max(0, v.map - 1); v.event = null; commit();
     } }, "delete")));
 
@@ -307,7 +307,7 @@ function battlesPanel(app, map, commit) {
   const setMode = (mode) => {
     if (mode !== "off" && !p.zones.length) {
       const err = newZone(p);
-      if (err) return alert(err);
+      if (err) return alertBox(err);
     }
     b.mode = mode;
     b.zone = Math.min(b.zone ?? 0, p.zones.length - 1);
@@ -337,12 +337,12 @@ function battlesPanel(app, map, commit) {
 function sizeRow(app, map, v, commit) {
   const p = app.project;
   let w = map.w, hh = map.h;
-  const apply = () => {
+  const apply = async () => {
     if (w === map.w && hh === map.h) return;
     const dry = resizeMap(p, v.map, w, hh, true);
-    if (dry.error) { alert(dry.error); return app.render(); }
-    if (dry.lost && !confirm(`${dry.lost} ${dry.lost === 1 ? "person or event is" : "people and events are"} in the part you'd cut off and will be deleted. Resize?`)) return app.render();
-    if ((w < map.w || hh < map.h) && !dry.lost && !confirm("Cut off the right or bottom of the map?")) return app.render();
+    if (dry.error) { alertBox(dry.error); return app.render(); }
+    if (dry.lost && !(await confirmBox(`${dry.lost} ${dry.lost === 1 ? "person or event is" : "people and events are"} in the part you'd cut off and will be deleted. Resize?`, "resize"))) return app.render();
+    if ((w < map.w || hh < map.h) && !dry.lost && !(await confirmBox("Cut off the right or bottom of the map?", "cut off"))) return app.render();
     resizeMap(p, v.map, w, hh);
     app.clearHistory();
     v.event = null; v.cell = null; v.zoom = null;
@@ -378,7 +378,7 @@ function eventPanel(p, map, v, commit, rerender) {
   if (v.event == null) {
     if (!v.cell) return h("p", { class: "hint" }, "Tap a spot on the map to add a person or event there, or tap one to edit it.");
     const add = (page) => {
-      if (map.events.length >= LIMITS.events) return alert(`A map can have up to ${LIMITS.events} people and events.`);
+      if (map.events.length >= LIMITS.events) return alertBox(`A map can have up to ${LIMITS.events} people and events.`);
       map.events.push({ x: v.cell.x, y: v.cell.y, pages: [page] });
       v.event = map.events.length - 1; v.page = 0; commit();
     };
@@ -393,9 +393,9 @@ function eventPanel(p, map, v, commit, rerender) {
         h("button", { class: "btn sm", onClick: () => add({ trigger: "touch", char: null, script: [] }) }, "+ step-on trigger"),
         h("button", { class: "btn sm", onClick: () => add({ trigger: "talk", char: null, script: [{ op: "text", text: "A sign." }] }) }, "+ sign"),
         h("button", { class: "btn sm", onClick: () => {
-          if (map.events.length >= LIMITS.events) return alert(`A map can have up to ${LIMITS.events} people and events.`);
+          if (map.events.length >= LIMITS.events) return alertBox(`A map can have up to ${LIMITS.events} people and events.`);
           const err = newChest(p, map, v.cell.x, v.cell.y);
-          if (err) return alert(err);
+          if (err) return alertBox(err);
           v.event = map.events.length - 1; v.page = 0; commit();
         } }, "+ chest")),
       h("p", { class: "hint" }, "A person talks when you face them and press A. A step-on trigger runs when you walk onto it, like a doorway. A sign is invisible and talks when you press A facing it. A chest gives an item once, then stays open."));
@@ -408,8 +408,8 @@ function eventPanel(p, map, v, commit, rerender) {
 
   box.append(h("div", { class: "row" },
     h("span", { class: "grow" }, `event at ${ev.x}, ${ev.y}`),
-    h("button", { class: "btn sm", onClick: () => {
-      if (!confirm("Delete this event?")) return;
+    h("button", { class: "btn sm", onClick: async () => {
+      if (!(await confirmBox("Delete this event?", "delete"))) return;
       removeEvent(map, v.event); v.event = null; commit();
     } }, "delete event")));
 
@@ -448,7 +448,7 @@ function eventPanel(p, map, v, commit, rerender) {
     h("div", { class: "row", style: "margin-top:6px" },
       select([["none", "no item needed"], ["has", "when the party has"]], pg.icond ? "has" : "none", (val) => {
         if (val === "none") delete pg.icond;
-        else if (!p.items.length) { alert("Make an item first (items tab)."); return rerender(); }
+        else if (!p.items.length) { alertBox("Make an item first (items tab)."); return rerender(); }
         else pg.icond = { item: 0 };
         commit();
       }),
@@ -465,7 +465,7 @@ function eventPanel(p, map, v, commit, rerender) {
         pg.char = val === "" ? null : +val;
         if (mapLooks(map).length > LIMITS.looksPerMap) {
           pg.char = old;
-          alert(`A map can use ${LIMITS.looksPerMap} different looks. People can share a look, like a row of guards.`);
+          alertBox(`A map can use ${LIMITS.looksPerMap} different looks. People can share a look, like a row of guards.`);
           return rerender();
         }
         commit();
@@ -504,12 +504,12 @@ function eventPanel(p, map, v, commit, rerender) {
     add("+ the end", () => ({ op: "theend", text: "" })),
     add("+ play song", () => ({ op: "song", song: p.songs?.length ? 0 : null })),
     add("+ play fanfare", () => {
-      if (!p.songs?.length) { alert("Import a song in the music tab first."); return null; }
+      if (!p.songs?.length) { alertBox("Import a song in the music tab first."); return null; }
       return { op: "fanfare", song: 0 };
     }),
     add("+ play sound effect", () => ({ op: "sfx", sfx: 3 })),
     add("+ start battle", () => {
-      if (!p.enemies.length) { alert("Make an enemy in the enemies tab first."); return null; }
+      if (!p.enemies.length) { alertBox("Make an enemy in the enemies tab first."); return null; }
       if (!p.groups.length) newGroup(p, [0]);     // the first battle: a group of the first enemy
       return { op: "battle", group: 0 };
     })),
@@ -668,7 +668,7 @@ function itemSelect(p, value, onChange, label) {
   return select(p.items.map((it, i) => [i, it.name]), value, (val) => onChange(+val), { "aria-label": label });
 }
 function itemStep(p, c) {
-  if (!p.items.length) { alert("Make an item first (items tab)."); return null; }
+  if (!p.items.length) { alertBox("Make an item first (items tab)."); return null; }
   return c;
 }
 
@@ -680,9 +680,9 @@ function ensureCounter(p, n) {
 function counterSelect(p, value, onChange) {
   const opts = p.variables.map((_, i) => [i, counterName(p, i)]);
   if (p.variables.length < LIMITS.variables) opts.push(["new", "+ new counter…"]);
-  return select(opts, value, (val) => {
+  return select(opts, value, async (val) => {
     if (val === "new") {
-      const name = prompt("Name the new counter (for example \"times talked to the guard\")", `counter ${p.variables.length + 1}`);
+      const name = await promptBox("Name the new counter (for example \"times talked to the guard\")", `counter ${p.variables.length + 1}`, "add");
       if (!name) return onChange(value);
       p.variables.push(name.trim().slice(0, 32));
       onChange(p.variables.length - 1);
@@ -697,9 +697,9 @@ function ensureSwitch(p, n) {
 function switchSelect(p, value, onChange) {
   const opts = p.switches.map((_, i) => [i, switchName(p, i)]);
   if (p.switches.length < LIMITS.switches) opts.push(["new", "+ new switch…"]);
-  return select(opts, value, (val) => {
+  return select(opts, value, async (val) => {
     if (val === "new") {
-      const name = prompt("Name the new switch (for example \"got the key\")", `switch ${p.switches.length + 1}`);
+      const name = await promptBox("Name the new switch (for example \"got the key\")", `switch ${p.switches.length + 1}`, "add");
       if (!name) return onChange(value);
       p.switches.push(name.trim().slice(0, 32));
       onChange(p.switches.length - 1);

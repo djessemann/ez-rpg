@@ -56,3 +56,43 @@ export function download(data, name, type) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+// In-app boxes in place of the browser's alert/confirm/prompt pop-ups (same
+// look as nesprite's). Each returns a Promise. Enter = ok, Esc = cancel,
+// tapping outside the box = cancel. While a box is open, other keys are
+// swallowed so drawing keys and undo don't fire underneath it.
+export function modalOpen() { return !!document.querySelector(".modal-overlay"); }
+
+function openBox(msg, okLabel, showCancel, value) {
+  return new Promise((resolve) => {
+    const input = value === undefined ? null
+      : h("input", { class: "modal-input", type: "text", value, "aria-label": msg });
+    const done = (yes) => {
+      window.removeEventListener("keydown", onKey, true);
+      overlay.remove();
+      resolve(input ? (yes ? input.value : null) : yes);
+    };
+    const onKey = (e) => {
+      if (e.key === "Enter") { e.preventDefault(); done(true); }
+      else if (e.key === "Escape") { e.preventDefault(); done(false); }
+      else if (e.target === input) return;
+      e.stopPropagation();
+      if (e.key !== "Tab") e.preventDefault();
+    };
+    const ok = h("button", { class: "btn on", onClick: () => done(true) }, okLabel);
+    const overlay = h("div", { class: "modal-overlay", onClick: (e) => { if (e.target === overlay) done(false); } },
+      h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
+        h("p", { class: "modal-msg" }, msg),
+        input,
+        h("div", { class: "modal-actions" },
+          showCancel ? h("button", { class: "btn", onClick: () => done(false) }, "cancel") : null,
+          ok)));
+    document.body.append(overlay);
+    window.addEventListener("keydown", onKey, true);
+    if (input) { input.focus(); input.select(); } else ok.focus();
+  });
+}
+
+export const confirmBox = (msg, okLabel = "ok") => openBox(msg, okLabel, true);
+export const alertBox = (msg) => openBox(msg, "ok", false);
+export const promptBox = (msg, value = "", okLabel = "ok") => openBox(msg, okLabel, true, value);

@@ -102,8 +102,14 @@
   .swatches { display: flex; gap: 6px; }
   .swatch { width: 40px; height: 40px; border: 1px solid var(--soft); cursor: pointer; }
   .swatch.on { border: 3px solid var(--ink); }
-  .nespal { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; margin-top: 8px; }
-  .nespal div { aspect-ratio: 1; cursor: pointer; border: 1px solid #000; }
+  .nespal { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; margin-top: 8px; max-width: 520px; }
+  .modal-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.72);
+    display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .modal { background: var(--bg); border: 1px solid var(--line); width: 100%; max-width: 360px; padding: 18px; }
+  .modal-msg { margin: 0 0 16px; color: var(--ink); line-height: 1.5; }
+  .modal-input { display: block; width: 100%; box-sizing: border-box; margin: 0 0 16px; font-size: 16px; } /* 16px so iOS doesn't zoom */
+  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+  .nespal div { aspect-ratio: 1; cursor: pointer; border: 1px solid var(--soft); }
   .pixcv { width: 100%; max-width: 384px; border: 1px solid var(--line); }
   @media (min-width: 900px) { .pixcv { max-width: none; } }
   .meter { height: 8px; border: 1px solid var(--line); margin: 4px 0 10px; }

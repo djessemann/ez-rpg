@@ -2,7 +2,7 @@
 // black), its stats, and what it gives when beaten. Below: enemy groups,
 // the sets of enemies a battle is against, and battle zones (which groups
 // attack while walking, and how often; painted on maps in the map tab).
-import { h, seg, num, split, select } from "./dom.js";
+import { h, seg, num, split, select, alertBox, confirmBox } from "./dom.js";
 import { drawArt, nesCss } from "../core/nes.js";
 import { LIMITS, enemySize, enemyPieces, enemyWidth, groupProblem } from "../core/export.js";
 import { newEnemy, removeEnemy, resizeEnemy, clone, newGroup, removeGroup, groupLabel, newZone, removeZone } from "../core/project.js";
@@ -28,7 +28,7 @@ export function renderEnemiesTab(root, app) {
   const p = app.project, v = app.view;
   const commit = () => { app.save(); app.render(); };
   const [stage, side] = split(root);
-  const add = (size) => { const err = newEnemy(p, size); if (err) return alert(err); v.enemyEdit = p.enemies.length - 1; commit(); };
+  const add = (size) => { const err = newEnemy(p, size); if (err) return alertBox(err); v.enemyEdit = p.enemies.length - 1; commit(); };
 
   side.append(h("h2", { style: "margin-top:0" }, `enemies (${p.enemies.length} of ${LIMITS.enemies})`),
     p.enemies.length ? h("div", { class: "picker enemies" }, p.enemies.map((e, i) => {
@@ -54,21 +54,21 @@ export function renderEnemiesTab(root, app) {
       h("input", { type: "text", class: "grow", value: e.name, maxlength: LIMITS.name, "aria-label": "enemy name",
         onChange: (ev) => { e.name = ev.target.value.slice(0, LIMITS.name) || e.name; commit(); } }),
       h("button", { class: "btn sm", onClick: () => {
-        if (p.enemies.length >= LIMITS.enemies) return alert(`The limit is ${LIMITS.enemies} enemies.`);
+        if (p.enemies.length >= LIMITS.enemies) return alertBox(`The limit is ${LIMITS.enemies} enemies.`);
         p.enemies.push({ ...clone(e), name: e.name.slice(0, LIMITS.name - 1) + "2" });
         v.enemyEdit = p.enemies.length - 1; commit();
       } }, "copy"),
-      h("button", { class: "btn sm", onClick: () => {
-        if (!confirm(`Delete "${e.name}"?`)) return;
+      h("button", { class: "btn sm", onClick: async () => {
+        if (!(await confirmBox(`Delete "${e.name}"?`, "delete"))) return;
         const err = removeEnemy(p, v.enemyEdit);
-        if (err) return alert(err);
+        if (err) return alertBox(err);
         app.clearHistory();
         v.enemyEdit = Math.max(0, v.enemyEdit - 1); commit();
       } }, "delete")),
     h("div", { class: "row", style: "margin-top:8px" }, "size",
-      seg([["small", `small ${LIMITS.smallEnemy}`], ["big", `big ${LIMITS.bigEnemy}`]], e.size, (sz) => {
+      seg([["small", `small ${LIMITS.smallEnemy}`], ["big", `big ${LIMITS.bigEnemy}`]], e.size, async (sz) => {
         if (sz === e.size) return;
-        if (sz === "small" && !confirm("Making it small cuts off the right and bottom of the picture. Go ahead?")) return;
+        if (sz === "small" && !(await confirmBox("Making it small cuts off the right and bottom of the picture. Go ahead?", "make small"))) return;
         resizeEnemy(e, sz); app.clearHistory(); commit();
       })),
     h("p", { class: "hint" }, `Uses ${enemyPieces(e).tiles.length} of ${LIMITS.pieces} picture pieces (8x8). Empty and repeated pieces are free.`),
@@ -108,7 +108,7 @@ function groupsSection(app, commit) {
   const p = app.project, v = app.view;
   const addGroup = () => {
     const err = newGroup(p, [v.enemyEdit ?? 0]);
-    if (err) return alert(err);
+    if (err) return alertBox(err);
     commit();
   };
   return h("div", {},
@@ -121,7 +121,7 @@ function groupsSection(app, commit) {
         h("div", { class: "row" }, h("b", { class: "grow" }, `group ${gi + 1}`),
           h("button", { class: "btn sm", onClick: () => {
             const err = removeGroup(p, gi);
-            if (err) return alert(err);
+            if (err) return alertBox(err);
             commit();
           } }, "delete")),
         h("div", { class: "lineup" }, g.enemies.map((id, k) => {
@@ -131,7 +131,7 @@ function groupsSection(app, commit) {
           c.title = `${e.name}: tap to take out`;
           c.style.width = c.style.height = enemySize(e) + "px";
           c.addEventListener("click", () => {
-            if (g.enemies.length <= 1) return alert("A group needs at least one enemy. Delete the group instead.");
+            if (g.enemies.length <= 1) return alertBox("A group needs at least one enemy. Delete the group instead.");
             g.enemies.splice(k, 1); commit();
           });
           return c;
@@ -141,7 +141,7 @@ function groupsSection(app, commit) {
             if (val === "") return;
             const next = { enemies: [...g.enemies, +val] };
             const err = groupProblem(p, next);
-            if (err) { alert(err); return app.render(); }
+            if (err) { alertBox(err); return app.render(); }
             g.enemies = next.enemies; commit();
           }, { "aria-label": `add enemy to group ${gi + 1}` }),
           h("span", { class: "hint" }, `room ${room} of ${LIMITS.groupWidth}`)),
@@ -163,8 +163,8 @@ function zonesSection(app, commit) {
         h("span", {}, `${zi + 1}`),
         h("input", { type: "text", class: "grow", value: z.name, maxlength: 16, "aria-label": `zone ${zi + 1} name`,
           onChange: (ev) => { z.name = ev.target.value.slice(0, 16) || z.name; commit(); } }),
-        h("button", { class: "btn sm", onClick: () => {
-          if (!confirm(`Delete the battle zone "${z.name}"? Maps that use it lose those battles.`)) return;
+        h("button", { class: "btn sm", onClick: async () => {
+          if (!(await confirmBox(`Delete the battle zone "${z.name}"? Maps that use it lose those battles.`, "delete"))) return;
           removeZone(p, zi); app.clearHistory(); commit();
         } }, "delete")),
       h("div", { class: "row", style: "margin-top:8px" }, "how often",
@@ -177,10 +177,10 @@ function zonesSection(app, commit) {
       h("div", { class: "row", style: "margin-top:6px" },
         select([["", "+ add group"], ...p.groups.map((_, gi) => [gi, label(gi)])], "", (val) => {
           if (val === "") return;
-          if (z.groups.length >= LIMITS.zoneGroups) { alert(`A zone can send up to ${LIMITS.zoneGroups} groups.`); return app.render(); }
+          if (z.groups.length >= LIMITS.zoneGroups) { alertBox(`A zone can send up to ${LIMITS.zoneGroups} groups.`); return app.render(); }
           z.groups.push(+val); commit();
         }, { "aria-label": `add group to zone ${zi + 1}` }),
         h("span", { class: "hint" }, `${z.groups.length} of ${LIMITS.zoneGroups}`)))),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => { const err = newZone(p); if (err) return alert(err); commit(); } }, "+ zone")));
+      h("button", { class: "btn sm", onClick: () => { const err = newZone(p); if (err) return alertBox(err); commit(); } }, "+ zone")));
 }

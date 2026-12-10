@@ -1,7 +1,7 @@
 // Party tab: the 3 party members (name, class, starting level), leveling
 // (the XP curve, with a graph), spells, and the classes (name, look, stats
 // at level 1 and level 30, spells learned by level).
-import { h, select, num, split, seg } from "./dom.js";
+import { h, select, num, split, seg, alertBox, confirmBox } from "./dom.js";
 import { artCanvas } from "../core/nes.js";
 import { LIMITS, classStats, xpTable } from "../core/export.js";
 import { addClass, removeClass, memberChar, newSpell, removeSpell } from "../core/project.js";
@@ -46,8 +46,8 @@ export function renderPartyTab(root, app) {
       h("div", { class: "row" },
         h("input", { type: "text", class: "grow", value: sp.name, maxlength: LIMITS.name, "aria-label": `spell ${i + 1} name`,
           onChange: (e) => { sp.name = e.target.value.slice(0, LIMITS.name) || sp.name; commit(); } }),
-        h("button", { class: "btn sm", onClick: () => {
-          if (!confirm(`Delete the spell "${sp.name}"? Classes and enemies that use it lose it.`)) return;
+        h("button", { class: "btn sm", onClick: async () => {
+          if (!(await confirmBox(`Delete the spell "${sp.name}"? Classes and enemies that use it lose it.`, "delete"))) return;
           removeSpell(p, i); commit();
         } }, "delete")),
       h("div", { class: "row", style: "margin-top:8px" },
@@ -57,7 +57,7 @@ export function renderPartyTab(root, app) {
         h("label", { class: "row" }, "MP", num(sp.mp, 0, LIMITS.stat, (v) => { sp.mp = v; commit(); }))),
       h("div", { class: "hint", style: "margin-top:6px" }, spellSays(sp)))),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => { const err = newSpell(p); if (err) return alert(err); commit(); } }, "+ new spell")),
+      h("button", { class: "btn sm", onClick: () => { const err = newSpell(p); if (err) return alertBox(err); commit(); } }, "+ new spell")),
     h("p", { class: "hint" }, `Damage hits the other side, healing helps your own. Each cast does between 3/4 of its power and all of it; defense doesn't block spells. Classes learn spells by level (on the right), and enemies can cast one (in the enemies tab). Names can be up to ${LIMITS.name} letters.`));
 
   // classes
@@ -66,10 +66,10 @@ export function renderPartyTab(root, app) {
       h("div", { class: "row" },
         h("input", { type: "text", class: "grow", value: c.name, "aria-label": `class ${i + 1} name`,
           onChange: (e) => { c.name = e.target.value.slice(0, 16) || c.name; commit(); } }),
-        h("button", { class: "btn sm", disabled: p.classes.length <= 1, onClick: () => {
-          if (!confirm(`Delete the class "${c.name}"?`)) return;
+        h("button", { class: "btn sm", disabled: p.classes.length <= 1, onClick: async () => {
+          if (!(await confirmBox(`Delete the class "${c.name}"?`, "delete"))) return;
           const err = removeClass(p, i);
-          if (err) return alert(err);
+          if (err) return alertBox(err);
           commit();
         } }, "delete")),
       h("div", { class: "row", style: "margin-top:8px" }, "look",
@@ -93,12 +93,12 @@ export function renderPartyTab(root, app) {
         h("button", { class: "btn sm", "aria-label": "remove", onClick: () => { c.spells.splice(k, 1); commit(); } }, "x"))),
       h("div", { class: "row", style: "margin-top:6px" },
         h("button", { class: "btn sm", disabled: c.spells.length >= LIMITS.classSpells, onClick: () => {
-          if (!p.spells.length) return alert("Make a spell first (on the left).");
+          if (!p.spells.length) return alertBox("Make a spell first (on the left).");
           c.spells.push({ spell: 0, level: 1 }); commit();
         } }, "+ learn spell"),
         h("span", { class: "hint" }, `${c.spells.length} of ${LIMITS.classSpells}`)))),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => { const err = addClass(p); if (err) return alert(err); commit(); } }, "+ new class")),
+      h("button", { class: "btn sm", onClick: () => { const err = addClass(p); if (err) return alertBox(err); commit(); } }, "+ new class")),
     h("p", { class: "hint" }, `A class is a kind of fighter, like "soldier" or "mage". Its look is the character it walks around as (draw looks in the art tab). The numbers are their stats at level 1 and at level ${LIMITS.level}; levels in between step evenly from one to the other. Strength is how hard they hit, defense how little they get hurt, agility how soon they act.`));
 }
 

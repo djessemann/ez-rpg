@@ -149,7 +149,8 @@ back. On a keyboard, Ctrl+Z (Cmd+Z on a Mac) undoes and Shift+Ctrl+Z redoes.
 
 Undo works for drawing only: painting the map and drawing tiles,
 characters and enemies. It doesn't undo settings, or adding and deleting things. (Those
-ask "are you sure?" first.) Undo remembers your last 100 strokes, and jumps
+ask "are you sure?" first, in a box over the page: tap the button to go ahead,
+or **cancel**, Esc, or tap outside the box to keep things as they are.) Undo remembers your last 100 strokes, and jumps
 to where each one happened so you can see what changed.
 
 ### Editing a person or event
@@ -358,7 +359,11 @@ use it.
 
 ### Palettes
 
-Tap a color box, then tap a color in the NES color grid to change it.
+Tap a color box, then tap a color in the NES color grid to change it. The
+grid has 4 rows, dark to pale. Each row starts with a gray (black, dark gray,
+light gray, white), then the 12 hues in the same order, so a color's darker
+and paler versions sit straight above and below it. Enemy colors use the same
+grid.
 
 Text boxes in the game use **map palette 1**: the backdrop color for the box,
 and its last color for the letters. Keep those two colors far apart so text

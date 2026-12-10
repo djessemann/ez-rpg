@@ -251,14 +251,15 @@ export function colorBar(app, pal, transparent) {
 }
 
 
-// The NES color grid. Unusable entries (duplicate blacks) are hidden.
+// The NES color picker, laid out like nesprite's: 4 rows (dark to pale), each
+// a gray then the 12 hues, so no black or gray appears twice.
+const GRAY_COL = [0x0f, 0x00, 0x10, 0x30];
+export const NES_ORDER = [0, 1, 2, 3].flatMap((r) => [GRAY_COL[r], ...Array.from({ length: 12 }, (_, i) => r * 16 + i + 1)]);
 export function nesGrid(selected, onPick) {
-  return h("div", { class: "nespal" }, Array.from({ length: 64 }, (_, idx) => {
-    if ([0x0d, 0x0e, 0x1e, 0x1f, 0x2e, 0x2f, 0x3e, 0x3f].includes(idx)) return h("div", { style: "visibility:hidden" });
-    return h("div", {
-      style: `background:${nesCss(idx)}` + (selected === idx ? ";outline:2px solid #fff" : ""),
-      title: "$" + idx.toString(16).padStart(2, "0"),
-      onClick: () => onPick(idx),
-    });
-  }));
+  return h("div", { class: "nespal" }, NES_ORDER.map((idx) => h("div", {
+    style: `background:${nesCss(idx)}` + (selected === idx ? ";outline:2px solid #fff" : ""),
+    title: "$" + idx.toString(16).padStart(2, "0"),
+    "aria-label": "color " + idx.toString(16).padStart(2, "0"),
+    onClick: () => onPick(idx),
+  })));
 }

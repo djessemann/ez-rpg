@@ -541,7 +541,7 @@ Steps (Dec 9):
   **fill**, **lasso** (outline pixels, drag to move them), **flip ↔** and
   **flip ↕**, **clear**, a **grid** on/off, and nesprite's keys (B, E, G,
   L). Fast strokes leave no gaps. Every tool records undo steps.
-- Step 2: colors and dialogs like nesprite: its NES color picker (a gray
+- Step 2 (done): colors and dialogs like nesprite: its NES color picker (a gray
   column and 12 hues, dark to pale, with no repeated blacks) wherever a
   color is picked (palettes, enemy colors), and in-app boxes for "are you
   sure?" and messages instead of the browser's pop-ups, in every tab.

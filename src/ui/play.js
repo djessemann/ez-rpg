@@ -1,6 +1,6 @@
 // Play tab: builds the ROM and runs it in an NES emulator right on the page.
 // Test tools change the running game's memory (see core/debug.js).
-import { h, split, seg } from "./dom.js";
+import { h, split, seg, confirmBox } from "./dom.js";
 import { push, clear, soundRate, soundOn, setSoundOn } from "./sound.js";
 import { buildRom, LIMITS } from "../core/export.js";
 import { parseLabels, maxStats } from "../core/debug.js";
@@ -81,8 +81,8 @@ export function renderPlayTab(root, app) {
     h("div", { class: "ss" }, padBtn("start", Controller.BUTTON_START)),
     h("div", { class: "row", style: "margin-top:14px" },
       h("button", { class: "btn sm", onClick: () => app.render() }, "restart"),
-      h("button", { class: "btn sm", onClick: () => {
-        if (!confirm("Erase the 3 saved games? This can't be undone.")) return;
+      h("button", { class: "btn sm", onClick: async () => {
+        if (!(await confirmBox("Erase the 3 saved games? This can't be undone.", "erase"))) return;
         localStorage.removeItem(SAVES_KEY);
         app.render();
       } }, "erase saves")),

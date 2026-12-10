@@ -1,5 +1,5 @@
 // Game tab: title, saving and loading, space used, switches, and export.
-import { h, split, seg, select, download } from "./dom.js";
+import { h, split, seg, select, download, alertBox, confirmBox } from "./dom.js";
 import { buildRom, LIMITS } from "../core/export.js";
 import { newProject, switchName, counterName, blankMap } from "../core/project.js";
 import { loadEngine } from "./play.js";
@@ -22,7 +22,7 @@ export function renderGameTab(root, app) {
         (val) => { p.titleMap = val === "" ? null : +val; commit(); }, { class: "grow", "aria-label": "title picture" }),
       p.titleMap == null
         ? h("button", { class: "btn sm", onClick: () => {
-          if (p.maps.length >= LIMITS.maps) return alert(`The limit is ${LIMITS.maps} maps.`);
+          if (p.maps.length >= LIMITS.maps) return alertBox(`The limit is ${LIMITS.maps} maps.`);
           p.maps.push(blankMap(p, "title picture"));
           p.titleMap = p.maps.length - 1;
           app.save(); paint();
@@ -50,7 +50,7 @@ export function renderGameTab(root, app) {
         try {
           const { rom } = buildRom(p, await loadEngine());
           download(rom, slug(p.title) + ".nes", "application/octet-stream");
-        } catch (e) { alert("Can't build the game yet: " + e.message); }
+        } catch (e) { alertBox("Can't build the game yet: " + e.message); }
       } }, "download .nes rom")),
     h("p", { class: "hint" }, "The ROM runs in NES emulators (like Mesen, FCEUX or Delta) and on flash carts."));
 
@@ -93,7 +93,7 @@ export function renderGameTab(root, app) {
     const r = new FileReader();
     r.onload = () => {
       try { app.replace(JSON.parse(r.result)); }
-      catch (err) { alert("Couldn't open that file: " + err.message); }
+      catch (err) { alertBox("Couldn't open that file: " + err.message); }
     };
     r.readAsText(f);
   } });
@@ -101,8 +101,8 @@ export function renderGameTab(root, app) {
     h("div", { class: "row" },
       h("button", { class: "btn sm", onClick: () => download(JSON.stringify(p), slug(p.title) + ".ezrpg.json", "application/json") }, "save to file"),
       h("button", { class: "btn sm", onClick: () => file.click() }, "open file"),
-      h("button", { class: "btn sm", onClick: () => {
-        if (confirm("Start over with the sample project? Save your current one to a file first if you want to keep it.")) app.replace(newProject());
+      h("button", { class: "btn sm", onClick: async () => {
+        if (await confirmBox("Start over with the sample project? Save your current one to a file first if you want to keep it.", "start over")) app.replace(newProject());
       } }, "new project"),
       file),
     h("p", { class: "hint" }, "Your project is saved in this browser automatically. Save it to a file to back it up or move it to another device."));
