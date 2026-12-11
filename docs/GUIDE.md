@@ -341,6 +341,31 @@ The faint lines in the middle split the tile into four 8x8 quarters. When two
 tiles share an identical quarter, the game stores it once. Reusing quarters
 saves space (see "Limits" below).
 
+### Bringing in a picture
+
+Already drew something in another app? Tap **import picture** (on a map
+tile, a character frame or an enemy) and pick a PNG. You always see the
+picture as it is now next to how it will look, and nothing changes until you
+tap **replace**. Undo puts it back, colors included.
+
+- Pixel art saved bigger (each pixel drawn as a 2x2, 4x4... block) is shrunk
+  back to 1 pixel per pixel.
+- Each color becomes the closest one you can use.
+  - **Map tiles:** the closest of a map palette. The one that fits best is
+    picked for you; tap another to compare.
+  - **Characters:** the closest of the character's palette.
+  - **Enemies:** **its own** finds the 3 NES colors closest to the picture
+    (plus black). **keep these** uses the enemy's colors as they are.
+- For characters and enemies, if the picture has no see-through pixels, the
+  color in its top-left corner counts as the background and is left empty.
+- A picture of a different size is centered. Bigger ones lose their edges,
+  so for enemies, make the enemy big first if it needs the room.
+
+**import tile sheet** (map tiles) takes a picture with many 16x16 tiles side
+by side and adds each one as a new map tile. Empty spots and repeats,
+including tiles you already have, are skipped. Each tile gets the map
+palette that fits it best.
+
 ### Characters
 
 Each character is 16x16 pixels with 3 colors plus see-through. Party members

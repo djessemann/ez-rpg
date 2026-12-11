@@ -6,6 +6,7 @@ import { LIMITS, DIRS, mapLooks } from "../core/export.js";
 import { EMPTY_ART, blankChar, removeTile, removeChar, mirrorArt, clone } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 import { pixelEditor, colorBar, nesGrid } from "./pixel.js";
+import { importTile, importFrame, importSheet } from "./importpic.js";
 
 export function renderArtTab(root, app) {
   const v = app.view;
@@ -48,7 +49,10 @@ function tilesPanel(stage, side, app) {
         if (err) return alertBox(err);
         app.clearHistory();   // recorded map strokes hold the old tile numbers
         v.tileEdit = Math.max(0, v.tileEdit - 1); commit();
-      } }, "delete")));
+      } }, "delete")),
+    h("div", { class: "row", style: "margin-top:8px" },
+      h("button", { class: "btn sm", onClick: () => importTile(app, t, commit) }, "import picture"),
+      h("button", { class: "btn sm", onClick: () => importSheet(app, (last) => { v.tileEdit = last; commit(); }) }, "import tile sheet")));
 
   side.append(h("div", { class: "box" },
     h("div", { class: "row" },
@@ -154,6 +158,7 @@ function charsPanel(stage, side, app) {
     h("h2", {}, `drawing: ${label(v.dir, v.frame)}`),
     colorBar(app, pal, true),
     h("div", { class: "row", style: "margin-top:10px" },
+      h("button", { class: "btn sm", onClick: () => importFrame(app, ch, v.dir, v.frame, setFrames) }, "import picture"),
       action("copy this frame to", false),
       action("mirror this frame to", true)),
     (v.dir === "left" || v.dir === "right") && h("div", { class: "row", style: "margin-top:8px" },

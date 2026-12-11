@@ -11,6 +11,11 @@ const HEX = (
 export const NES_RGB = HEX.map((h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]);
 export const nesCss = (i) => "#" + HEX[i & 0x3f];
 
+// The usable NES colors in picker order (like nesprite's): 4 rows, dark to
+// pale, each a gray then the 12 hues. No black or gray appears twice.
+const GRAY_COL = [0x0f, 0x00, 0x10, 0x30];
+export const NES_ORDER = [0, 1, 2, 3].flatMap((r) => [GRAY_COL[r], ...Array.from({ length: 12 }, (_, i) => r * 16 + i + 1)]);
+
 // px: 256-char string of 0-3. pal: 4 NES indices. transparent: skip color 0.
 export function drawArt(ctx, px, pal, dx, dy, transparent = false) {
   const img = ctx.getImageData(dx, dy, 16, 16);

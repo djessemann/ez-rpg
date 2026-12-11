@@ -9,6 +9,7 @@ import { newEnemy, removeEnemy, resizeEnemy, clone, newGroup, removeGroup, group
 import { zoneRateSays } from "./map.js";
 import { undoButtons } from "./undo.js";
 import { pixelEditor, colorBar, nesGrid } from "./pixel.js";
+import { importEnemy } from "./importpic.js";
 
 const pal4 = (e) => [0x0f, ...e.pal];
 
@@ -65,6 +66,8 @@ export function renderEnemiesTab(root, app) {
         app.clearHistory();
         v.enemyEdit = Math.max(0, v.enemyEdit - 1); commit();
       } }, "delete")),
+    h("div", { class: "row", style: "margin-top:8px" },
+      h("button", { class: "btn sm", onClick: () => importEnemy(app, e, commit) }, "import picture")),
     h("div", { class: "row", style: "margin-top:8px" }, "size",
       seg([["small", `small ${LIMITS.smallEnemy}`], ["big", `big ${LIMITS.bigEnemy}`]], e.size, async (sz) => {
         if (sz === e.size) return;

@@ -548,7 +548,7 @@ Steps (Dec 9):
 - Step 3 (done): characters: a moving preview of the walk in all 4 directions
   (like nesprite's animation preview), frame pictures to pick from, and
   copy or mirror one frame into another.
-- Step 4: PNG import for a tile, a character frame or an enemy picture.
+- Step 4 (done): PNG import for a tile, a character frame or an enemy picture.
   Art drawn bigger than 1 pixel per pixel is shrunk back; each pixel snaps
   to the nearest color of the palette (or, for an enemy, the 3 NES colors
   that fit best are picked for it). A preview shows the result before it

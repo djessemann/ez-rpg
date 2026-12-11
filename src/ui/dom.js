@@ -66,7 +66,7 @@ export function modalOpen() { return !!document.querySelector(".modal-overlay");
 function openBox(msg, okLabel, showCancel, value) {
   return new Promise((resolve) => {
     const input = value === undefined ? null
-      : h("input", { class: "modal-input", type: "text", value, "aria-label": msg });
+      : h("input", { class: "modal-input", type: "text", value, "aria-label": String(msg) });
     const done = (yes) => {
       window.removeEventListener("keydown", onKey, true);
       overlay.remove();
@@ -81,8 +81,8 @@ function openBox(msg, okLabel, showCancel, value) {
     };
     const ok = h("button", { class: "btn on", onClick: () => done(true) }, okLabel);
     const overlay = h("div", { class: "modal-overlay", onClick: (e) => { if (e.target === overlay) done(false); } },
-      h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
-        h("p", { class: "modal-msg" }, msg),
+      h("div", { class: msg instanceof Node ? "modal wide" : "modal", role: "dialog", "aria-modal": "true" },
+        h("div", { class: "modal-msg" }, msg),
         input,
         h("div", { class: "modal-actions" },
           showCancel ? h("button", { class: "btn", onClick: () => done(false) }, "cancel") : null,
@@ -95,4 +95,6 @@ function openBox(msg, okLabel, showCancel, value) {
 
 export const confirmBox = (msg, okLabel = "ok") => openBox(msg, okLabel, true);
 export const alertBox = (msg) => openBox(msg, "ok", false);
+// A box with any content (a Node), cancel and ok. Resolves true or false.
+export const customBox = (body, okLabel = "ok") => openBox(body, okLabel, true);
 export const promptBox = (msg, value = "", okLabel = "ok") => openBox(msg, okLabel, true, value);

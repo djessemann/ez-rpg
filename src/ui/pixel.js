@@ -1,5 +1,5 @@
 import { h, seg } from "./dom.js";
-import { nesCss } from "../core/nes.js";
+import { nesCss, NES_ORDER } from "../core/nes.js";
 
 // The drawing area for square art: map tiles and characters (16x16) and
 // enemy pictures (48x48, 80x80). nesprite's tools, rebuilt: pencil, eraser,
@@ -251,10 +251,8 @@ export function colorBar(app, pal, transparent) {
 }
 
 
-// The NES color picker, laid out like nesprite's: 4 rows (dark to pale), each
-// a gray then the 12 hues, so no black or gray appears twice.
-const GRAY_COL = [0x0f, 0x00, 0x10, 0x30];
-export const NES_ORDER = [0, 1, 2, 3].flatMap((r) => [GRAY_COL[r], ...Array.from({ length: 12 }, (_, i) => r * 16 + i + 1)]);
+// The NES color picker, laid out like nesprite's (see NES_ORDER).
+export { NES_ORDER };
 export function nesGrid(selected, onPick) {
   return h("div", { class: "nespal" }, NES_ORDER.map((idx) => h("div", {
     style: `background:${nesCss(idx)}` + (selected === idx ? ";outline:2px solid #fff" : ""),

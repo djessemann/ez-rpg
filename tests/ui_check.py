@@ -2,7 +2,7 @@
 # (no web server), clicks through every tab at landscape iPad size, tries
 # undo, and saves screenshots.
 # Usage: python3 tests/ui_check.py OUTDIR
-import asyncio, json, mimetypes, pathlib, sys
+import asyncio, json, mimetypes, pathlib, struct, sys, zlib
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -16,6 +16,31 @@ async def serve(route):
         await route.fulfill(body=path.read_bytes(), content_type=ctype)
     else:
         await route.fulfill(status=404, body="")
+
+# A PNG made from rows of (r, g, b, a) pixels, each drawn s x s (pure Python).
+def png(rows, s=1):
+    raw = b""
+    for row in rows:
+        line = b"".join(bytes(c) * s for c in row)
+        raw += (b"\0" + line) * s
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    w, h = len(rows[0]) * s, len(rows) * s
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+def png_file(name, rows, s=1):
+    return {"name": name, "mimeType": "image/png", "buffer": png(rows, s)}
+
+# NES colors as RGBA (from src/core/nes.js)
+NES = {0x0f: (0, 0, 0, 255), 0x16: (0xF8, 0x38, 0x00, 255), 0x1a: (0x00, 0xA8, 0x00, 255), 0x2a: (0x58, 0xD8, 0x54, 255),
+       0x30: (0xFC, 0xFC, 0xFC, 255), 0x27: (0xFC, 0xA0, 0x44, 255), 0x12: (0x00, 0x58, 0xF8, 255)}
+CLEAR = (0, 0, 0, 0)
+
+async def import_png(pg, button, file):
+    async with pg.expect_file_chooser() as fc:
+        await pg.click(button)
+    await (await fc.value).set_files(file)
+    await pg.wait_for_selector(".modal")
 
 async def main():
     async with async_playwright() as pw:
@@ -191,6 +216,18 @@ async def main():
         assert await snap("canvas.walk") != w1, "walk preview isn't moving"
         await pg.screenshot(path=str(OUT / "ui_chars_walk.png"), full_page=True)
         print("character frames + walk preview ok")
+        # import a frame on a white background: the background is left see-through
+        await pg.click(".frames canvas[aria-label='down step 1']")
+        fig = [[NES[0x12] if 4 <= x < 12 and 2 <= y < 14 else NES[0x27] if 6 <= x < 10 and y < 2 else NES[0x30] for x in range(16)] for y in range(16)]
+        await import_png(pg, ".side button:text-is('import picture')", png_file("guy.png", fig, 3))
+        assert "background color" in await pg.locator(".modal").text_content()
+        await pg.click(".modal button:text-is('replace')")
+        await pg.wait_for_timeout(400)
+        d0 = (await fr())["down"][0]
+        assert d0[0] == "0" and d0[5 * 16 + 6] != "0", "frame import"
+        await pg.click("button:has-text('undo')")
+        await pg.wait_for_timeout(300)
+        print("picture import: character frame ok")
         await pg.click("text=palettes")
         await pg.wait_for_timeout(300)
         await pg.screenshot(path=str(OUT / "ui_pals.png"), full_page=True)
@@ -230,6 +267,35 @@ async def main():
         assert len((await proj())["tiles"]) == ntiles, "ok didn't delete the copy"
         await pg.click(".swatch >> nth=3")
         print("in-app boxes ok")
+        # import a picture as a tile: drawn at 4x, it's shrunk back; preview first; one undo step
+        await pg.click(".side .picker canvas >> nth=1")
+        t0 = (await proj())["tiles"][1]
+        art = [[NES[0x0f] if (x + y) % 5 == 0 else NES[0x1a] if x < 8 else NES[0x2a] for x in range(16)] for y in range(16)]
+        await import_png(pg, ".side button:text-is('import picture')", png_file("grass.png", art, 4))
+        assert "4 times bigger" in await pg.locator(".modal").text_content()
+        await pg.screenshot(path=str(OUT / "ui_import_tile.png"), full_page=True)
+        await pg.click(".modal button:text-is('replace')")
+        await pg.wait_for_timeout(400)
+        t1 = (await proj())["tiles"][1]
+        assert t1["px"] != t0["px"] and t1["px"][0] == "0" and t1["px"][1] != "0", "tile import didn't draw"
+        await pg.click("button:has-text('undo')")
+        await pg.wait_for_timeout(400)
+        assert (await proj())["tiles"][1] == t0, "tile import undo"
+        # a tile sheet at 2x: 3 tiles across, one repeat and one blank on the 2nd row
+        ta = [[NES[0x16] if x == y or x == 15 - y else NES[0x0f] for x in range(16)] for y in range(16)]
+        tb = [[NES[0x30] if x % 4 == 0 else NES[0x12] for x in range(16)] for y in range(16)]
+        tc = [[NES[0x27] if (x // 4 + y // 4) % 2 else NES[0x0f] for x in range(16)] for y in range(16)]
+        blank = [[CLEAR] * 16 for _ in range(16)]
+        sheet = [ta[y] + tb[y] + tc[y] for y in range(16)] + [blank[y] + ta[y] + blank[y] for y in range(16)]
+        nt = len((await proj())["tiles"])
+        await import_png(pg, ".side button:text-is('import tile sheet')", png_file("sheet.png", sheet, 2))
+        txt = await pg.locator(".modal").text_content()
+        assert "Add 3 new tiles" in txt and "1 repeated tile" in txt and "2 empty spots" in txt, txt
+        await pg.screenshot(path=str(OUT / "ui_import_sheet.png"), full_page=True)
+        await pg.click(".modal button:text-is('add 3')")
+        await pg.wait_for_timeout(400)
+        assert len((await proj())["tiles"]) == nt + 3, "sheet tiles not added"
+        print("picture import: tile + tile sheet ok")
         await pg.click(".tabs button:has-text('play')")
         await pg.wait_for_timeout(1500)
         await pg.screenshot(path=str(OUT / "ui_title.png"), full_page=True)
@@ -343,6 +409,31 @@ async def main():
         assert z["rate"] == 3 and z["groups"][-1] == 3, f"zone not saved: {z}"
         await pg.screenshot(path=str(OUT / "ui_enemies.png"), full_page=True)
         print("enemies tab ok")
+        # import an enemy picture with its own 3 colors on white; undo puts back picture and colors
+        en = lambda: pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).enemies[0]")
+        e0 = await en()
+        def blob(x, y):
+            dx, dy = x - 24, y - 26
+            r = dx * dx + dy * dy
+            if r > 400: return NES[0x30]
+            if r > 340: return NES[0x0f]
+            if abs(dx) in (6, 7) and -6 < dy < -1: return NES[0x0f]
+            return NES[0x1a] if dy > 6 else NES[0x2a] if dy > -10 else NES[0x27]
+        mon = [[blob(x, y) for x in range(48)] for y in range(48)]
+        await pg.click(".tabs button:has-text('enemies')")
+        await import_png(pg, ".side button:text-is('import picture')", png_file("blob.png", mon, 2))
+        await pg.screenshot(path=str(OUT / "ui_import_enemy.png"), full_page=True)
+        await pg.click(".modal button:text-is('replace')")
+        await pg.wait_for_timeout(400)
+        e1 = await en()
+        assert sorted(e1["pal"]) == sorted([0x1a, 0x2a, 0x27]), f"enemy colors: {e1['pal']}"
+        assert e1["px"][0] == "0" and e1["px"] != e0["px"]
+        await pg.screenshot(path=str(OUT / "ui_import_enemy_done.png"), full_page=True)
+        await pg.click("button:has-text('undo')")
+        await pg.wait_for_timeout(400)
+        e2 = await en()
+        assert e2["px"] == e0["px"] and e2["pal"] == e0["pal"], "enemy import undo"
+        print("picture import: enemy ok")
         # items tab: add an item, starting gold, give BRUNO a starting item
         await pg.click(".tabs button:has-text('items')")
         await pg.click("button:has-text('+ new item')")

@@ -6,7 +6,9 @@
 // or deleting other things doesn't confuse it. A step whose owner was deleted
 // is skipped. Pure, no DOM.
 //
-// step: { list: "maps"|"tiles"|"chars"|"enemies", owner, obj, key, before, after, where }
+// step: { list: "maps"|"tiles"|"chars"|"enemies", owner, obj, key, before, after, where,
+//         also? } -- `also` lists more { obj, key, before, after } changed in
+// the same step (a picture import that also changes the colors).
 
 const MAX = 100;
 const copy = (x) => (Array.isArray(x) ? x.slice() : x);
@@ -19,9 +21,9 @@ export function clearHistory(h) { h.undo.length = 0; h.redo.length = 0; }
 
 // Returns true if the step changed something and was kept.
 export function record(h, step) {
-  if (same(step.before, step.after)) return false;
-  step.before = copy(step.before);
-  step.after = copy(step.after);
+  const parts = [step, ...(step.also ?? [])];
+  if (parts.every((s) => same(s.before, s.after))) return false;
+  for (const s of parts) { s.before = copy(s.before); s.after = copy(s.after); }
   h.undo.push(step);
   if (h.undo.length > MAX) h.undo.shift();
   h.redo.length = 0;
@@ -32,7 +34,7 @@ function move(p, from, to, field) {
   while (from.length) {
     const s = from.pop();
     if (!alive(p, s)) continue;
-    s.obj[s.key] = copy(s[field]);
+    for (const x of [s, ...(s.also ?? [])]) x.obj[x.key] = copy(x[field]);
     to.push(s);
     return s;
   }
