@@ -1,7 +1,7 @@
 // Art tab: draw map tiles and characters, and pick palettes.
 // NES rules are built in: every tile and character uses one 4-color palette.
 import { h, select, seg, split, alertBox, confirmBox } from "./dom.js";
-import { NES_RGB, nesCss, artCanvas } from "../core/nes.js";
+import { NES_RGB, nesCss, artCanvas, drawArt, drawSprite } from "../core/nes.js";
 import { LIMITS, DIRS, mapLooks } from "../core/export.js";
 import { EMPTY_ART, blankChar, removeTile, removeChar, mirrorArt, clone } from "../core/project.js";
 import { undoButtons } from "./undo.js";
@@ -110,56 +110,107 @@ function charsPanel(stage, side, app) {
   const setFrames = (dir, next, frame) => {
     if (app.record({ list: "chars", owner: ch, obj: ch.frames, key: dir, before: ch.frames[dir], after: next, where: { tab: "art", frame } })) {
       ch.frames[dir] = next; commit();
-    }
+    } else app.render();                 // nothing changed, but show where we are
   };
-  const withFrame = (i, px) => { const f = frames.slice(); f[i] = px; return f; };
-  const preview = h("canvas", { class: "px", width: 16, height: 16, style: "width:64px;height:64px;border:1px solid var(--soft)" });
-  animate(preview, frames, pal);
+  const label = (d, f) => `${d} step ${f + 1}`;
+  // copy (or mirror) the frame being drawn into another one: one undo step
+  const copyInto = (target, mirror) => {
+    const [d, f] = target.split(":"), fi = +f;
+    const src = mirror ? mirrorArt(frames[v.frame]) : frames[v.frame];
+    const next = ch.frames[d].slice(); next[fi] = src;
+    v.dir = d; v.frame = fi;             // show the frame that changed
+    setFrames(d, next, fi);
+  };
+  const targets = DIRS.flatMap((d) => [0, 1].map((f) => [`${d}:${f}`, label(d, f)]))
+    .filter(([k]) => k !== `${v.dir}:${v.frame}`);
+  const action = (name, mirror) => h("select", { "aria-label": name, onChange: (e) => { if (e.target.value) copyInto(e.target.value, mirror); } },
+    h("option", { value: "" }, name + "…"), targets.map(([k, l]) => h("option", { value: k }, l)));
+
+  const backdrop = p.palettes.bg[0][0];
+  // all 8 frames: tap one to draw it
+  const strip = h("div", { class: "frames" }, DIRS.map((d) => h("div", {},
+    h("div", { class: "lbl" }, d),
+    h("div", { class: "row" }, [0, 1].map((f) => {
+      const cv = artCanvas(ch.frames[d][f], pal, "px" + (d === v.dir && f === v.frame ? " on" : ""), backdrop);
+      cv.setAttribute("aria-label", label(d, f));
+      cv.title = label(d, f);
+      cv.addEventListener("click", () => { v.dir = d; v.frame = f; app.render(); });
+      return cv;
+    })))));
+
+  const walk = h("canvas", { class: "px walk", width: 64, height: 48, "aria-label": "walk preview" });
+  const steps = DIRS.map((d) => h("canvas", { class: "px", width: 16, height: 16, title: d, "aria-label": `${d} preview` }));
+  walkPreview(walk, steps, ch, pal, groundTile(p), backdrop);
 
   side.append(h("div", { class: "box" },
     h("div", { class: "row" },
       h("input", { type: "text", class: "grow", value: ch.name, onChange: (e) => { ch.name = e.target.value.slice(0, 24) || ch.name; commit(); } })),
     h("p", { class: "hint" }, usedOn(p, v.charEdit)),
     h("div", { class: "row", style: "margin-top:8px" }, "palette", palettePicker(p.palettes.spr, ch.pal, (i) => { ch.pal = i; commit(); }, true)),
-    h("div", { class: "row", style: "margin-top:8px" },
-      seg(DIRS.map((d) => [d, d]), v.dir, (d) => { v.dir = d; app.render(); }),
-      seg([[0, "step 1"], [1, "step 2"]], v.frame, (f) => { v.frame = f; app.render(); }),
-      preview),
+    h("h2", {}, "frames"),
+    strip,
+    h("h2", {}, "walking"),
+    h("div", { class: "walkbox" }, walk, h("div", { class: "steps" }, steps)),
+    h("h2", {}, `drawing: ${label(v.dir, v.frame)}`),
     colorBar(app, pal, true),
     h("div", { class: "row", style: "margin-top:10px" },
-      h("button", { class: "btn sm", onClick: () => setFrames(v.dir, withFrame(1 - v.frame, mirrorArt(frames[v.frame])), 1 - v.frame) }, `mirror into step ${2 - v.frame}`),
-      h("button", { class: "btn sm", onClick: () => setFrames(v.dir, withFrame(1 - v.frame, frames[v.frame]), 1 - v.frame) }, `copy to step ${2 - v.frame}`),
-      (v.dir === "left" || v.dir === "right") && h("button", { class: "btn sm", onClick: () => {
+      action("copy this frame to", false),
+      action("mirror this frame to", true)),
+    (v.dir === "left" || v.dir === "right") && h("div", { class: "row", style: "margin-top:8px" },
+      h("button", { class: "btn sm", onClick: () => {
         setFrames(v.dir === "left" ? "right" : "left", frames.map(mirrorArt), null);
-      } }, `mirror into ${v.dir === "left" ? "right" : "left"}`)),
-    h("p", { class: "hint" }, "Characters are 16x16 with 3 colors plus transparent. Each direction has two steps that alternate as they walk. Tip: for down and up, \"mirror into step 2\" makes a walk cycle from one drawing.")));
+      } }, `mirror both ${v.dir} steps into ${v.dir === "left" ? "right" : "left"}`)),
+    h("p", { class: "hint" }, "Characters are 16x16 with 3 colors plus transparent. Each direction has two steps that alternate as they walk. Tip: for down and up, \"mirror this frame to\" the other step makes a walk cycle from one drawing.")));
   stage.append(
     pixelEditor({ app, key: `char:${v.charEdit}:${v.dir}:${v.frame}`, px: frames[v.frame], pal, transparent: true,
       onChange: (px) => setFrames(v.dir, withFrame(v.frame, px), v.frame) }),
     undoButtons(app));
+  function withFrame(i, px) { const f = frames.slice(); f[i] = px; return f; }
 }
 
-let animTimer = null;
-function animate(cv, frames, pal) {
-  clearInterval(animTimer);
-  const ctx = cv.getContext("2d", { willReadFrequently: true });
-  let f = 0;
-  const draw = () => {
-    if (!cv.isConnected && f > 0) return clearInterval(animTimer);
-    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 16, 16);
-    const img = ctx.getImageData(0, 0, 16, 16);
-    const px = frames[f % 2];
-    for (let i = 0; i < 256; i++) {
-      const val = +px[i];
-      if (!val) continue;
-      const [r, g, b] = NES_RGB[pal[val]];
-      img.data.set([r, g, b, 255], i * 4);
+// The tile under the hero's start spot, for the walk preview's ground.
+function groundTile(p) {
+  const m = p.maps[p.start?.map ?? 0];
+  const t = m && p.tiles[m.cells[(p.start?.y ?? 0) * m.w + (p.start?.x ?? 0)]];
+  return t && t.px ? { px: t.px, pal: p.palettes.bg[t.pal] } : null;
+}
+
+// The walk preview: the character walks a loop around a 4x3-tile patch of
+// ground (right, down, left, up), 1 pixel a frame, and the 4 small boxes
+// step in place. Steps swap every 16 frames, like the game.
+let walkRaf = 0;
+function walkPreview(cv, steps, ch, pal, tile, backdrop) {
+  cancelAnimationFrame(walkRaf);
+  const sprite = (px) => { const c = document.createElement("canvas"); c.width = c.height = 16; drawSprite(c.getContext("2d"), px, pal, 0, 0); return c; };
+  const pics = Object.fromEntries(DIRS.map((d) => [d, ch.frames[d].map(sprite)]));
+  const ground = document.createElement("canvas"); ground.width = ground.height = 16;
+  const gctx = ground.getContext("2d");
+  gctx.fillStyle = nesCss(backdrop); gctx.fillRect(0, 0, 16, 16);
+  if (tile) drawArt(gctx, tile.px, tile.pal, 0, 0);
+  const ctx = cv.getContext("2d");
+  const sctx = steps.map((s) => s.getContext("2d"));
+  // the loop: 48 px right, 32 down, 48 left, 32 up
+  const legs = [["right", 48, 1, 0], ["down", 32, 0, 1], ["left", 48, -1, 0], ["up", 32, 0, -1]];
+  const total = legs.reduce((n, l) => n + l[1], 0);
+  let t = 0;
+  const start = performance.now();
+  const draw = (now = start) => {
+    if (!cv.isConnected && t > 0) return;
+    t = Math.floor((now - start) / (1000 / 60));   // NES frames, whatever the screen's refresh rate
+    const anim = (t >> 4) & 1;
+    let pos = t % total, x = 0, y = 0, dir = "right";
+    for (const [d, len, dx, dy] of legs) {
+      dir = d;
+      if (pos < len) { x += dx * pos; y += dy * pos; break; }
+      x += dx * len; y += dy * len; pos -= len;
     }
-    ctx.putImageData(img, 0, 0);
-    f++;
+    for (let gy = 0; gy < 48; gy += 16) for (let gx = 0; gx < 64; gx += 16) ctx.drawImage(ground, gx, gy);
+    ctx.drawImage(pics[dir][anim], x, y);
+    DIRS.forEach((d, i) => { sctx[i].drawImage(ground, 0, 0); sctx[i].drawImage(pics[d][anim], 0, 0); });
+    t = Math.max(t, 1);
+    walkRaf = requestAnimationFrame(draw);
   };
   draw();
-  animTimer = setInterval(draw, 270);
 }
 
 function palettePicker(pals, value, onChange, sprite = false) {

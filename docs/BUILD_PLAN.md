@@ -545,7 +545,7 @@ Steps (Dec 9):
   column and 12 hues, dark to pale, with no repeated blacks) wherever a
   color is picked (palettes, enemy colors), and in-app boxes for "are you
   sure?" and messages instead of the browser's pop-ups, in every tab.
-- Step 3: characters: a moving preview of the walk in all 4 directions
+- Step 3 (done): characters: a moving preview of the walk in all 4 directions
   (like nesprite's animation preview), frame pictures to pick from, and
   copy or mirror one frame into another.
 - Step 4: PNG import for a tile, a character frame or an enemy picture.

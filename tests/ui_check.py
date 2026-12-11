@@ -161,16 +161,36 @@ async def main():
         await pg.click("text=characters")
         await pg.wait_for_timeout(300)
         await pg.screenshot(path=str(OUT / "ui_chars.png"), full_page=True)
-        # undo: "mirror into step 2" on a character, then undo
-        await pg.click("button:has-text('left')")
-        await pg.click("button:has-text('step 2')")
+        # frames: tap a frame to draw it; copy one frame into another, then undo
+        fr = lambda: pg.evaluate("JSON.parse(localStorage.getItem('ez-rpg-v1')).chars[0].frames")
+        await pg.click(".frames canvas[aria-label='left step 2']")
+        assert "left step 2" in await pg.locator(".side h2:has-text('drawing')").text_content()
         before = await snap("canvas.pixcv")
-        await pg.click("button:has-text('step 1')")
-        await pg.click("button:has-text('copy to step 2')")
+        await pg.click(".frames canvas[aria-label='left step 1']")
+        await pg.select_option("select[aria-label='copy this frame to']", "left:1")
+        await pg.wait_for_timeout(400)
+        f = await fr()
+        assert f["left"][1] == f["left"][0], "copy didn't copy"
+        assert "left step 2" in await pg.locator(".side h2:has-text('drawing')").text_content(), "copy should show the frame it changed"
         await pg.click("button:has-text('undo')")
         await pg.wait_for_timeout(200)
         assert await snap("canvas.pixcv") == before, "character undo didn't restore step 2"
-        print("character undo ok")
+        # mirror into another direction: jumps there; undo jumps back to it
+        await pg.click(".frames canvas[aria-label='down step 1']")
+        up0 = (await fr())["up"][0]
+        await pg.select_option("select[aria-label='mirror this frame to']", "up:0")
+        await pg.wait_for_timeout(400)
+        f = await fr()
+        assert f["up"][0] == "".join(f["down"][0][y * 16:y * 16 + 16][::-1] for y in range(16)), "mirror didn't mirror"
+        await pg.click("button:has-text('undo')")
+        await pg.wait_for_timeout(400)
+        assert (await fr())["up"][0] == up0, "mirror undo"
+        # the walk preview moves
+        w1 = await snap("canvas.walk")
+        await pg.wait_for_timeout(300)
+        assert await snap("canvas.walk") != w1, "walk preview isn't moving"
+        await pg.screenshot(path=str(OUT / "ui_chars_walk.png"), full_page=True)
+        print("character frames + walk preview ok")
         await pg.click("text=palettes")
         await pg.wait_for_timeout(300)
         await pg.screenshot(path=str(OUT / "ui_pals.png"), full_page=True)

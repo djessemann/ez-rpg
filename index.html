@@ -93,6 +93,15 @@
   .growth { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 10px; align-items: center; }
   canvas.graph { width: 100%; max-width: 600px; height: auto; display: block; margin-top: 8px; }
   .picker.enemies canvas { width: 64px; height: 64px; }
+  .frames { display: flex; flex-wrap: wrap; gap: 10px 14px; }
+  .frames .lbl { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .frames .row { gap: 4px; margin: 0; }
+  .frames canvas { width: 48px; height: 48px; border: 1px solid var(--soft); cursor: pointer; }
+  .frames canvas.on { border: 2px solid var(--ink); }
+  .walkbox { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .walkbox canvas.walk { width: 192px; height: 144px; border: 1px solid var(--soft); }
+  .walkbox .steps { display: grid; grid-template-columns: repeat(2, 48px); gap: 6px; }
+  .walkbox .steps canvas { width: 48px; height: 48px; border: 1px solid var(--soft); }
   .lineup { display: flex; align-items: flex-end; justify-content: center; gap: 12px; background: #000; padding: 10px; margin-top: 8px; min-height: 68px; flex-wrap: wrap; }
   .lineup canvas { cursor: pointer; image-rendering: pixelated; }
   .member canvas.big { width: 96px; height: 96px; border: 1px solid var(--soft); flex: none; }

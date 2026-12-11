@@ -349,13 +349,19 @@ uses can't be deleted. Under each character it says which classes and maps
 use it.
 
 - Each character faces 4 ways (down, up, left, right), and each way has
-  **2 steps** that swap as they walk. The little preview animates them.
+  **2 steps** that swap as they walk. All 8 are shown under **frames**: tap
+  one to draw it. The heading above the colors says which one you're drawing.
+- **walking** shows it in motion: the big box walks the character in a loop
+  (right, down, left, up) on the ground where the hero starts, at the game's
+  speed. The 4 small boxes step in place, one per direction.
 - Shortcuts that save a lot of drawing:
-  - **mirror into step 2**: flips your drawing left-to-right for the other
-    step. Great for down and up walk cycles.
-  - **copy to step 2**: copies it as-is.
-  - **mirror into right/left**: draw the left-facing poses once and flip
-    them for the right.
+  - **copy this frame to…**: pick any other frame to copy this drawing into.
+  - **mirror this frame to…**: the same, but flipped left-to-right. Mirror
+    down step 1 into down step 2 for a walk cycle from one drawing.
+  - **mirror both left steps into right** (shown on left and right): draw the
+    left-facing poses once and flip them for the right.
+  After a copy or mirror you're taken to the frame that changed. Undo puts
+  it back.
 
 ### Palettes
 
