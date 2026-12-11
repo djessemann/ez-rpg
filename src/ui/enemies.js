@@ -2,14 +2,14 @@
 // black), its stats, and what it gives when beaten. Below: enemy groups,
 // the sets of enemies a battle is against, and battle zones (which groups
 // attack while walking, and how often; painted on maps in the map tab).
-import { h, seg, num, split, select, alertBox, confirmBox } from "./dom.js";
+import { h, seg, num, split, select, alertBox, confirmBox, meter } from "./dom.js";
 import { drawArt, nesCss } from "../core/nes.js";
-import { LIMITS, enemySize, enemyPieces, enemyWidth, groupProblem } from "../core/export.js";
+import { LIMITS, enemySize, enemyWidth, groupProblem, enemyBudget } from "../core/export.js";
 import { newEnemy, removeEnemy, resizeEnemy, clone, newGroup, removeGroup, groupLabel, newZone, removeZone } from "../core/project.js";
 import { zoneRateSays } from "./map.js";
 import { undoButtons } from "./undo.js";
 import { pixelEditor, colorBar, nesGrid } from "./pixel.js";
-import { importEnemy } from "./importpic.js";
+import { importEnemy, enemyOver } from "./importpic.js";
 
 const pal4 = (e) => [0x0f, ...e.pal];
 
@@ -39,8 +39,8 @@ export function renderEnemiesTab(root, app) {
       return c;
     })) : h("p", { class: "hint" }, "No enemies yet."),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => add("small") }, "+ small"),
-      h("button", { class: "btn sm", onClick: () => add("big") }, "+ big")));
+      h("button", { class: "btn sm", disabled: p.enemies.length >= LIMITS.enemies, onClick: () => add("small") }, "+ small"),
+      h("button", { class: "btn sm", disabled: p.enemies.length >= LIMITS.enemies, onClick: () => add("big") }, "+ big")));
 
   if (!p.enemies.length) {
     stage.append(h("p", { class: "hint" }, "Enemies are what your party fights. Add one, draw it, and give it stats. Then start a battle from a person or event with the \"start battle\" step."));
@@ -54,7 +54,7 @@ export function renderEnemiesTab(root, app) {
     h("div", { class: "row" },
       h("input", { type: "text", class: "grow", value: e.name, maxlength: LIMITS.name, "aria-label": "enemy name",
         onChange: (ev) => { e.name = ev.target.value.slice(0, LIMITS.name) || e.name; commit(); } }),
-      h("button", { class: "btn sm", onClick: () => {
+      h("button", { class: "btn sm", disabled: p.enemies.length >= LIMITS.enemies, onClick: () => {
         if (p.enemies.length >= LIMITS.enemies) return alertBox(`The limit is ${LIMITS.enemies} enemies.`);
         p.enemies.push({ ...clone(e), name: e.name.slice(0, LIMITS.name - 1) + "2" });
         v.enemyEdit = p.enemies.length - 1; commit();
@@ -74,7 +74,7 @@ export function renderEnemiesTab(root, app) {
         if (sz === "small" && !(await confirmBox("Making it small cuts off the right and bottom of the picture. Go ahead?", "make small"))) return;
         resizeEnemy(e, sz); app.clearHistory(); commit();
       })),
-    h("p", { class: "hint" }, `Uses ${enemyPieces(e).tiles.length} of ${LIMITS.pieces} picture pieces (8x8). Empty and repeated pieces are free.`),
+    ...budgetMeters(p, v.enemyEdit),
     h("h2", {}, "colors"),
     h("div", { class: "row" },
       h("div", { class: "swatches" }, [0, 1, 2].map((k) => h("div", {
@@ -99,10 +99,25 @@ export function renderEnemiesTab(root, app) {
 
   stage.append(
     pixelEditor({ app, key: `enemy:${v.enemyEdit}`, px: e.px, pal: pal4(e), transparent: false, size: n,
-      onChange: (px) => { if (app.record({ list: "enemies", owner: e, obj: e, key: "px", before: e.px, after: px, where: { tab: "enemies" } })) { e.px = px; commit(); } } }),
+      onChange: (px) => {
+        const over = enemyOver(p, e, px);
+        if (over) { app.render(); return alertBox(over); }   // the stroke is dropped
+        if (app.record({ list: "enemies", owner: e, obj: e, key: "px", before: e.px, after: px, where: { tab: "enemies" } })) { e.px = px; commit(); }
+      } }),
     colorBar(app, pal4(e), false),
     undoButtons(app),
     h("p", { class: "hint" }, "Black is the background and the lines. On the battle screen enemies stand side by side on black."));
+}
+
+// Picture pieces: this enemy's own, and the most any group it's in uses
+// together (a battle loads all of a group's enemies at once).
+function budgetMeters(p, ei) {
+  const b = enemyBudget(p, ei);
+  return [
+    meter("this picture's pieces (8x8)", b.own, b.max),
+    b.worstGroup >= 0 && meter(`with the others in group ${b.worstGroup + 1}`, b.worst, b.max),
+    h("p", { class: "hint" }, "Empty and repeated 8x8 squares are free." + (b.worstGroup >= 0 ? " Its fullest group is shown: all the enemies in a group have to fit together." : " It's not in a group yet.")),
+  ].filter(Boolean);
 }
 
 // Groups: who you fight together. Each shows as a lineup on black, the way
@@ -151,7 +166,7 @@ function groupsSection(app, commit) {
         bad ? h("p", { class: "hint" }, bad) : null);
     }),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: addGroup }, "+ group")));
+      h("button", { class: "btn sm", disabled: p.groups.length >= LIMITS.groups, onClick: addGroup }, "+ group")));
 }
 
 // Battle zones: a zone sends one of its groups at random while you walk.
@@ -185,5 +200,5 @@ function zonesSection(app, commit) {
         }, { "aria-label": `add group to zone ${zi + 1}` }),
         h("span", { class: "hint" }, `${z.groups.length} of ${LIMITS.zoneGroups}`)))),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => { const err = newZone(p); if (err) return alertBox(err); commit(); } }, "+ zone")));
+      h("button", { class: "btn sm", disabled: p.zones.length >= LIMITS.zones, onClick: () => { const err = newZone(p); if (err) return alertBox(err); commit(); } }, "+ zone")));
 }

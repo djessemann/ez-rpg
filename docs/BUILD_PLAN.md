@@ -517,7 +517,7 @@ Steps (Dec 8):
 
 ---
 
-## Phase 7: nesprite tools in the art tab
+## Phase 7: nesprite tools in the art tab (done)
 
 **Graphics stay in ez-rpg.** v0's art tab is a basic pixel editor that only
 borrows nesprite's look. This phase rebuilds nesprite's actual tools here,
@@ -554,7 +554,7 @@ Steps (Dec 9):
   that fit best are picked for it). A preview shows the result before it
   replaces anything. A tile sheet PNG can also be cut into many tiles at
   once, skipping repeats.
-- Step 5: live budgets while drawing: map tile pieces (of 128) and enemy
+- Step 5 (done): live budgets while drawing: map tile pieces (of 128) and enemy
   picture pieces (of 128) shown next to the canvas and updated after each
   stroke. A stroke or import that would go over is undone, with a message
   that says what to reuse. Buttons that would pass a limit are greyed out.

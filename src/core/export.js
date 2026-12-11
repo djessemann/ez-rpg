@@ -122,6 +122,53 @@ export const zoneBlocks = (m) => [Math.ceil((m.w ?? LIMITS.mapW) / LIMITS.zoneBl
 // bit 2 heals. Damage always hits the other side, healing your own.
 export const spellKind = (sp) => (sp.target === "all" ? 1 : 0) | (sp.effect === "heal" ? 6 : 0);
 
+// ---------- budgets (shown live in the editor) ----------
+
+// Map tiles share one set of 8x8 pieces (the quarters of each tile). Counts
+// them the same way buildRom stores them. `own` holds, per tile, how many of
+// its pieces no other tile uses: the ones to reuse or drop first.
+export function tileBudget(tiles) {
+  const users = new Map();
+  tiles.forEach((t, i) => {
+    for (const [x, y] of [[0, 0], [8, 0], [0, 8], [8, 8]]) {
+      const key = piece(t.px, 16, x, y).join("");
+      if (!users.has(key)) users.set(key, new Set());
+      users.get(key).add(i);
+    }
+  });
+  const own = tiles.map(() => 0);
+  for (const set of users.values()) if (set.size === 1) own[[...set][0]]++;
+  return { used: users.size, max: LIMITS.pieces, own };
+}
+
+// The words for a map tile change that would go over the piece budget.
+export function tileBudgetSays(tiles, b = tileBudget(tiles)) {
+  const top = tiles.map((t, i) => [t.name, b.own[i]]).filter(([, n]) => n > 0)
+    .sort((x, y) => y[1] - x[1]).slice(0, 3).map(([n, k]) => `${n} (${k})`);
+  return `That would make ${b.used} different 8x8 pieces across your map tiles; the limit is ${b.max}. ` +
+    "Reuse quarters: copy a quarter from another tile instead of drawing a new one, or delete tiles you don't use." +
+    (top.length ? ` Tiles with the most pieces of their own: ${top.join(", ")}.` : "");
+}
+
+// An enemy's pieces, and the most pieces any of its groups uses together
+// (a battle loads all of a group's kinds at once).
+export function enemyBudget(p, ei) {
+  const own = enemyPieces(p.enemies[ei]).tiles.length;
+  let worst = own, worstGroup = -1;
+  (p.groups ?? []).forEach((g, gi) => {
+    const kinds = [...new Set(g.enemies)];
+    if (!kinds.includes(ei) || kinds.some((id) => !p.enemies[id])) return;
+    const n = kinds.reduce((a, id) => a + enemyPieces(p.enemies[id]).tiles.length, 0);
+    if (n > worst || worstGroup < 0 && n >= worst) { worst = n; worstGroup = gi; }
+  });
+  return { own, worst, worstGroup, max: LIMITS.pieces };
+}
+
+export function enemyBudgetSays(b) {
+  return `That would make group ${b.worstGroup + 1} use ${b.worst} different 8x8 pieces together; the limit is ${b.max}. ` +
+    "Repeat more of the picture (identical 8x8 squares are stored once, empty ones are free), or take an enemy out of that group.";
+}
+
 // Room an enemy takes in a battle: 4 small or 2 big fit side by side.
 export const enemyWidth = (e) => (e.size === "big" ? 2 : 1);
 

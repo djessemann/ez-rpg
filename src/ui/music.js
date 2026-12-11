@@ -75,7 +75,7 @@ export function renderMusicTab(root, app) {
         playing ? h("div", { style: "margin-top:6px" }, now) : null);
     }),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => chooseFiles(true, (s) => {
+      h("button", { class: "btn sm", disabled: p.songs.length >= LIMITS.songs, onClick: () => chooseFiles(true, (s) => {
         const err = addSong(p, s);
         if (err) return alertBox(err);
         commit();

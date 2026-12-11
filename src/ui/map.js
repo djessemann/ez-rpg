@@ -20,7 +20,7 @@ export function renderMapTab(root, app) {
   // ---- map picker ----
   side.append(h("div", { class: "row" },
     select(p.maps.map((m, i) => [i, m.name]), v.map, (val) => { v.map = +val; v.event = null; rerender(); }, { class: "grow" }),
-    h("button", { class: "btn sm", onClick: () => {
+    h("button", { class: "btn sm", disabled: p.maps.length >= LIMITS.maps, onClick: () => {
       if (p.maps.length >= LIMITS.maps) return alertBox(`The limit is ${LIMITS.maps} maps.`);
       p.maps.push(blankMap(p, `map ${p.maps.length + 1}`));
       v.map = p.maps.length - 1; v.event = null; commit();
@@ -382,9 +382,11 @@ function eventPanel(p, map, v, commit, rerender) {
       map.events.push({ x: v.cell.x, y: v.cell.y, pages: [page] });
       v.event = map.events.length - 1; v.page = 0; commit();
     };
+    const full = map.events.length >= LIMITS.events;
     box.append(
       h("div", {}, `empty spot ${v.cell.x}, ${v.cell.y}`),
-      h("div", { class: "row", style: "margin-top:8px" },
+      full && h("p", { class: "hint" }, `This map has ${LIMITS.events} people and events, the most it can have.`),
+      h("div", { class: "row", style: "margin-top:8px" + (full ? ";display:none" : "") },
         h("button", { class: "btn sm", onClick: () => {
           const used = mapLooks(map);
           const char = used[0] ?? (p.chars.length > 1 ? 1 : null);

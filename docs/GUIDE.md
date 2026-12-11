@@ -547,8 +547,11 @@ Enemies are what your party fights.
   gets for winning.
 - **spell**: an enemy can cast one spell **sometimes** (1 turn in 4),
   **often** (2 in 4) or **mostly** (3 in 4). Enemies never run out of MP.
-- The hint under the size says how many 8x8 picture pieces it uses. Empty
-  and repeated pieces are free.
+- Under the size, two bars show the picture's budget. **this picture's
+  pieces** counts its different 8x8 squares (empty and repeated ones are
+  free). **with the others in group N** counts its fullest group: everyone
+  in a group shares 128 pieces in battle. A stroke or import that would pass
+  128 is dropped, with a message saying which group is full.
 
 ### Enemy groups
 
@@ -673,7 +676,15 @@ next to the game, like the battery in a real cartridge.
 
 ## Limits
 
-The NES is small. These are the current limits:
+The NES is small. These are the current limits. Add buttons go grey when a
+list is full. The two picture budgets are shown live while you draw:
+
+- **map tile pieces** (art tab, under the tile): all map tiles share 128
+  different 8x8 quarters. It also says how many of this tile's quarters no
+  other tile uses. A stroke, import or tile sheet that would pass 128 is
+  dropped, with a message naming the tiles with the most quarters of their
+  own, so you know what to reuse.
+- **enemy pieces** (enemies tab, under the size): see "Enemies tab".
 
 | thing | limit |
 |---|---|
@@ -687,7 +698,7 @@ The NES is small. These are the current limits:
 | enemies | 64 |
 | enemy picture | 48x48 (small) or 80x80 (big) |
 | enemy groups | 64 |
-| enemies in a group | 4 small or 2 big, up to 3 different |
+| enemies in a group | 4 small or 2 big, up to 3 different, 128 8x8 pieces together |
 | battle zones | 16 |
 | items | 64 |
 | items one member carries | 8 |

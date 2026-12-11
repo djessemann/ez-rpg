@@ -597,6 +597,71 @@ async def main():
             await pg.click(".tabs button:has-text('enemies')")
             await pg.wait_for_timeout(200)
             await pg.screenshot(path=str(OUT / f"ui_enemies_{name}.png"))
+        # live budgets: map tiles at exactly 128 pieces; a stroke that would make a 129th
+        # is dropped with a message, and a tile sheet can't add any
+        await pg.set_viewport_size({"width": 1180, "height": 820})
+        await pg.evaluate("""() => {
+          const p = JSON.parse(localStorage.getItem('ez-rpg-v1'));
+          // each quarter's top row spells a different number (1-128) in binary
+          const tile = (n) => { let px = ''; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+            const code = n * 4 + (y >= 8 ? 2 : 0) + (x >= 8 ? 1 : 0) + 1;
+            px += y % 8 === 0 ? (code >> (7 - x % 8)) & 1 : 0; }
+            return { name: 't' + n, pal: 0, solid: false, px }; };
+          p.tiles = Array.from({ length: 32 }, (_, n) => tile(n));
+          p.tiles.push({ ...p.tiles[1], name: 'copy' });
+          localStorage.setItem('ez-rpg-v1', JSON.stringify(p));
+        }""")
+        await pg.reload()
+        await pg.wait_for_timeout(800)
+        await pg.click(".tabs button:has-text('art')")
+        await pg.click("text=map tiles")
+        await pg.wait_for_timeout(300)
+        tm = pg.locator(".meter[aria-label='map tile pieces (8x8)']")
+        assert await tm.get_attribute("aria-valuenow") == "128", await tm.get_attribute("aria-valuenow")
+        assert not await pg.locator(".side button:text-is('+ new')").is_enabled(), "+ new would add a 129th piece (a blank one)"
+        assert await pg.locator(".side button:text-is('duplicate')").is_enabled(), "a copy adds no pieces"
+        await pg.click(".side .picker canvas >> nth=1")
+        await pg.wait_for_timeout(200)
+        before = (await proj())["tiles"][1]["px"]
+        await pg.click("button:text-is('clear')")
+        await pg.wait_for_timeout(300)
+        assert await pg.locator(".modal").is_visible(), "going over the budget should say so"
+        txt = await pg.locator(".modal").text_content()
+        assert "limit is 128" in txt and "most pieces of their own" in txt, txt
+        await pg.screenshot(path=str(OUT / "ui_budget_tiles.png"), full_page=True)
+        await pg.click(".modal button:text-is('ok')")
+        await pg.wait_for_timeout(300)
+        assert (await proj())["tiles"][1]["px"] == before, "the stroke should be dropped"
+        await import_png(pg, ".side button:text-is('import tile sheet')", png_file("sheet.png", sheet, 2))
+        assert "None of those tiles fit" in await pg.locator(".modal").text_content()
+        await pg.click(".modal button:text-is('ok')")
+        print("tile budget ok")
+        # enemies: the ogre (big) and batlings share group 6; filling both with noise is too much
+        import random
+        rnd = random.Random(7)
+        cols = [NES[0x0f], NES[0x16], NES[0x27], NES[0x30]]
+        noise = lambda n: [[rnd.choice(cols) for x in range(n)] for y in range(n)]
+        await pg.click(".tabs button:has-text('enemies')")
+        await pg.click(".picker.enemies canvas >> nth=2")
+        await pg.wait_for_timeout(200)
+        await import_png(pg, ".side button:text-is('import picture')", png_file("ogre.png", noise(80)))
+        await pg.click(".modal button:text-is('replace')")
+        await pg.wait_for_timeout(400)
+        em = pg.locator(".meter[aria-label=\"this picture's pieces (8x8)\"]")
+        assert await em.get_attribute("aria-valuenow") == "100", await em.get_attribute("aria-valuenow")
+        await pg.screenshot(path=str(OUT / "ui_budget_enemy.png"), full_page=True)
+        await pg.click(".picker.enemies canvas >> nth=1")
+        await pg.wait_for_timeout(200)
+        bat = (await proj())["enemies"][1]["px"]
+        await import_png(pg, ".side button:text-is('import picture')", png_file("bat.png", noise(48)))
+        await pg.click(".modal button:text-is('replace')")
+        await pg.wait_for_timeout(300)
+        txt = await pg.locator(".modal").text_content()
+        assert "group 6" in txt and "limit is 128" in txt, txt
+        await pg.click(".modal button:text-is('ok')")
+        await pg.wait_for_timeout(300)
+        assert (await proj())["enemies"][1]["px"] == bat, "the import should be dropped"
+        print("enemy budget ok")
         print("\n".join(errs) or "no console errors")
         await b.close()
 

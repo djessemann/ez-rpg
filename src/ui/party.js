@@ -57,7 +57,7 @@ export function renderPartyTab(root, app) {
         h("label", { class: "row" }, "MP", num(sp.mp, 0, LIMITS.stat, (v) => { sp.mp = v; commit(); }))),
       h("div", { class: "hint", style: "margin-top:6px" }, spellSays(sp)))),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => { const err = newSpell(p); if (err) return alertBox(err); commit(); } }, "+ new spell")),
+      h("button", { class: "btn sm", disabled: p.spells.length >= LIMITS.spells, onClick: () => { const err = newSpell(p); if (err) return alertBox(err); commit(); } }, "+ new spell")),
     h("p", { class: "hint" }, `Damage hits the other side, healing helps your own. Each cast does between 3/4 of its power and all of it; defense doesn't block spells. Classes learn spells by level (on the right), and enemies can cast one (in the enemies tab). Names can be up to ${LIMITS.name} letters.`));
 
   // classes
@@ -98,7 +98,7 @@ export function renderPartyTab(root, app) {
         } }, "+ learn spell"),
         h("span", { class: "hint" }, `${c.spells.length} of ${LIMITS.classSpells}`)))),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => { const err = addClass(p); if (err) return alertBox(err); commit(); } }, "+ new class")),
+      h("button", { class: "btn sm", disabled: p.classes.length >= LIMITS.classes, onClick: () => { const err = addClass(p); if (err) return alertBox(err); commit(); } }, "+ new class")),
     h("p", { class: "hint" }, `A class is a kind of fighter, like "soldier" or "mage". Its look is the character it walks around as (draw looks in the art tab). The numbers are their stats at level 1 and at level ${LIMITS.level}; levels in between step evenly from one to the other. Strength is how hard they hit, defense how little they get hurt, agility how soon they act.`));
 }
 

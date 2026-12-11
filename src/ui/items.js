@@ -36,7 +36,7 @@ export function renderItemsTab(root, app) {
           } }, c.name))) : null,
       h("div", { class: "hint", style: "margin-top:6px" }, itemSays(it, p)))),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => { const err = newItem(p); if (err) return alertBox(err); commit(); } }, "+ new item")),
+      h("button", { class: "btn sm", disabled: p.items.length >= LIMITS.items, onClick: () => { const err = newItem(p); if (err) return alertBox(err); commit(); } }, "+ new item")),
     h("p", { class: "hint" }, `Use items from the pause menu (start, then ITEM). Healing items are used up. Gear is put on with EQUIP: one weapon, armor, shield and helmet each. Key items can't be used up or dropped: events check for them, like a locked door that needs a key ("when the party has" on a page, map tab). Names can be up to ${LIMITS.name} letters.`));
 
   side.append(h("h2", { style: "margin-top:0" }, "starting gold"),

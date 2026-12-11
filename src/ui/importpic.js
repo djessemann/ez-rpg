@@ -4,9 +4,22 @@
 import { h, seg, alertBox, customBox } from "./dom.js";
 import { NES_RGB } from "../core/nes.js";
 import { readPicture, dropBackground, fitTo, snap, bestPalette, bestEnemyColors, cutSheet } from "../core/picture.js";
-import { LIMITS, enemySize } from "../core/export.js";
+import { LIMITS, enemySize, tileBudget, tileBudgetSays, enemyBudget, enemyBudgetSays } from "../core/export.js";
 
 const MAX_SIDE = 2048;
+
+// Budget checks for a change before it's kept: the words to show if it would
+// pass a limit, or null. Used by drawing strokes and by imports.
+export function tilesOver(p, t, px, pal = t.pal) {
+  const tiles = p.tiles.map((x) => (x === t ? { ...x, px, pal } : x));
+  const b = tileBudget(tiles);
+  return b.used > b.max ? tileBudgetSays(tiles, b) : null;
+}
+export function enemyOver(p, e, px) {
+  const q = { ...p, enemies: p.enemies.map((x) => (x === e ? { ...x, px } : x)) };
+  const b = enemyBudget(q, p.enemies.indexOf(e));
+  return b.worst > b.max ? enemyBudgetSays(b) : null;
+}
 
 // Ask for a picture file. Resolves to ImageData-like pixels, or null.
 export function pickPicture() {
@@ -103,6 +116,8 @@ export async function importTile(app, t, done) {
   });
   if (!r) return;
   const px = snap(fit, pals[r.value]).px;
+  const over = tilesOver(p, t, px);
+  if (over) return alertBox(over);
   if (app.record({ list: "tiles", owner: t, obj: t, key: "px", before: t.px, after: px,
     also: [{ obj: t, key: "pal", before: t.pal, after: r.value }], where: { tab: "art" } })) { t.px = px; t.pal = r.value; }
   done();
@@ -144,6 +159,8 @@ export async function importEnemy(app, e, done) {
   });
   if (!r) return;
   const colors = pal(r.value), px = snap(fit, colors).px;
+  const over = enemyOver(app.project, e, px);
+  if (over) return alertBox(over);
   if (app.record({ list: "enemies", owner: e, obj: e, key: "px", before: e.px, after: px,
     also: [{ obj: e, key: "pal", before: e.pal, after: colors.slice(1) }], where: { tab: "enemies" } })) { e.px = px; e.pal = colors.slice(1); }
   done();
@@ -157,16 +174,23 @@ export async function importSheet(app, done) {
   if (pic.w < 16 || pic.h < 16) return alertBox(`That picture is ${pic.w}x${pic.h} after shrinking. A tile sheet needs 16x16 tiles side by side.`);
   const cut = cutSheet(pic, pals, p.tiles);
   const room = LIMITS.tiles - p.tiles.length;
-  const add = cut.tiles.slice(0, room);
+  const add = [], all = p.tiles.slice();
+  let noPieces = 0;
+  for (const t of cut.tiles.slice(0, room)) {
+    const next = [...all, t];
+    if (tileBudget(next).used > LIMITS.pieces) { noPieces++; continue; }
+    all.push(t); add.push(t);
+  }
   const info = [
     pic.scale > 1 && `It was drawn ${pic.scale} times bigger, so it was shrunk back.`,
     (pic.w % 16 || pic.h % 16) && `It's ${pic.w}x${pic.h}; the edges that don't make a whole 16x16 tile are left out.`,
     cut.repeats && `${cut.repeats} repeated ${cut.repeats === 1 ? "tile is" : "tiles are"} skipped (including ones you already have).`,
     cut.blank && `${cut.blank} empty ${cut.blank === 1 ? "spot is" : "spots are"} skipped.`,
     cut.tiles.length > room && `${cut.tiles.length - room} more ${cut.tiles.length - room === 1 ? "doesn't" : "don't"} fit: the limit is ${LIMITS.tiles} tiles.`,
+    noPieces && `${noPieces} more ${noPieces === 1 ? "doesn't" : "don't"} fit: map tiles can use ${LIMITS.pieces} different 8x8 pieces in all.`,
     "Each tile gets the map palette that fits it best.",
   ].filter(Boolean);
-  if (!add.length) return alertBox(room ? "No new tiles in that picture. " + info.slice(0, -1).join(" ") : `The limit is ${LIMITS.tiles} tiles.`);
+  if (!add.length) return alertBox(!room ? `The limit is ${LIMITS.tiles} tiles.` : (noPieces ? "None of those tiles fit. " : "No new tiles in that picture. ") + info.slice(0, -1).join(" "));
   const body = h("div", {},
     h("p", { style: "margin:0 0 10px" }, `Add ${add.length} new ${add.length === 1 ? "tile" : "tiles"}?`),
     h("div", { class: "row", style: "gap:4px" }, add.map((t) => artPreview(t.px, 16, pals[t.pal], 2))),

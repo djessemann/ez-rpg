@@ -1,12 +1,12 @@
 // Art tab: draw map tiles and characters, and pick palettes.
 // NES rules are built in: every tile and character uses one 4-color palette.
-import { h, select, seg, split, alertBox, confirmBox } from "./dom.js";
+import { h, select, seg, split, alertBox, confirmBox, meter } from "./dom.js";
 import { NES_RGB, nesCss, artCanvas, drawArt, drawSprite } from "../core/nes.js";
-import { LIMITS, DIRS, mapLooks } from "../core/export.js";
+import { LIMITS, DIRS, mapLooks, tileBudget } from "../core/export.js";
 import { EMPTY_ART, blankChar, removeTile, removeChar, mirrorArt, clone } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 import { pixelEditor, colorBar, nesGrid } from "./pixel.js";
-import { importTile, importFrame, importSheet } from "./importpic.js";
+import { importTile, importFrame, importSheet, tilesOver } from "./importpic.js";
 
 export function renderArtTab(root, app) {
   const v = app.view;
@@ -24,6 +24,8 @@ function tilesPanel(stage, side, app) {
   v.tileEdit = Math.min(v.tileEdit, p.tiles.length - 1);
   const t = p.tiles[v.tileEdit];
   const commit = () => { app.save(); app.render(); };
+  // a new tile is blank: one more piece if no tile has an empty quarter yet
+  const blankOver = tileBudget([...p.tiles, { px: EMPTY_ART }]).used > LIMITS.pieces;
 
   side.append(h("h2", {}, `map tiles (${p.tiles.length} of ${LIMITS.tiles})`),
     h("div", { class: "picker" }, p.tiles.map((tt, i) => {
@@ -33,12 +35,12 @@ function tilesPanel(stage, side, app) {
       return c;
     })),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => {
+      h("button", { class: "btn sm", disabled: p.tiles.length >= LIMITS.tiles || blankOver, onClick: () => {
         if (p.tiles.length >= LIMITS.tiles) return alertBox(`The limit is ${LIMITS.tiles} tiles.`);
         p.tiles.push({ name: `tile ${p.tiles.length + 1}`, pal: t.pal, solid: false, px: EMPTY_ART });
         v.tileEdit = p.tiles.length - 1; commit();
       } }, "+ new"),
-      h("button", { class: "btn sm", onClick: () => {
+      h("button", { class: "btn sm", disabled: p.tiles.length >= LIMITS.tiles, onClick: () => {
         if (p.tiles.length >= LIMITS.tiles) return alertBox(`The limit is ${LIMITS.tiles} tiles.`);
         p.tiles.push({ ...clone(t), name: t.name + " copy" });
         v.tileEdit = p.tiles.length - 1; commit();
@@ -52,7 +54,7 @@ function tilesPanel(stage, side, app) {
       } }, "delete")),
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "btn sm", onClick: () => importTile(app, t, commit) }, "import picture"),
-      h("button", { class: "btn sm", onClick: () => importSheet(app, (last) => { v.tileEdit = last; commit(); }) }, "import tile sheet")));
+      h("button", { class: "btn sm", disabled: p.tiles.length >= LIMITS.tiles, onClick: () => importSheet(app, (last) => { v.tileEdit = last; commit(); }) }, "import tile sheet")));
 
   side.append(h("div", { class: "box" },
     h("div", { class: "row" },
@@ -62,9 +64,17 @@ function tilesPanel(stage, side, app) {
       seg([[false, "walkable"], [true, "solid"]], !!t.solid, (s) => { t.solid = s; commit(); })),
     colorBar(app, p.palettes.bg[t.pal], false),
     h("p", { class: "hint" }, "Each tile is 16x16 and uses one palette. The four 8x8 quarters (marked by the center lines) are shared between tiles when they match, which saves space.")));
+  const budget = tileBudget(p.tiles);
+  side.append(
+    meter("map tile pieces (8x8)", budget.used, budget.max),
+    h("p", { class: "hint" }, `All map tiles together. ${budget.own[v.tileEdit] ? `This tile has ${budget.own[v.tileEdit]} ${budget.own[v.tileEdit] === 1 ? "piece" : "pieces"} no other tile uses.` : "Every piece of this tile is shared with another tile, or empty."}`));
   stage.append(
     pixelEditor({ app, key: `tile:${v.tileEdit}`, px: t.px, pal: p.palettes.bg[t.pal], transparent: false,
-      onChange: (px) => { if (app.record({ list: "tiles", owner: t, obj: t, key: "px", before: t.px, after: px, where: { tab: "art" } })) { t.px = px; commit(); } } }),
+      onChange: (px) => {
+        const over = tilesOver(p, t, px);
+        if (over) { app.render(); return alertBox(over); }   // the stroke is dropped
+        if (app.record({ list: "tiles", owner: t, obj: t, key: "px", before: t.px, after: px, where: { tab: "art" } })) { t.px = px; commit(); }
+      } }),
     undoButtons(app));
 }
 
@@ -92,12 +102,12 @@ function charsPanel(stage, side, app) {
       return cv;
     })),
     h("div", { class: "row", style: "margin-top:8px" },
-      h("button", { class: "btn sm", onClick: () => {
+      h("button", { class: "btn sm", disabled: p.chars.length >= LIMITS.chars, onClick: () => {
         if (p.chars.length >= LIMITS.chars) return alertBox(`The limit is ${LIMITS.chars} characters.`);
         p.chars.push(blankChar(`character ${p.chars.length + 1}`));
         v.charEdit = p.chars.length - 1; commit();
       } }, "+ new"),
-      h("button", { class: "btn sm", onClick: () => {
+      h("button", { class: "btn sm", disabled: p.chars.length >= LIMITS.chars, onClick: () => {
         if (p.chars.length >= LIMITS.chars) return alertBox(`The limit is ${LIMITS.chars} characters.`);
         p.chars.push({ ...clone(ch), name: ch.name + " copy" });
         v.charEdit = p.chars.length - 1; commit();

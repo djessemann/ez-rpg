@@ -98,3 +98,11 @@ export const alertBox = (msg) => openBox(msg, "ok", false);
 // A box with any content (a Node), cancel and ok. Resolves true or false.
 export const customBox = (body, okLabel = "ok") => openBox(body, okLabel, true);
 export const promptBox = (msg, value = "", okLabel = "ok") => openBox(msg, okLabel, true, value);
+
+// A budget bar: "label: used of max" over a filled bar.
+export function meter(label, used, max) {
+  return h("div", { class: "budget" },
+    h("div", { class: "row" }, h("span", { class: "grow" }, label), h("span", {}, `${used} of ${max}`)),
+    h("div", { class: "meter", role: "meter", "aria-label": label, "aria-valuenow": String(used), "aria-valuemax": String(max) },
+      h("div", { style: `width:${Math.min(100, (used / max) * 100)}%` })));
+}
