@@ -179,15 +179,15 @@ save.
 | 1 | Scrolling maps (+ vehicle groundwork) (done) | big overworlds, towns bigger than one screen |
 | 2 | Menus, choices, and variables (done) | yes/no questions, numbers, a pause menu |
 | 3 | Battles and the party (done) | random fights, enemies, a party of 3, classes, levels |
-| 4 | Items and money | shops, inns, chests, equipment, keys |
-| 5 | Saving, title, and endings | a full game you can start, save, lose, and win |
-| 6 | Music import | nes-tracker songs, fanfares, sound effects |
-| 7 | nesprite tools in the art tab | full drawing tools, PNG import |
-| 8 | Vehicles and polish | ships, airships, common events, asset library |
+| 4 | Items and money (done) | shops, inns, chests, equipment, keys |
+| 5 | Saving, title, and endings (done) | a full game you can start, save, lose, and win |
+| 6 | Music import (done) | nes-tracker songs, fanfares, sound effects |
+| 7 | nesprite tools in the art tab (done) | full drawing tools, PNG import |
+| 8 | Vehicles and polish (done) | ships, airships, common events, asset library |
 
 Can be slipped in between any two phases:
 
-- **Playtest debug tools:** start on any map, flip switches while playing.
+- **Playtest debug tools:** done in phase 8 (play tab, test tools).
   ("Max stats" is done, in phase 3.)
 
 ---
@@ -561,7 +561,7 @@ Steps (Dec 9):
 
 ---
 
-## Phase 8: Vehicles and polish
+## Phase 8: Vehicles and polish (done)
 
 Steps, in order:
 

@@ -85,9 +85,9 @@ The user guide is `docs/GUIDE.md`.
    move NPC, fade, heal party, battle start, end game.
 7. **Saving the game** with battery RAM (inn or king), title screen,
    game-over and ending.
-8. **Polish.** Balance tools (XP curve graph, battle simulator), common
-   events, vehicles (ship), undo, sprite flicker when more than 4 people
-   stand in a row.
+8. **Polish.** Done: balance tools (XP curve graph, battle simulator),
+   common events, ship and airship, undo, playtest test tools, the asset
+   library, sprite flicker when more than 4 people stand in a row.
 
 ## Known limits in v0
 
@@ -96,4 +96,4 @@ The user guide is `docs/GUIDE.md`.
   pieces across all map tiles.
 - Text box always uses map palette 1 (backdrop color + its last color).
 - More than 4 characters on one horizontal line take turns blinking.
-- No sound yet.
+- Up to 16 songs, from nes-tracker save files, plus the built-in sound effects.
