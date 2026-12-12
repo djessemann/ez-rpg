@@ -1,7 +1,9 @@
 // Project helpers: create, edit, and keep references consistent when things
 // are added or removed. The project format is described in docs/PLAN.md.
 import { STARTER } from "./starter.js";
-import { LIMITS, DIRS, blankEnemyArt } from "./export.js";
+import { LIMITS, DIRS, blankEnemyArt, tileBudget, tileBudgetSays } from "./export.js";
+import { NES_RGB } from "./nes.js";
+import { colorDist } from "./picture.js";
 
 export const clone = (x) => JSON.parse(JSON.stringify(x));
 // the project format version normalize() brings old projects up to
@@ -142,6 +144,70 @@ export function removeMap(p, i) {
   for (const v of Object.values(p.vehicles ?? {})) if (v && v.map > i) v.map--;
   if (p.titleMap === i) p.titleMap = null;           // the title picture: none
   else if (p.titleMap > i) p.titleMap--;
+  return null;
+}
+
+// ---------- the library: ready-made things to copy in ----------
+// Library tiles and characters keep their own 4 NES colors. Copying one in
+// picks the game palette that draws it best (an exact match if there is one)
+// and moves each pixel to that palette's closest color.
+
+// how far a library thing's colors are from palette `pal`, and the color
+// each of its 4 colors becomes. `from` = 1 for sprites (color 0 is see-through).
+function fitColors(colors, uses, pal, from) {
+  let err = 0;
+  const to = colors.map((c, k) => {
+    if (k < from) return k;
+    let best = from, bd = Infinity;
+    for (let j = from; j < 4; j++) {
+      const d = colorDist(NES_RGB[c & 0x3f], NES_RGB[pal[j] & 0x3f]);
+      if (d < bd) { bd = d; best = j; }
+    }
+    err += bd * uses[k];
+    return best;
+  });
+  return { err, to };
+}
+function fitPalette(pals, colors, pxs, from) {
+  const uses = [0, 0, 0, 0];
+  for (const s of pxs) for (const ch of s) uses[+ch]++;
+  let best = null;
+  pals.forEach((pal, i) => {
+    const same = pal.every((c, k) => k < from || c === colors[k]);
+    const f = fitColors(colors, uses, pal, from);
+    const err = same ? -1 : f.err;
+    if (!best || err < best.err) best = { pal: i, err, to: f.to };
+  });
+  return { pal: best.pal, recolor: (px) => [...px].map((ch) => best.to[+ch]).join("") };
+}
+
+// Copy a library map tile in. Returns an error message, or null.
+export function addLibraryTile(p, t) {
+  if (p.tiles.length >= LIMITS.tiles) return `A game can have up to ${LIMITS.tiles} map tiles.`;
+  const { pal, recolor } = fitPalette(p.palettes.bg, t.colors, [t.px], 0);
+  const tile = { name: t.name, pal, solid: t.solid, ship: t.ship, land: t.land, px: recolor(t.px) };
+  if (p.tiles.some((x) => x.pal === tile.pal && x.px === tile.px)) return `You already have this tile (${t.name}).`;
+  const next = [...p.tiles, tile];
+  const b = tileBudget(next);
+  if (b.used > LIMITS.pieces) return tileBudgetSays(next, b);
+  p.tiles.push(tile);
+  return null;
+}
+
+// Copy a library character look in. Returns an error message, or null.
+export function addLibraryChar(p, c) {
+  if (p.chars.length >= LIMITS.chars) return `A game can have up to ${LIMITS.chars} looks.`;
+  const all = Object.values(c.frames).flat();
+  const { pal, recolor } = fitPalette(p.palettes.spr, c.colors, all, 1);
+  const frames = Object.fromEntries(Object.entries(c.frames).map(([d, f]) => [d, f.map(recolor)]));
+  p.chars.push({ name: c.name, pal, frames });
+  return null;
+}
+
+// Copy a library enemy in (with its own colors and suggested stats).
+export function addLibraryEnemy(p, e) {
+  if (p.enemies.length >= LIMITS.enemies) return `A game can have up to ${LIMITS.enemies} enemies.`;
+  p.enemies.push(clone(e));
   return null;
 }
 

@@ -581,8 +581,12 @@ Steps, in order:
 4. **Battle simulator:** done (enemies tab, each zone's "try it"): win
    rate at a level, and battles to reach level N. Tested against the
    engine.
-5. **Starter asset library:** ready-made tiles, characters, enemies and songs
-   to start from.
+5. **Starter asset library:** done. A **library** button in the art tab
+   (map tiles, characters), the enemies tab and the music tab adds copies
+   of ready-made things: 17 map tiles, 5 people, 3 enemies with stats, and
+   4 songs (castle, cave, boss, shrine). Copies take the game's closest
+   palette and respect the limits. Art lives in `art/library/`, built into
+   `src/core/library.js` by `node tools/build_library.mjs`.
 
 ---
 

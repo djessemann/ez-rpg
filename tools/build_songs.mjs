@@ -1,6 +1,7 @@
-// Builds the sample game's songs as nes-tracker save files:
-//   node tools/build_songs.mjs   ->  art/starter/songs/*.json
-// Then run node tools/build_starter.mjs to put them in the sample game.
+// Builds the sample game's songs, and the library's extra songs, as
+// nes-tracker save files:
+//   node tools/build_songs.mjs   ->  art/starter/songs/*.json, art/library/songs/*.json
+// Then run node tools/build_starter.mjs and node tools/build_library.mjs.
 // The .json files open in nes-tracker as they are.
 //
 // Notes are written per 16-step pattern, one string per channel:
@@ -14,6 +15,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 const OUT = new URL("../art/starter/songs/", import.meta.url);
+const LIB = new URL("../art/library/songs/", import.meta.url);
 const PULSE = {
   pluck: [15, 11, 8, 6, 4, 3, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0],
   lead: [12, 15, 14, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13],
@@ -47,7 +49,7 @@ function cells(str, noise, where) {
 }
 
 // song: { name, bpm, p1: [duty, vol, shape], p2, noise: [vol, shape], parts: [{ p1, p2, tri, noise }], order }
-function song(file, s) {
+function song(file, s, out = OUT) {
   const empty = "r.16";
   const patterns = s.parts.map((pt, i) => Object.fromEntries(["p1", "p2", "tri", "noise"].map((ch) =>
     [ch, cells(pt[ch] ?? empty, ch === "noise", `${file} part ${i + 1} ${ch}`)])));
@@ -61,7 +63,7 @@ function song(file, s) {
     chans: { p1: pulse(s.p1), p2: pulse(s.p2), tri: {}, noise: { vol: s.noise[0], shape: s.noise[1], env: [...NOISE[s.noise[1]]] } },
     oct: { p1: 5, p2: 4, tri: 2 },
   };
-  writeFileSync(new URL(`${file}.json`, OUT), JSON.stringify(doc, null, 1) + "\n");
+  writeFileSync(new URL(`${file}.json`, out), JSON.stringify(doc, null, 1) + "\n");
   return doc;
 }
 
@@ -70,6 +72,7 @@ const march = { C: "C3.2' G2.2' C3.2' G2.2'", G: "G2.2' D3.2' G2.2' D3.2'", F: "
 const offbeat = { C: "r.1 E4.1 r.1 G4.1 r.1 E4.1 r.1 G4.1", G: "r.1 B3.1 r.1 D4.1 r.1 B3.1 r.1 D4.1", F: "r.1 A3.1 r.1 C4.1 r.1 A3.1 r.1 C4.1", Dm: "r.1 F3.1 r.1 A3.1 r.1 F3.1 r.1 A3.1" };
 const bars = (table, ...names) => names.map((n) => table[n]).join(" | ");
 mkdirSync(OUT, { recursive: true });
+mkdirSync(LIB, { recursive: true });
 
 // ---- title: a march in C ----
 const marchDrums = "k.2 s.2 k.2 s.1 s.1 | k.2 s.2 k.2 s.1 s.1";
@@ -183,3 +186,70 @@ song("inn", {
   ],
 });
 console.log("songs: title, village, field, battle, victory, levelup, inn");
+
+// ======== the library: extra songs to start from (not in the sample game) ========
+
+// ---- castle: stately, D major ----
+const royal = { D: "D3.4_ A2.4_", G: "G2.4_ D3.4_", A: "A2.4_ E3.4_", Bm: "B2.4_ F#3.4_", Em: "E3.4_ B2.4_" };
+const court = { D: "A3.2' D4.2' F#4.2' D4.2'", G: "B3.2' D4.2' G4.2' D4.2'", A: "C#4.2' E4.2' A4.2' E4.2'", Bm: "B3.2' D4.2' F#4.2' D4.2'",
+  Em: "B3.2' E4.2' G4.2' E4.2'" };
+const cas = (p1, a, b) => ({ p1, p2: bars(court, a, b), tri: bars(royal, a, b), noise: "k.4 s.2 s.2 | k.4 s.2 s.1 s.1" });
+song("castle", {
+  name: "castle", bpm: 50, p1: [2, 11, "long"], p2: [1, 6, "pluck"], noise: [4, "tight"],
+  parts: [
+    cas("F#5.3 E5.1 D5.2 A4.2 | C#5.2 D5.2 E5.4", "D", "A"),
+    cas("D5.3 C#5.1 B4.2 D5.2 | G5.4 F#5.2 E5.2", "Bm", "G"),
+    cas("F#5.3 G5.1 A5.2 F#5.2 | E5.2 F#5.2 E5.2 C#5.2", "D", "A"),
+    cas("B5.3 A5.1 G5.2 E5.2 | D5.6 r.2", "G", "D"),
+  ],
+}, LIB);
+
+// ---- cave: slow and eerie, D minor ----
+const deep = { Dm: "D2.8_", Bb: "Bb2.8_", Gm: "G2.8_", A: "A2.8_" };
+const drip = { Dm: "D4.1 A4.1 F4.1 A4.1 D4.1 A4.1 F4.1 A4.1", Bb: "D4.1 Bb4.1 F4.1 Bb4.1 D4.1 Bb4.1 F4.1 Bb4.1",
+  Gm: "D4.1 Bb4.1 G4.1 Bb4.1 D4.1 Bb4.1 G4.1 Bb4.1", A: "C#4.1 A4.1 E4.1 A4.1 C#4.1 A4.1 E4.1 A4.1" };
+const cav = (p1, a, b) => ({ p1, p2: bars(drip, a, b), tri: bars(deep, a, b), noise: "r.7 h.1 | r.5 h.1 r.2" });
+song("cave", {
+  name: "cave", bpm: 40, p1: [1, 9, "soft"], p2: [2, 5, "pluck"], noise: [3, "tight"],
+  parts: [
+    cav("r.4 A4.4 | G#4.2 A4.2 F4.4", "Dm", "Dm"),
+    cav("r.4 D5.4 | C#5.6 r.2", "Bb", "A"),
+    cav("r.4 F5.4 | E5.2 D5.2 Bb4.4", "Dm", "Gm"),
+    cav("A4.3 G4.1 E4.2 C#4.2 | D4.6 r.2", "A", "Dm"),
+  ],
+}, LIB);
+
+// ---- boss: fast and dark, C minor ----
+const doom = { Cm: "C2.1 C3.1 C2.1 C3.1 C2.1 C3.1 C2.1 C3.1", Ab: "Ab2.1 Ab3.1 Ab2.1 Ab3.1 Ab2.1 Ab3.1 Ab2.1 Ab3.1",
+  G: "G2.1 G3.1 G2.1 G3.1 G2.1 G3.1 G2.1 G3.1", Fm: "F2.1 F3.1 F2.1 F3.1 F2.1 F3.1 F2.1 F3.1" };
+const stab = { Cm: "Eb4.1 G4.1 C5.1 G4.1 Eb4.1 G4.1 C5.1 G4.1", Ab: "Eb4.1 Ab4.1 C5.1 Ab4.1 Eb4.1 Ab4.1 C5.1 Ab4.1",
+  G: "D4.1 G4.1 B4.1 G4.1 D4.1 G4.1 B4.1 G4.1", Fm: "F4.1 Ab4.1 C5.1 Ab4.1 F4.1 Ab4.1 C5.1 Ab4.1" };
+const bos = (p1, a, b) => ({ p1, p2: bars(stab, a, b), tri: bars(doom, a, b), noise: beat });
+song("boss", {
+  name: "boss", bpm: 88, p1: [2, 12, "lead"], p2: [0, 8, "pluck"], noise: [7, "crisp"],
+  parts: [
+    { p1: "C5.1 r.1 C5.1 r.1 Db5.1 r.1 C5.1 r.1 | B4.1 r.1 B4.1 r.1 G4.4", p2: "G4.1 r.1 G4.1 r.1 Ab4.1 r.1 G4.1 r.1 | F4.1 r.1 F4.1 r.1 D4.4",
+      tri: "C2.1 C2.1 C2.1 C2.1 Db2.1 Db2.1 C2.1 C2.1 | G2.1 G2.1 G2.1 G2.1 G2.4'", noise: "k.1 k.1 k.1 k.1 k.1 k.1 k.1 k.1 | s.1 s.1 s.1 s.1 s.4" },
+    bos("C5.2 Eb5.2 G5.3 F5.1 | Eb5.2 D5.2 C5.4", "Cm", "Cm"),
+    bos("Ab5.3 G5.1 F5.2 Eb5.2 | D5.2 B4.2 G4.4", "Ab", "G"),
+    bos("C5.2 Eb5.2 G5.2 C6.2 | Ab5.4 F5.4", "Cm", "Fm"),
+    bos("Eb5.2 F5.2 G5.2 Ab5.2 | B5.4 G5.4", "Ab", "G"),
+    bos("C6.3 Bb5.1 Ab5.2 F5.2 | G5.4 Eb5.2 C5.2", "Fm", "Cm"),
+    bos("D5.2 F5.2 B4.2 D5.2 | C5.6 r.2", "G", "Cm"),
+  ],
+}, LIB);
+
+// ---- shrine: calm and holy, G major ----
+const hum = { G: "D4.8_", C: "E4.8_", D: "F#4.8_", Em: "G4.8_", Am: "E4.8_" };
+const floor = { G: "G2.8_", C: "C3.8_", D: "D3.8_", Em: "E2.8_", Am: "A2.8_" };
+const shr = (p1, a, b) => ({ p1, p2: bars(hum, a, b), tri: bars(floor, a, b) });
+song("shrine", {
+  name: "shrine", bpm: 42, p1: [1, 9, "soft"], p2: [2, 5, "long"], noise: [3, "tight"],
+  parts: [
+    shr("D5.4 B4.2 D5.2 | E5.4 G5.4", "G", "C"),
+    shr("E5.2 D5.2 C5.2 A4.2 | D5.6 r.2", "Am", "D"),
+    shr("D5.4 G5.2 F#5.2 | E5.2 D5.2 B4.4", "G", "Em"),
+    shr("C5.2 E5.2 D5.2 A4.2 | G4.6 r.2", "C", "G"),
+  ],
+}, LIB);
+console.log("library songs: castle, cave, boss, shrine");

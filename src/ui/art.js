@@ -3,7 +3,9 @@
 import { h, select, seg, split, alertBox, confirmBox, meter } from "./dom.js";
 import { NES_RGB, nesCss, artCanvas, drawArt, drawSprite } from "../core/nes.js";
 import { LIMITS, DIRS, mapLooks, tileBudget } from "../core/export.js";
-import { EMPTY_ART, blankChar, removeTile, removeChar, mirrorArt, clone } from "../core/project.js";
+import { EMPTY_ART, blankChar, removeTile, removeChar, mirrorArt, clone, addLibraryTile, addLibraryChar } from "../core/project.js";
+import { LIBRARY } from "../core/library.js";
+import { libraryBox } from "./library.js";
 import { undoButtons } from "./undo.js";
 import { pixelEditor, colorBar, nesGrid } from "./pixel.js";
 import { importTile, importFrame, importSheet, tilesOver } from "./importpic.js";
@@ -54,7 +56,14 @@ function tilesPanel(stage, side, app) {
       } }, "delete")),
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "btn sm", onClick: () => importTile(app, t, commit) }, "import picture"),
-      h("button", { class: "btn sm", disabled: p.tiles.length >= LIMITS.tiles, onClick: () => importSheet(app, (last) => { v.tileEdit = last; commit(); }) }, "import tile sheet")));
+      h("button", { class: "btn sm", disabled: p.tiles.length >= LIMITS.tiles, onClick: () => importSheet(app, (last) => { v.tileEdit = last; commit(); }) }, "import tile sheet")),
+    h("div", { style: "margin-top:8px" }, libraryBox(app, "tiles", "map tiles",
+      LIBRARY.tiles.map((lt) => ({ name: lt.name, look: () => artCanvas(lt.px, lt.colors) })),
+      (i) => {
+        const err = addLibraryTile(p, LIBRARY.tiles[i]);
+        if (err) return err;
+        v.tileEdit = p.tiles.length - 1; commit(); return null;
+      }, "Tap one to add a copy to your map tiles. It uses the palette closest to its colors, so it can look a little different in your game. Solid, ship and airship are already set.")));
 
   side.append(h("div", { class: "box" },
     h("div", { class: "row" },
@@ -120,7 +129,14 @@ function charsPanel(stage, side, app) {
         const err = removeChar(p, v.charEdit);
         if (err) return alertBox(err);
         v.charEdit = Math.max(0, v.charEdit - 1); commit();
-      } }, "delete")));
+      } }, "delete")),
+    h("div", { style: "margin-top:8px" }, libraryBox(app, "chars", "characters",
+      LIBRARY.chars.map((lc) => ({ name: lc.name, look: () => artCanvas(lc.frames.down[0], lc.colors, "px", 0x0f) })),
+      (i) => {
+        const err = addLibraryChar(p, LIBRARY.chars[i]);
+        if (err) return err;
+        v.charEdit = p.chars.length - 1; commit(); return null;
+      }, "Tap one to add a copy to your characters, with all its walking steps. It uses the palette closest to its colors.")));
 
   const frames = ch.frames[v.dir];
   // Every character drawing change goes through here, so it can be undone.

@@ -93,6 +93,12 @@
   .growth { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 10px; align-items: center; }
   canvas.graph { width: 100%; max-width: 600px; height: auto; display: block; margin-top: 8px; }
   .picker.enemies canvas { width: 64px; height: 64px; }
+  .lib { display: flex; flex-wrap: wrap; gap: 6px; }
+  .lib button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 72px; padding: 8px 6px 6px;
+                font: inherit; font-size: 11px; color: var(--ink); background: var(--bg); border: 1px solid var(--soft); border-radius: 0; cursor: pointer; }
+  .lib button:active { background: #222; }
+  .lib canvas { width: 40px; height: 40px; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  .lib.enemies canvas { width: 64px; height: 64px; }
   .frames { display: flex; flex-wrap: wrap; gap: 10px 14px; }
   .frames .lbl { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   .frames .row { gap: 4px; margin: 0; }

@@ -5,7 +5,9 @@
 import { h, seg, num, split, select, alertBox, confirmBox, meter } from "./dom.js";
 import { drawArt, nesCss } from "../core/nes.js";
 import { LIMITS, enemySize, enemyWidth, groupProblem, enemyBudget } from "../core/export.js";
-import { newEnemy, removeEnemy, resizeEnemy, clone, newGroup, removeGroup, groupLabel, newZone, removeZone } from "../core/project.js";
+import { newEnemy, removeEnemy, resizeEnemy, clone, newGroup, removeGroup, groupLabel, newZone, removeZone, addLibraryEnemy } from "../core/project.js";
+import { LIBRARY } from "../core/library.js";
+import { libraryBox } from "./library.js";
 import { zoneRateSays } from "./map.js";
 import { undoButtons } from "./undo.js";
 import { pixelEditor, colorBar, nesGrid } from "./pixel.js";
@@ -41,7 +43,14 @@ export function renderEnemiesTab(root, app) {
     })) : h("p", { class: "hint" }, "No enemies yet."),
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "btn sm", disabled: p.enemies.length >= LIMITS.enemies, onClick: () => add("small") }, "+ small"),
-      h("button", { class: "btn sm", disabled: p.enemies.length >= LIMITS.enemies, onClick: () => add("big") }, "+ big")));
+      h("button", { class: "btn sm", disabled: p.enemies.length >= LIMITS.enemies, onClick: () => add("big") }, "+ big")),
+    h("div", { style: "margin-top:8px" }, libraryBox(app, "enemies", "enemies",
+      LIBRARY.enemies.map((le) => ({ name: le.name, look: () => thumb(le, "px") })),
+      (i) => {
+        const err = addLibraryEnemy(p, LIBRARY.enemies[i]);
+        if (err) return err;
+        v.enemyEdit = p.enemies.length - 1; commit(); return null;
+      }, "Tap one to add a copy, with its colors and starting stats. Change anything you like, then put it in a group below.")));
 
   if (!p.enemies.length) {
     stage.append(h("p", { class: "hint" }, "Enemies are what your party fights. Add one, draw it, and give it stats. Then start a battle from a person or event with the \"start battle\" step."));

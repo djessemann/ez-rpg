@@ -398,6 +398,24 @@ by side and adds each one as a new map tile. Empty spots and repeats,
 including tiles you already have, are skipped. Each tile gets the map
 palette that fits it best.
 
+### The library
+
+Don't want to draw everything yourself? Tap **library** under the map tiles
+or the characters. Tap a thing to add a copy to your game, then change it
+as you like.
+
+- **Map tiles:** bush, pine, mountain, hills, sand, marsh, bridge, cave,
+  castle, town, stairs, wood floor, counter, carpet, pillar, tall grass.
+  Walkable or solid, ship and airship are already set.
+- **Characters:** king, princess, priest, merchant, dog, with all their
+  walking steps.
+- A copy uses your palette closest to its colors. If you changed your
+  palettes, it can look a little different than in the library.
+- The usual limits apply: if a tile would go over the 8x8 piece budget, it
+  isn't added and a message says so.
+
+The enemies tab and the music tab have a **library** too.
+
 ### Characters
 
 Each character is 16x16 pixels with 3 colors plus see-through. Party members
@@ -441,6 +459,8 @@ not here.
 
 1. In nes-tracker, make a song and tap **save**. You get a `.json` file.
 2. Here, tap **+ import song** and pick that file. You can pick several.
+   Or tap **library** for ready-made songs (castle, cave, boss, shrine):
+   **play** to listen, **+ add** to put one in your game.
 3. Under **where songs play**, pick songs for the game's moments, and
    under **maps**, a song for each map:
    - **title screen**
@@ -586,6 +606,8 @@ Enemies are what your party fights.
 
 - **+ small** makes a 48x48 enemy, **+ big** an 80x80 one. You can switch
   sizes later (going small cuts off the right and bottom).
+- **library** has ready-made enemies (HORNHOP, WISP, BONEMAN). Tap one to
+  add a copy with its colors and starting stats, then put it in a group.
 - Draw the picture on the left. Black is the background and the outline.
   The 3 **colors** are yours to pick: tap a box, then a color.
 - **stats**: HP, attack, defense, agility, and the XP and gold the party

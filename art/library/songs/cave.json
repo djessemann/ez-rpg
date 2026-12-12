@@ -1,0 +1,670 @@
+{
+ "format": "nestracker-v2",
+ "name": "cave",
+ "bpm": 40,
+ "patterns": [
+  {
+   "p1": [
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 69,
+     "len": 4
+    },
+    null,
+    null,
+    null,
+    {
+     "n": 68,
+     "len": 2
+    },
+    null,
+    {
+     "n": 69,
+     "len": 2
+    },
+    null,
+    {
+     "n": 65,
+     "len": 4
+    },
+    null,
+    null,
+    null
+   ],
+   "p2": [
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 65,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 65,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 65,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 65,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    }
+   ],
+   "tri": [
+    {
+     "n": 38,
+     "len": 7
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 38,
+     "len": 7
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "noise": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 1,
+     "len": 1
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 1,
+     "len": 1
+    },
+    null,
+    null
+   ]
+  },
+  {
+   "p1": [
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 74,
+     "len": 4
+    },
+    null,
+    null,
+    null,
+    {
+     "n": 73,
+     "len": 6
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "p2": [
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 70,
+     "len": 1
+    },
+    {
+     "n": 65,
+     "len": 1
+    },
+    {
+     "n": 70,
+     "len": 1
+    },
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 70,
+     "len": 1
+    },
+    {
+     "n": 65,
+     "len": 1
+    },
+    {
+     "n": 70,
+     "len": 1
+    },
+    {
+     "n": 61,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 64,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 61,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 64,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    }
+   ],
+   "tri": [
+    {
+     "n": 46,
+     "len": 7
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 45,
+     "len": 7
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "noise": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 1,
+     "len": 1
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 1,
+     "len": 1
+    },
+    null,
+    null
+   ]
+  },
+  {
+   "p1": [
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 77,
+     "len": 4
+    },
+    null,
+    null,
+    null,
+    {
+     "n": 76,
+     "len": 2
+    },
+    null,
+    {
+     "n": 74,
+     "len": 2
+    },
+    null,
+    {
+     "n": 70,
+     "len": 4
+    },
+    null,
+    null,
+    null
+   ],
+   "p2": [
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 65,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 65,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 70,
+     "len": 1
+    },
+    {
+     "n": 67,
+     "len": 1
+    },
+    {
+     "n": 70,
+     "len": 1
+    },
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 70,
+     "len": 1
+    },
+    {
+     "n": 67,
+     "len": 1
+    },
+    {
+     "n": 70,
+     "len": 1
+    }
+   ],
+   "tri": [
+    {
+     "n": 38,
+     "len": 7
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 43,
+     "len": 7
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "noise": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 1,
+     "len": 1
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 1,
+     "len": 1
+    },
+    null,
+    null
+   ]
+  },
+  {
+   "p1": [
+    {
+     "n": 69,
+     "len": 3
+    },
+    null,
+    null,
+    {
+     "n": 67,
+     "len": 1
+    },
+    {
+     "n": 64,
+     "len": 2
+    },
+    null,
+    {
+     "n": 61,
+     "len": 2
+    },
+    null,
+    {
+     "n": 62,
+     "len": 6
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "p2": [
+    {
+     "n": 61,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 64,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 61,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 64,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 65,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 62,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    },
+    {
+     "n": 65,
+     "len": 1
+    },
+    {
+     "n": 69,
+     "len": 1
+    }
+   ],
+   "tri": [
+    {
+     "n": 45,
+     "len": 7
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 38,
+     "len": 7
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "noise": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 1,
+     "len": 1
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "n": 1,
+     "len": 1
+    },
+    null,
+    null
+   ]
+  }
+ ],
+ "order": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "chans": {
+  "p1": {
+   "duty": 1,
+   "vol": 9,
+   "shape": "soft",
+   "env": [
+    5,
+    7,
+    8,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9,
+    9
+   ]
+  },
+  "p2": {
+   "duty": 2,
+   "vol": 5,
+   "shape": "pluck",
+   "env": [
+    15,
+    11,
+    8,
+    6,
+    4,
+    3,
+    2,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "tri": {},
+  "noise": {
+   "vol": 3,
+   "shape": "tight",
+   "env": [
+    8,
+    5,
+    2,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "oct": {
+  "p1": 5,
+  "p2": 4,
+  "tri": 2
+ }
+}

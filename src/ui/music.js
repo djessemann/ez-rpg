@@ -4,7 +4,8 @@
 import { h, select, split, download, alertBox, confirmBox } from "./dom.js";
 import { LIMITS } from "../core/export.js";
 import { readSong, songLength, songFile, SONG_NAME } from "../core/music.js";
-import { addSong, removeSong } from "../core/project.js";
+import { addSong, removeSong, clone } from "../core/project.js";
+import { LIBRARY } from "../core/library.js";
 import { SFX } from "../core/sfx.js";
 import { startPreview, stopPreview, previewing, previewPart, playEffect } from "./preview.js";
 
@@ -14,6 +15,29 @@ const pick = (val) => (val === "" ? null : +val);
 const SLOT_NAMES = { title: "title screen", battle: "battles", victory: "winning", levelup: "level up", inn: "the inn", gameover: "game over", theend: "the end" };
 
 // ask for nes-tracker files, then call got(song, fileName) for each
+// the library's songs: listen, then add a copy
+function songLibrary(app, commit) {
+  const p = app.project;
+  return h("div", { class: "box" },
+    h("h2", { style: "margin-top:0" }, "library: songs"),
+    ...LIBRARY.songs.map((s) => {
+      const playing = previewing() === s;
+      const { seconds } = songLength(s);
+      return h("div", { class: "row", style: "margin-top:6px" },
+        h("button", { class: "btn sm" + (playing ? " on" : ""), "aria-label": playing ? `stop ${s.name}` : `play ${s.name}`, onClick: () => {
+          if (previewing() === s) stopPreview(); else startPreview(s, () => {});
+          app.render();
+        } }, playing ? "stop" : "play"),
+        h("span", { class: "lbl grow" }, s.name, h("span", { class: "hint" }, ` ${seconds} seconds`)),
+        h("button", { class: "btn sm", "aria-label": `add ${s.name}`, disabled: p.songs.length >= LIMITS.songs, onClick: () => {
+          const err = addSong(p, clone(s));
+          if (err) return alertBox(err);
+          commit();
+        } }, "+ add"));
+    }),
+    h("p", { class: "hint" }, "Ready-made songs. Add one to your songs, then pick where it plays. Save file opens it in nes-tracker if you want to change it."));
+}
+
 function chooseFiles(multiple, got) {
   const input = h("input", { type: "file", accept: ".json,application/json", multiple, style: "display:none" });
   input.addEventListener("change", async () => {
@@ -79,7 +103,10 @@ export function renderMusicTab(root, app) {
         const err = addSong(p, s);
         if (err) return alertBox(err);
         commit();
-      }) }, "+ import song")),
+      }) }, "+ import song"),
+      h("button", { class: "btn sm" + (app.view.libOpen?.songs ? " on" : ""), "aria-pressed": String(!!app.view.libOpen?.songs), "aria-label": "library: songs",
+        onClick: () => { app.view.libOpen ??= {}; app.view.libOpen.songs = !app.view.libOpen.songs; app.render(); } }, "library")),
+    app.view.libOpen?.songs ? songLibrary(app, commit) : null,
     h("p", { class: "hint" }, "Make songs in nes-tracker and save them there (save, then the .json file). Import that file here. To change a song, change it in nes-tracker, save again, and tap update. Save file gives you a song's file to open in nes-tracker (for songs that came with the game). Play sounds the same as nes-tracker, and so does the game."),
     h("h2", {}, "sound effects"),
     h("p", { class: "hint" }, "Built-in sounds. The game plays some of them by itself. Use any of them with a play sound effect step in a person's or event's steps (a door, stairs, a chest). A sound borrows one part of the song for a moment."),
