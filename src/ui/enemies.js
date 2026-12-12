@@ -10,6 +10,7 @@ import { zoneRateSays } from "./map.js";
 import { undoButtons } from "./undo.js";
 import { pixelEditor, colorBar, nesGrid } from "./pixel.js";
 import { importEnemy, enemyOver } from "./importpic.js";
+import { winRate, fightsToLevel } from "../core/battlesim.js";
 
 const pal4 = (e) => [0x0f, ...e.pal];
 
@@ -169,6 +170,41 @@ function groupsSection(app, commit) {
       h("button", { class: "btn sm", disabled: p.groups.length >= LIMITS.groups, onClick: addGroup }, "+ group")));
 }
 
+// "try it": the battle simulator (core/battlesim.js) for one zone. Results
+// stay in the view so they survive a re-render.
+function simBox(p, zi, v) {
+  v.sim ??= {};
+  const s = (v.sim[zi] ??= { lv: 1, to: 5, win: null, lvl: null });
+  const pct = (x) => Math.round(x * 100);
+  const winOut = h("p", { class: "hint", "aria-live": "polite" }, s.win ?? "");
+  const lvlOut = h("p", { class: "hint", "aria-live": "polite" }, s.lvl ?? "");
+  const leader = p.party[0].name;
+  return h("div", { style: "margin-top:10px;border-top:1px solid var(--line);padding-top:8px" },
+    h("div", { class: "lbl" }, "try it"),
+    h("div", { class: "row", style: "margin-top:6px" }, "party at level", num(s.lv, 1, LIMITS.level, (n) => { s.lv = n; }),
+      h("button", { class: "btn sm", onClick: () => {
+        const w = winRate(p, zi, s.lv);
+        s.win = !w ? "Its groups have no enemies." :
+          `At level ${s.lv}, fresh from the inn, the party wins ${pct(w.win)}% of battles here.` +
+          (w.win ? ` A win takes about ${Math.max(1, Math.round(w.turns))} ${Math.round(w.turns) > 1 ? "rounds" : "round"} and costs about ${pct(w.hpLost)}% of the party's HP.` : "");
+        winOut.textContent = s.win;
+      } }, "fight 300 times")),
+    winOut,
+    h("div", { class: "row" }, "level up here to", num(s.to, 2, LIMITS.level, (n) => { s.to = n; }),
+      h("button", { class: "btn sm", onClick: () => {
+        const r = fightsToLevel(p, zi, s.to);
+        const start = Math.max(1, p.party[0].level ?? 1);
+        s.lvl = !r ? "Its groups have no enemies." :
+          start >= s.to ? `${leader} starts at level ${start} already.` :
+          r.stuck ? `${leader} doesn't reach level ${s.to} here, even after 3000 battles: too little XP, or the party keeps losing.` :
+          `From the start (${leader} at level ${start}), it takes about ${r.fights} battles here for ${leader} to reach level ${s.to}` +
+          `${r.rests ? `, with ${r.rests} ${r.rests === 1 ? "rest" : "rests"} at an inn` : ""}${r.losses ? ` and ${r.losses} lost ${r.losses === 1 ? "battle" : "battles"}` : ""}. They'd pick up about ${r.gold} gold.`;
+        lvlOut.textContent = s.lvl;
+      } }, "count battles")),
+    lvlOut,
+    h("p", { class: "hint" }, "The party plays simply: it heals when someone is low, uses spells that hit everyone against crowds, and otherwise fights. It never runs or uses items, and wears the gear it starts with."));
+}
+
 // Battle zones: a zone sends one of its groups at random while you walk.
 function zonesSection(app, commit) {
   const p = app.project;
@@ -198,7 +234,8 @@ function zonesSection(app, commit) {
           if (z.groups.length >= LIMITS.zoneGroups) { alertBox(`A zone can send up to ${LIMITS.zoneGroups} groups.`); return app.render(); }
           z.groups.push(+val); commit();
         }, { "aria-label": `add group to zone ${zi + 1}` }),
-        h("span", { class: "hint" }, `${z.groups.length} of ${LIMITS.zoneGroups}`)))),
+        h("span", { class: "hint" }, `${z.groups.length} of ${LIMITS.zoneGroups}`)),
+      z.groups.length ? simBox(p, zi, app.view) : null)),
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "btn sm", disabled: p.zones.length >= LIMITS.zones, onClick: () => { const err = newZone(p); if (err) return alertBox(err); commit(); } }, "+ zone")));
 }

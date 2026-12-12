@@ -578,8 +578,9 @@ Steps, in order:
 3. **Playtest debug tools:** done (play tab, test tools): walk through
    walls, no random battles, go to any map and spot, flip switches (and
    watch them), heal, add gold.
-4. **Battle simulator:** "how many fights to reach level N?", win rates for a
-   zone.
+4. **Battle simulator:** done (enemies tab, each zone's "try it"): win
+   rate at a level, and battles to reach level N. Tested against the
+   engine.
 5. **Starter asset library:** ready-made tiles, characters, enemies and songs
    to start from.
 

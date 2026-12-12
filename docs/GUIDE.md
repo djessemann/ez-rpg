@@ -622,6 +622,17 @@ or "cave". Zones are listed under the groups.
   battle is one of them, picked at random. Add a group twice to make it
   come up more.
 - Put zones on maps with the map tab's **battles** tool.
+- **try it** (under a zone's groups) plays battles for you, with the
+  game's real rules, to help balance:
+  - **party at level N**, then **fight 300 times**: how often the party
+    wins here at that level, fresh from an inn, how many rounds a win takes
+    and how much HP it costs.
+  - **level up here to N**, then **count battles**: starting from your
+    party's starting levels, how many battles here until the leader
+    reaches that level, how many inn rests and lost battles that takes,
+    and the gold they'd find.
+  - The party plays simply (heals when someone is low, fights otherwise)
+    and wears only its starting gear, so a real player does a bit better.
 
 The sample's field has a meadow near the village (TOADCAPs and BATLINGs)
 and wilds farther out (more BATLINGs and the big OGRE).

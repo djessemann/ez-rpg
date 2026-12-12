@@ -61,6 +61,8 @@ when the editor changes.
   `src/ui/preview.js` plays songs (nes-tracker's Player) and sound effects.
 - `src/app.js` — shell: state, autosave, tabs, undo keys.
 - `src/core/history.js` — undo/redo for drawing only (map paint, pixel art).
+- `src/core/battlesim.js` — the battle simulator (enemies tab, "try it"):
+  the engine's battle rules in JS. Keep it in step with `engine/battle.asm`.
 - `src/core/picture.js` — PNG import: undo scaling, snap colors, pick an
   enemy's colors, cut tile sheets. Pure. `src/ui/importpic.js` is its UI.
 - `src/ui/map.js`, `art.js`, `party.js`, `enemies.js`, `items.js`,
