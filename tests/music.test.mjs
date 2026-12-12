@@ -166,7 +166,7 @@ test("songs: add up to 16, delete keeps maps and slots right; old projects; expo
   const old = bare();
   delete old.songs; delete old.music; for (const m of old.maps) delete m.song; old.version = 13;
   normalize(old);
-  assert.deepEqual([old.songs, old.music, old.maps[0].song, old.version], [[], {}, null, 14]);
+  assert.deepEqual([old.songs, old.music, old.maps[0].song, old.version], [[], {}, null, 15]);
   assert.equal(blankMap(old, "x").song, null);
 });
 

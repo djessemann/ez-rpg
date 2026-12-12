@@ -563,16 +563,23 @@ Steps (Dec 9):
 
 ## Phase 8: Vehicles and polish
 
-- **Ship and airship** (one of each): board, sail or fly, land. The groundwork from phase 1
-  makes this mostly editor work plus a few engine additions.
-- Tile setting grows from "walkable / solid" to who can cross it: walk,
-  ship, airship can land.
-- **Common events** (up to 32): one list of steps you can run from many
-  places.
-- **Battle simulator:** "how many fights to reach level 10?"
-- **Starter asset library:** ready-made tiles, characters, enemies and songs
-  to start from.
-- Playtest debug tools, if they weren't slipped in earlier.
+Steps, in order:
+
+1. **Tile crossing + ship + airship.** Done. Tiles get "ship can sail" and
+   "airship can land" next to walkable / solid. One ship and one airship
+   per game, each on one map, with a look and an optional switch (map tab,
+   "ship + airship"). Walk on to board; the ship sails sea tiles and you step
+   onto land to get off; the airship flies over everything and lands with A
+   where allowed. Saves remember it. The sample game has ship and airship
+   looks.
+2. **Common events** (up to 32): named lists of steps, run from anywhere
+   with a "run common event" step.
+3. **Playtest debug tools:** walk through walls, jump to any map, flip
+   switches, heal, add gold.
+4. **Battle simulator:** "how many fights to reach level N?", win rates for a
+   zone.
+5. **Starter asset library:** ready-made tiles, characters, enemies and songs
+   to start from.
 
 ---
 

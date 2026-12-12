@@ -62,8 +62,11 @@ function tilesPanel(stage, side, app) {
     h("div", { class: "row", style: "margin-top:8px" },
       "palette", palettePicker(p.palettes.bg, t.pal, (i) => { t.pal = i; commit(); }),
       seg([[false, "walkable"], [true, "solid"]], !!t.solid, (s) => { t.solid = s; commit(); })),
+    h("div", { class: "row", style: "margin-top:8px" },
+      h("button", { class: "btn sm" + (t.ship ? " on" : ""), "aria-pressed": String(!!t.ship), onClick: () => { t.ship = !t.ship; commit(); } }, "ship can sail"),
+      h("button", { class: "btn sm" + (t.land ? " on" : ""), "aria-pressed": String(!!t.land), onClick: () => { t.land = !t.land; commit(); } }, "airship can land")),
     colorBar(app, p.palettes.bg[t.pal], false),
-    h("p", { class: "hint" }, "Each tile is 16x16 and uses one palette. The four 8x8 quarters (marked by the center lines) are shared between tiles when they match, which saves space.")));
+    h("p", { class: "hint" }, "Water is usually solid with \"ship can sail\" on. Grass and paths usually have \"airship can land\" on. Each tile is 16x16 and uses one palette. The four 8x8 quarters (marked by the center lines) are shared between tiles when they match, which saves space.")));
   const budget = tileBudget(p.tiles);
   side.append(
     meter("map tile pieces (8x8)", budget.used, budget.max),
@@ -81,7 +84,7 @@ function tilesPanel(stage, side, app) {
 // ---------- characters ----------
 // Which maps a character appears on. Each map can use 5 different looks.
 function usedOn(p, c) {
-  const names = p.maps.filter((m) => mapLooks(m).includes(c)).map((m) => m.name);
+  const names = p.maps.filter((m) => mapLooks(m, p).includes(c)).map((m) => m.name);
   const classes = p.classes.filter((k) => k.char === c).map((k) => k.name);
   return [classes.length && `look of class: ${classes.join(", ")}`,
     names.length ? `used on: ${names.join(", ")}` : !classes.length && "not used on any map yet"].filter(Boolean).join(". ");
@@ -191,7 +194,7 @@ function groundTile(p) {
 }
 
 // The walk preview: the character walks a loop around a 4x3-tile patch of
-// ground (right, down, left, up), 1 pixel a frame, and the 4 small boxes
+// ground (right, down, left, up), 2 pixels a frame like the game, and the 4 small boxes
 // step in place. Steps swap every 16 frames, like the game.
 let walkRaf = 0;
 function walkPreview(cv, steps, ch, pal, tile, backdrop) {
@@ -213,7 +216,7 @@ function walkPreview(cv, steps, ch, pal, tile, backdrop) {
     if (!cv.isConnected && t > 0) return;
     t = Math.floor((now - start) / (1000 / 60));   // NES frames, whatever the screen's refresh rate
     const anim = (t >> 4) & 1;
-    let pos = t % total, x = 0, y = 0, dir = "right";
+    let pos = (t * 2) % total, x = 0, y = 0, dir = "right";
     for (const [d, len, dx, dy] of legs) {
       dir = d;
       if (pos < len) { x += dx * pos; y += dy * pos; break; }

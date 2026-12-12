@@ -14,8 +14,10 @@ for (const raw of read("art/starter/tiles.txt").split("\n")) {
   const line = raw.split("#")[0].trim();
   if (!line) continue;
   if (line.startsWith("tile ")) {
-    const [, name, pal, solid] = line.split(/\s+/);
-    cur = { name, pal: +pal, solid: solid === "solid", rows: [] };
+    // tile NAME PALETTE walk|solid [ship] [land]: ship = the ship can sail
+    // on it, land = the airship can land on it
+    const [, name, pal, solid, ...more] = line.split(/\s+/);
+    cur = { name, pal: +pal, solid: solid === "solid", ship: more.includes("ship"), land: more.includes("land"), rows: [] };
     tiles.push(cur);
   } else cur.rows.push(norm(line));
 }
@@ -59,6 +61,18 @@ const toadcap = frames("art/starter/toadcap.txt").toadcap;
 const batling = frames("art/starter/batling.txt").batling;
 const ogre = frames("art/starter/ogre.txt").ogre;
 const chest = frames("art/starter/chest.txt");
+const ship = frames("art/starter/ship.txt");
+const airship = frames("art/starter/airship.txt");
+// a vehicle: every frame drawn (the second one bobs), left mirrors right
+const vehicle = (name, pal, f) => ({
+  name, pal,
+  frames: {
+    down: [join(f.down_0), join(f.down_1)],
+    up: [join(f.up_0), join(f.up_1)],
+    left: [join(mirror(f.right_0)), join(mirror(f.right_1))],
+    right: [join(f.right_0), join(f.right_1)],
+  },
+});
 // a thing that looks the same from every side (chests)
 const still = (name, pal, rows) => {
   const f = [join(rows), join(rows)];
@@ -86,6 +100,8 @@ const chars = [
   still("chest", 1, chest.closed),
   still("open chest", 1, chest.open),
   character("hermit", 2, mage),
+  vehicle("ship", 1, ship),
+  vehicle("airship", 0, airship),
 ];
 
 // ---- maps ----
@@ -222,7 +238,8 @@ const off = () => ({ mode: "off", zone: 0, grid: new Array(256).fill(-1) });
 const SONGS = ["title", "village", "field", "battle", "victory", "levelup", "inn"];
 const project = {
   format: "ez-rpg",
-  version: 14,
+  version: 15,
+  vehicles: { ship: null, airship: null },
   title: "my rpg",
   afterLosing: "gold",
   titleMap: 4,

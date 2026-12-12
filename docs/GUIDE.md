@@ -106,7 +106,7 @@ clears undo.
 - With a mouse, the spot under the pointer (like "12, 30") shows next to
   the zoom buttons. Handy for doors.
 
-### The four tools
+### The five tools
 
 **paint** — Pick a tile from the list under the map, then draw. Some tiles
 are **solid** (the hero can't walk through them, like walls and trees) and
@@ -141,6 +141,24 @@ Set up the zones themselves (which enemies, how often) in the enemies tab.
 
 **start** — Tap where the hero should start the game, and pick which way
 they face.
+
+**ship + airship** — Each game can have one ship and one airship. Pick
+**ship** or **airship** at the top, then tap the map to put it there (tap
+again to move it).
+
+- **looks like**: the character drawn for it. The sample game has looks
+  named "ship" and "airship", and a new vehicle picks those.
+- **there**: *from the start*, or *once a switch is on* (for example, after
+  someone gives you the ship).
+- **go there** jumps to its map; **remove** takes it out of the game.
+- The ship: walk onto it to board. It sails over tiles marked **ship can
+  sail** (art tab). Step onto walkable land to get off; the ship waits there.
+- The airship: walk onto it to board. It flies over everything. Press A to
+  land, on tiles marked **airship can land**.
+- A vehicle never leaves its map, so put it on your world map. It counts as
+  one of the map's people and events, and its look counts toward the map's
+  5 looks. While you ride, the rest of the party hides, and the game saves
+  that you're aboard.
 
 ### Undo
 
@@ -316,6 +334,10 @@ Each map tile is 16x16 pixels.
   the list. Deleting a tile turns every spot that used it into the first
   tile.
 - Pick its **palette**, and set it to **walkable** or **solid**.
+- **ship can sail**: the ship can move over it. Turn it on for water (which
+  is usually also solid, so people can't walk on it).
+- **airship can land**: the airship can set down on it. Turn it on for
+  grass and paths, not for towns, mountains or water.
 - Pick a color, then draw (see "Drawing tools" below).
 
 ### Drawing tools
@@ -765,6 +787,15 @@ you.
    - Page 2 (when "has key" is on): looks like *nothing*, starts when *you
      step on it*, and does **go to map** into the room. Now the door is gone
      and the spot works like a doorway.
+
+**Give the party a ship after a quest**
+
+1. In the **map** tab, pick **ship + airship**, choose **ship**, and tap a
+   sea spot next to the shore on your world map.
+2. Set **there** to *once a switch is on* and make a switch, like "got the
+   ship."
+3. Have the person who gives the ship **set switch** "got the ship" to on.
+4. In **art → map tiles**, make sure your water tile has **ship can sail** on.
 
 ---
 

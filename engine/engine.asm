@@ -69,6 +69,8 @@ H_LOSE     = HDR+185    ; after losing: 0 back to the last save, 1 wake up at
                         ; the save spot with half the gold
 H_TPIC     = HDR+186    ; title picture: map + 1 (its top-left screen), 0 none
 H_TNAME    = HDR+187    ; 1: don't show the game's name on the title screen
+H_VEH      = HDR+192    ; vehicles: ship, airship, 4 bytes each: map + 1
+                        ; (0 = none), its event number on that map, start x, y
 
 ; map record (see docs/DATA_FORMAT.md)
 M_W       = 0
@@ -232,7 +234,7 @@ w_y:       .res 1
 lk_n:      .res 1
 lk_i:      .res 1
 lk_bank:   .res 1
-move_mode: .res 1       ; how the hero moves: 0 on foot (ship, airship later)
+move_mode: .res 1       ; how the hero moves: 0 on foot, 1 ship, 2 airship
 t_nowait:  .res 1       ; 1: show_text doesn't wait for a button at the end;
                         ; 2: same, and prints 8 letters a frame (no typing)
 wn_r0:     .res 1       ; window: screen tile rows and columns, inclusive
@@ -305,6 +307,11 @@ dr_left:   .res 1
 dr_st:     .res 1       ; how far the turn jumps each frame
 spr_hide:  .res 1       ; 1: menus are up (run14), build_oam shows nobody
 yn_open:   .res 1       ; 1: the yes/no window is up, people under it are hidden
+veh_x:     .res 2       ; where the ship (0) and airship (1) are, on their map
+veh_y:     .res 2       ;   (saved: veh_x and veh_y must stay together)
+veh_ev:    .res 2       ; their event number on this map, $FF = not on it
+veh_slot:  .res 2       ; their look's sprite slot here, $FF = not there yet
+boarding:  .res 1       ; walking onto a vehicle: its move_mode, else 0
 
 .segment "CODE"
 
@@ -381,6 +388,7 @@ RESET:
   jsr load_metatiles
   jsr party_init
   jsr items_init
+  jsr veh_init
   lda #$FF
   sta mv_ev
 
@@ -834,6 +842,25 @@ load_map:
   sta map_id
   lda #0
   jsr bankswitch
+  ldx #1                ; the vehicles on this map: their event numbers
+@vh:
+  txa
+  asl a
+  asl a
+  tay
+  lda H_VEH,y           ; map + 1
+  sec
+  sbc #1
+  cmp map_id
+  beq :+
+  lda #$FF
+  bne :++
+:
+  lda H_VEH+1,y
+:
+  sta veh_ev,x
+  dex
+  bpl @vh
   lda H_MAPTABLE+1
   sta ptr
   lda H_MAPTABLE+2
@@ -1940,7 +1967,7 @@ eval_events:
 @e:
   cpx ev_count
   bne :+
-  rts
+  jmp veh_fix
 :
   lda ev_rlo,x
   sta ptr
@@ -2213,6 +2240,21 @@ draw_ent:
   sta spr_tile          ; (dir*2 + anim) * 4, slot 0
   lda char_pal
   sta spr_attr
+  ldx move_mode         ; in a vehicle: drawn as it (its look's slot)
+  beq @ld
+  lda veh_slot-1,x
+  tax
+  lda char_pal,x
+  sta spr_attr
+  txa
+  asl a
+  asl a
+  asl a
+  asl a
+  asl a
+  ora spr_tile
+  sta spr_tile
+@ld:
   jmp dr_meta
 @fol:
   dex
@@ -2412,6 +2454,11 @@ onscreen:
 ; door, the party starts stacked on the leader): then only the front one
 ; is drawn.
 fl_hidden:
+  lda move_mode         ; in a vehicle: the party is aboard
+  beq :+
+  sec
+  rts
+:
   lda moving
   beq :+
   lda fl_mdir,x
@@ -2627,6 +2674,16 @@ update_player:
   clc
   adc dir_dy,x
   sta py
+  lda boarding          ; stepped onto a vehicle: now in it
+  beq :+
+  sta move_mode
+  lda #0
+  sta boarding
+  jmp eval_events       ; (hides it: the hero is drawn as it)
+:
+  lda move_mode         ; flying: no events, no battles
+  cmp #2
+  beq @r
   jmp check_touch
 @r:
   rts
@@ -2634,6 +2691,11 @@ update_player:
   lda pad_new
   and #$80
   beq :+
+  lda move_mode
+  cmp #2
+  bne @talk
+  jmp veh_land
+@talk:
   jmp try_talk
 :
   lda pad_new
@@ -2670,8 +2732,31 @@ update_player:
   clc
   adc dir_dy,x
   sta tmp1
+  lda move_mode
+  bne @veh
+  jsr veh_at            ; on foot: a vehicle there? walk on to board it
+  bcc @foot
+  inx
+  stx boarding
+  bne @move
+@foot:
   jsr passable
   bcs @blocked
+  bcc @move
+@veh:
+  jsr passable
+  bcc @move
+  lda move_mode         ; the ship can't go on: is it land you can walk on?
+  cmp #1
+  bne @blocked
+  lda #0
+  sta move_mode
+  jsr passable
+  lda #1
+  sta move_mode
+  bcs @blocked
+  jsr veh_off           ; get off: the ship stays, the party walks on
+@move:
   lda #1
   sta moving
   lda #0
@@ -2699,8 +2784,11 @@ passable:
   tay
   lda mt_prop,y
   ldx move_mode
+  eor move_flip,x       ; (the ship needs bit 5: flip it, then it blocks)
   and move_block,x      ; tile props that stop this way of moving
   bne @no
+  cpx #2                ; the airship flies over people too
+  beq @yes
   ldx #0
 @e:
   cpx ev_count
@@ -2725,6 +2813,124 @@ passable:
 @no:
   sec
   rts
+
+; ---------------------------------------------------------------------
+; vehicles (ship = 0, airship = 1; move_mode is vehicle + 1). Each is an
+; event the web app adds to its map (trigger 2: nothing starts it), shown
+; by its page like anyone else (so a switch can make it appear). Its spot
+; lives in veh_x/veh_y (saved) and is put back after every eval_events.
+; ---------------------------------------------------------------------
+veh_init:               ; new game: where the header puts them, on foot
+  lda #0
+  jsr bankswitch
+  ldx #1
+:
+  txa
+  asl a
+  asl a
+  tay
+  lda H_VEH+2,y
+  sta veh_x,x
+  lda H_VEH+3,y
+  sta veh_y,x
+  dex
+  bpl :-
+  lda #0
+  sta move_mode
+  sta boarding
+  rts
+
+; after eval_events: put the vehicles on this map in their spots; the one
+; the hero is in is hidden (the hero is drawn as it)
+veh_fix:
+  ldy #1
+@v:
+  ldx veh_ev,y
+  bmi @n
+  lda veh_x,y
+  sta ev_x,x
+  lda veh_y,y
+  sta ev_y,x
+  lda ev_spr,x
+  sta veh_slot,y        ; $FF: its switch isn't on, it isn't here yet
+  iny
+  cpy move_mode
+  bne :+
+  lda #$FF
+  sta ev_spr,x
+:
+  dey
+@n:
+  dey
+  bpl @v
+  rts
+
+; on foot, tmp0/tmp1 = the tile ahead. C set (X = vehicle) if a vehicle
+; you can board is there.
+veh_at:
+  ldx #1
+@l:
+  ldy veh_ev,x
+  bmi @n
+  lda ev_spr,y
+  cmp #$FF
+  beq @n
+  lda ev_x,y
+  cmp tmp0
+  bne @n
+  lda ev_y,y
+  cmp tmp1
+  bne @n
+  sec
+  rts
+@n:
+  dex
+  bpl @l
+  clc
+  rts
+
+; leave the vehicle where the hero is (no redraw)
+veh_leave:
+  ldx move_mode
+  beq @r
+  lda px
+  sta veh_x-1,x
+  lda py
+  sta veh_y-1,x
+  lda #0
+  sta move_mode
+@r:
+  rts
+
+; get off: the vehicle shows again, the party comes out of it
+veh_off:
+  jsr veh_leave
+  jsr eval_events
+  jmp party_place
+
+; A while flying: land here if the tile allows it and nobody's there
+veh_land:
+  ldx px
+  ldy py
+  jsr get_cell
+  tay
+  lda mt_prop,y
+  and #$40              ; "the airship can land here"
+  beq @no
+  lda px
+  sta tmp0
+  lda py
+  sta tmp1
+  lda #0
+  sta move_mode
+  jsr passable          ; on-foot rules: walkable, nobody there
+  lda #2
+  sta move_mode
+  bcs @no
+  jmp veh_off
+@no:
+  lda #SFX_BUMP
+  jmp sfx_play
 
 find_event:
   ldx #0
@@ -3146,6 +3352,7 @@ var_args:               ; -> X = variable (0-15), A = value
   rts
 
 do_warp:
+  jsr veh_leave         ; a vehicle stays where the hero was
   jsr ppu_off
   lda w_x
   sta px
@@ -3763,7 +3970,8 @@ op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80
-move_block: .byte $80             ; on foot: solid tiles (bit 7)
+move_block: .byte $80, $20, $00   ; on foot: solid (bit 7); ship: not sea; airship: nothing
+move_flip:  .byte $00, $20, $00   ; ship: bit 5 is "can sail", so flip it first
 fl_slot:   .byte $20, $40
 quad_clear: .byte $FC, $F3, $CF, $3F
 pal_quad: .byte 0, 1, 2, 3, 0, 4, 8, 12, 0, 16, 32, 48, 0, 64, 128, 192

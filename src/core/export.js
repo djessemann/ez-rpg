@@ -74,9 +74,26 @@ const ROW_CHUNK = 4096;           // map rows are packed into chunks this big
 const LOOK_SLOT0 = 3;             // sprite slots 0-2: party, 3-7: the map's looks
 
 // The characters people on a map look like, in order of first use (any page).
-export function mapLooks(m) {
+// The ship and airship, each placed on one map. The ROM gets them as extra
+// events at the end of that map's list (trigger 2: nothing starts them), so
+// they show (and appear by switch) like anyone else.
+export const VEHICLES = ["ship", "airship"];
+export function vehicleEvents(p, mi) {
+  const out = [];
+  for (const kind of VEHICLES) {
+    const v = p?.vehicles?.[kind];
+    if (!v || v.map !== mi) continue;
+    out.push({ kind, x: v.x, y: v.y, pages: [{ trigger: "vehicle", char: v.char, cond: v.sw != null ? { sw: v.sw, on: true } : null, script: [] }] });
+  }
+  return out;
+}
+
+// The character looks a map uses (its people, and any vehicle on it when p
+// is given).
+export function mapLooks(m, p = null) {
   const looks = [];
-  for (const ev of m.events ?? [])
+  const vehicles = p ? vehicleEvents(p, p.maps.indexOf(m)) : [];
+  for (const ev of [...(m.events ?? []), ...vehicles])
     for (const pg of ev.pages ?? [])
       if (pg.char != null && !looks.includes(pg.char)) looks.push(pg.char);
   return looks;
@@ -390,11 +407,12 @@ export function buildRom(project, engine) {
   const mt = [p.tiles.length];
   for (const t of p.tiles) {
     const q = [piece(t.px, 16, 0, 0), piece(t.px, 16, 8, 0), piece(t.px, 16, 0, 8), piece(t.px, 16, 8, 8)];
-    mt.push(...q.map(slotFor), (t.pal & 3) | (t.solid ? 0x80 : 0));
+    mt.push(...q.map(slotFor), (t.pal & 3) | (t.ship ? 0x20 : 0) | (t.land ? 0x40 : 0) | (t.solid ? 0x80 : 0));
   }
 
   const blobs = [];
-  const header = blob("header", new Array(192).fill(0));
+  const header = blob("header", new Array(200).fill(0));
+  const vehHeader = [];       // [vehicle, map + 1, event number, x, y] -> header 192-199
   blobs.push(header);
   const bgBlob = blob("background tiles", Array.from(bg));
   const mtBlob = blob("tile table", mt);
@@ -453,12 +471,20 @@ export function buildRom(project, engine) {
     if (w < LIMITS.mapW || h < LIMITS.mapH || w > LIMITS.maxMapW || h > LIMITS.maxMapH)
       fail(`${where} is ${w}x${h}. Maps can be ${LIMITS.mapW}x${LIMITS.mapH} up to ${LIMITS.maxMapW}x${LIMITS.maxMapH}.`);
     if (m.cells.length !== w * h) fail(`${where} has the wrong size.`);
-    const events = m.events ?? [];
-    if (events.length > LIMITS.events) fail(`${where} has ${events.length} people and events; the limit is ${LIMITS.events}.`);
+    const vehicles = vehicleEvents(p, mi);
+    const events = [...(m.events ?? []), ...vehicles];
+    if (events.length > LIMITS.events) fail(`${where} has ${events.length} people and events${vehicles.length ? " (counting the ship and airship)" : ""}; the limit is ${LIMITS.events}.`);
+    vehicles.forEach((v, k) => {
+      const vi = VEHICLES.indexOf(v.kind);
+      if (v.x < 0 || v.y < 0 || v.x >= w || v.y >= h) fail(`The ${v.kind} is off its map (${m.name}).`);
+      if (v.pages[0].char == null) fail(`The ${v.kind} needs a look (map tab, ship + airship).`);
+      if ((m.events ?? []).some((ev) => ev.x === v.x && ev.y === v.y)) fail(`The ${v.kind} is on top of someone at ${v.x}, ${v.y} (${m.name}).`);
+      vehHeader.push([vi, mi + 1, events.length - vehicles.length + k, v.x, v.y]);
+    });
     const bytes = [w, h, ...(m.palettes ?? p.palettes.bg).flat(), 0, events.length];
     const refs = [];
     // character looks this map uses -> sprite slots 3-7
-    const looks = mapLooks(m);
+    const looks = mapLooks({ events });
     for (const c of looks) if (c < 1 || c >= p.chars.length) fail(`${where}: someone there uses a character that doesn't exist.`);
     if (looks.length > LIMITS.looksPerMap)
       fail(`${where} uses ${looks.length} different character looks; the limit is ${LIMITS.looksPerMap} per map. Let some people share a look.`);
@@ -487,7 +513,7 @@ export function buildRom(project, engine) {
         if (pg.vcond && (vr < 0 || vr >= LIMITS.variables)) fail(`${ew}: counter ${vr + 1} doesn't exist.`);
         const atLeast = pg.vcond ? Math.max(0, Math.min(255, pg.vcond.min | 0)) : 0;
         const slot = pg.char == null ? 0xff : LOOK_SLOT0 + looks.indexOf(pg.char);
-        bytes.push(sw, pg.cond?.on === false ? 0 : 1, vr, atLeast, pg.trigger === "touch" ? 1 : 0, slot);
+        bytes.push(sw, pg.cond?.on === false ? 0 : 1, vr, atLeast, pg.trigger === "touch" ? 1 : pg.trigger === "vehicle" ? 2 : 0, slot);
         const script = compileScript(pg.script ?? [], p, `${ew}, page ${pi + 1}`, blobs, fail, events.length);
         refs.push({ offset: bytes.length, target: script });
         bytes.push(0, 0, 0);
@@ -504,12 +530,19 @@ export function buildRom(project, engine) {
     mapBlobs.map((b, i) => ({ offset: i * 3, target: b })));
   blobs.push(mapTable);
 
+  for (const kind of VEHICLES) {
+    const v = p.vehicles?.[kind];
+    if (!v) continue;
+    if (!p.maps[v.map]) fail(`The ${kind} is on a map that doesn't exist.`);
+    if (v.sw != null && (v.sw < 0 || v.sw >= LIMITS.switches)) fail(`The ${kind} appears with a switch that doesn't exist.`);
+  }
   const s = p.start ?? { map: 0, x: 0, y: 0, dir: "down" };
   if (!p.maps[s.map]) fail("The start position is on a map that doesn't exist.");
   if (s.x < 0 || s.y < 0 || s.x >= (p.maps[s.map].w ?? LIMITS.mapW) || s.y >= (p.maps[s.map].h ?? LIMITS.mapH)) fail("The start position is off the map.");
   const h = header.bytes;
   const xpNeed = xpTable(p);
-  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 12, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
+  for (const [vi, ...rest] of vehHeader) h.splice(192 + vi * 4, 4, ...rest);
+  h.splice(0, 10, 0x45, 0x5a, 0x52, 0x50, 13, p.maps.length, s.map, s.x, s.y, Math.max(0, DIRS.indexOf(s.dir)));
   header.refs.push({ offset: 10, target: bgBlob }, { offset: 13, target: partyBlobs[0] },
     { offset: 16, target: mtBlob }, { offset: 19, target: mapTable },
     { offset: 73, target: partyBlobs[1] }, { offset: 76, target: partyBlobs[2] });

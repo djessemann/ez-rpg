@@ -29,11 +29,14 @@ tl_len:    .res 1       ; the name's length
 
 SV_BASE = $7800
 SV_DATA = 4
-SV_VER  = 1
+SV_VER  = 2
 SV_PARTY = gold + 2 - pm_hpl
-SV_END  = SV_DATA + 1 + 3 + SV_PARTY + 24 + 16 + 16
+SV_VEH  = SV_DATA + 1 + 3 + SV_PARTY + 24 + 16 + 16
+SV_END  = SV_VEH + 1 + 4
 SV_LV   = SV_DATA + 4 + (pm_lv - pm_hpl)    ; the leader's level
 .assert SV_END <= 128, error, "a save log is over 128 bytes"
+.assert move_mode >= SV_VEH, error, "sv_copy: a zero-page entry must sit at or above its offset"
+.assert veh_y = veh_x + 2, error, "veh_x and veh_y must sit together"
 .assert py = px + 1 && pdir = px + 2, error, "px, py, pdir must sit together"
 
 .segment "CODE"
@@ -320,6 +323,7 @@ lose_gold:
 ; what a battle or a script left behind. Also loads the map's tiles back
 ; over the enemies' (PPU off).
 lose_reset:
+  jsr veh_leave         ; lost in a vehicle: it stays where the battle was
   lda #0
   sta bt_on
   sta box_open
@@ -436,7 +440,7 @@ sv_copy:
   dec tmp1
   bne @b
   inx
-  cpx #6
+  cpx #8
   bne @part
   rts
 
@@ -851,9 +855,9 @@ tl_box:
   bne @row
   rts
 
-sv_lo:  .byte <map_id, <px, <pm_hpl, <inv, <switches, <vars
-sv_hi:  .byte >map_id, >px, >pm_hpl, >inv, >switches, >vars
-sv_len: .byte 1, 3, SV_PARTY, 24, 16, 16
+sv_lo:  .byte <map_id, <px, <pm_hpl, <inv, <switches, <vars, <move_mode, <veh_x
+sv_hi:  .byte >map_id, >px, >pm_hpl, >inv, >switches, >vars, >move_mode, >veh_x
+sv_len: .byte 1, 3, SV_PARTY, 24, 16, 16, 1, 4
 s_log:   .byte "LOG ",0
 s_empty: .byte "EMPTY",0
 s_cont:  .byte "CONTINUE",0

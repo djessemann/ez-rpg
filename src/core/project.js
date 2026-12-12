@@ -8,6 +8,26 @@ export const EMPTY_ART = "0".repeat(256);
 
 export function newProject() { return clone(STARTER); }
 
+// Put the ship or airship at x, y on map mi (moving it if it's already
+// somewhere). Returns an error message, or null when it's placed.
+export function placeVehicle(p, kind, mi, x, y) {
+  const m = p.maps[mi], old = p.vehicles[kind];
+  if (m.events.some((ev) => ev.x === x && ev.y === y)) return `Someone is already there. The ${kind} needs a spot of its own.`;
+  const other = p.vehicles[kind === "ship" ? "airship" : "ship"];
+  if (other && other.map === mi && other.x === x && other.y === y) return "The other vehicle is already there.";
+  const onMap = m.events.length + Object.values(p.vehicles).filter((v) => v && v.map === mi && v !== old).length;
+  if (onMap >= LIMITS.events) return `A map can have up to ${LIMITS.events} people and events, counting the ship and airship. This one is full.`;
+  const named = p.chars.findIndex((c, i) => i > 0 && c.name === kind);
+  const char = old?.char ?? (named > 0 ? named : p.chars.length > 1 ? 1 : null);
+  const next = { map: mi, x, y, char, sw: old?.sw ?? null };
+  const looks = new Set();
+  for (const ev of m.events) for (const pg of ev.pages) if (pg.char != null) looks.add(pg.char);
+  for (const v of [...Object.values(p.vehicles).filter((v) => v && v !== old && v.map === mi), next]) if (v.char != null) looks.add(v.char);
+  if (looks.size > LIMITS.looksPerMap) return `A map can use ${LIMITS.looksPerMap} different looks, and this one would need ${looks.size}. Give the ${kind} a look the map already uses, or move it to another map.`;
+  p.vehicles[kind] = next;
+  return null;
+}
+
 const fillTile = (p) => Math.max(0, p.tiles.findIndex((t) => !t.solid));
 
 export function blankMap(p, name, w = LIMITS.mapW, h = LIMITS.mapH) {
@@ -64,8 +84,11 @@ export function removeChar(p, i) {
   if (p.chars.length <= 1) return "A game needs at least one character.";
   const cls = p.classes.find((c) => c.char === i);
   if (cls) return `The class "${cls.name}" uses this look. Give it another look first (party tab).`;
+  const veh = Object.entries(p.vehicles ?? {}).find(([, v]) => v?.char === i);
+  if (veh) return `The ${veh[0]} uses this look. Give it another look first (map tab, ship + airship).`;
   p.chars.splice(i, 1);
   for (const c of p.classes) if (c.char > i) c.char--;
+  for (const v of Object.values(p.vehicles ?? {})) if (v && v.char > i) v.char--;
   eachPage(p, (pg) => {
     if (pg.char === i) pg.char = null;
     else if (pg.char > i) pg.char--;
@@ -76,12 +99,15 @@ export function removeChar(p, i) {
 export function removeMap(p, i) {
   if (p.maps.length <= 1) return "A game needs at least one map.";
   if (p.start.map === i) return "This is where the game starts. Move the start somewhere else first.";
+  const veh = Object.entries(p.vehicles ?? {}).find(([, v]) => v?.map === i);
+  if (veh) return `The ${veh[0]} is on this map. Move it somewhere else first (map tab, ship + airship).`;
   let used = false;
   eachCommand(p, (c) => { if (c.op === "warp" && c.map === i) used = true; });
   if (used) return "A \"go to map\" command still leads here. Change it first.";
   p.maps.splice(i, 1);
   eachCommand(p, (c) => { if (c.op === "warp" && c.map > i) c.map--; });
   if (p.start.map > i) p.start.map--;
+  for (const v of Object.values(p.vehicles ?? {})) if (v && v.map > i) v.map--;
   if (p.titleMap === i) p.titleMap = null;           // the title picture: none
   else if (p.titleMap > i) p.titleMap--;
   return null;
@@ -339,7 +365,9 @@ export function normalize(p) {
   p.songs ??= [];                                     // v14: music
   p.music ??= {};
   for (const m of p.maps) m.song ??= null;
-  p.version = 14;
+  p.vehicles ??= { ship: null, airship: null };       // v15: vehicles; tiles say
+  for (const t of p.tiles) { t.ship ??= false; t.land ??= false; }   // who can cross
+  p.version = 15;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

@@ -25,10 +25,11 @@ same setup as Dragon Quest 2-4 and Final Fantasy, and leaves room for saves.
 {
   format: "ez-rpg", version: 1, title,
   palettes: { bg: [4 x [4 NES colors]], spr: [4 x [4 NES colors]] },
-  tiles:  [{ name, pal 0-3, solid, px: "256 chars 0-3" }],       // 16x16 map tiles
+  tiles:  [{ name, pal 0-3, solid, ship, land, px: "256 chars 0-3" }],  // 16x16 map tiles
   chars:  [{ name, pal 0-3, frames: { down|up|left|right: [px, px] } }],  // #0 = hero
   switches: ["name", ...],
   start: { map, x, y, dir },
+  vehicles: { ship: null | { map, x, y, char, sw: null | switch }, airship: same },
   maps: [{ name, cells: [240 tile ids], events: [
     { x, y, pages: [{ cond?: { sw, on }, trigger: "talk"|"touch", char: id|null,
                       script: [ {op:"text", text} | {op:"warp", map, x, y} | {op:"switch", sw, on} ] }] }

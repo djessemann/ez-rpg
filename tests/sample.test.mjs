@@ -24,7 +24,7 @@ test("sample: the journal keeper saves, then points to the hermit", () => {
   assert.match(box(e), /Saved in log 1\./);
   e.press("a", 2, 120);
   assert.match(box(e), /A hermit waits/);
-  assert.deepEqual([...e.sram().slice(0, 3)], [0x45, 0x5a, 1]);
+  assert.deepEqual([...e.sram().slice(0, 3)], [0x45, 0x5a, 2]);
 });
 
 test("sample: the hermit's fight can't be run from; winning plays the ending", () => {

@@ -662,6 +662,60 @@ async def main():
         await pg.wait_for_timeout(300)
         assert (await proj())["enemies"][1]["px"] == bat, "the import should be dropped"
         print("enemy budget ok")
+        # ship + airship: place both on the field, a switch for the ship, tile toggles
+        await pg.set_viewport_size({"width": 1180, "height": 820})
+        await pg.click(".tabs button:has-text('map')")
+        await pg.select_option("select >> nth=0", label="field")
+        await pg.click("button:text-is('ship + airship')")
+        await pg.click("button:text-is('fit')")
+        await pg.wait_for_timeout(300)
+        bb = await pg.locator("canvas.mapcv").bounding_box()
+        cell = bb["width"] / 48
+        await pg.mouse.click(bb["x"] + cell * 2.5, bb["y"] + cell * 2.5)
+        await pg.wait_for_timeout(300)
+        ship = (await proj())["vehicles"]["ship"]
+        assert ship and [ship["map"], ship["x"], ship["y"]] == [2, 2, 2], ship
+        assert (await proj())["chars"][ship["char"]]["name"] == "ship"
+        await pg.select_option("select[aria-label='ship appears']", "sw")
+        await pg.wait_for_timeout(400)
+        assert (await proj())["vehicles"]["ship"]["sw"] == 0, (await proj())["vehicles"]
+        await pg.screenshot(path=str(OUT / "ui_ship.png"), full_page=True)
+        await pg.click(".side .seg button:text-is('airship')")
+        await pg.mouse.click(bb["x"] + cell * 2.5, bb["y"] + cell * 2.5)
+        await pg.wait_for_timeout(300)
+        assert "other vehicle" in await pg.locator(".modal").text_content()
+        await pg.click(".modal button:text-is('ok')")
+        await pg.wait_for_timeout(300)
+        bb = await pg.locator("canvas.mapcv").bounding_box()
+        await pg.mouse.click(bb["x"] + cell * 4.5, bb["y"] + cell * 3.5)
+        await pg.wait_for_timeout(300)
+        assert "different looks" in await pg.locator(".modal").text_content(), "the field has 4 looks + the ship"
+        await pg.click(".modal button:text-is('ok')")
+        assert (await proj())["vehicles"]["airship"] is None
+        await pg.select_option("select >> nth=0", label="village")
+        await pg.click("button:text-is('fit')")
+        await pg.wait_for_timeout(300)
+        bb = await pg.locator("canvas.mapcv").bounding_box()
+        cell = bb["width"] / 16
+        await pg.mouse.click(bb["x"] + cell * 4.5, bb["y"] + cell * 3.5)
+        await pg.wait_for_timeout(300)
+        air = (await proj())["vehicles"]["airship"]
+        assert air and [air["map"], air["x"], air["y"]] == [0, 4, 3], air
+        await pg.screenshot(path=str(OUT / "ui_airship.png"), full_page=True)
+        await pg.set_viewport_size({"width": 375, "height": 740})
+        await pg.wait_for_timeout(300)
+        await pg.screenshot(path=str(OUT / "ui_airship_phone.png"), full_page=True)
+        await pg.set_viewport_size({"width": 1180, "height": 820})
+        await pg.click(".tabs button:has-text('art')")
+        await pg.click(".seg button:has-text('tiles')")
+        await pg.click(".picker canvas >> nth=0")
+        t0 = (await proj())["tiles"][0]
+        await pg.wait_for_timeout(300)
+        await pg.click("button:text-is('airship can land')")
+        await pg.wait_for_timeout(500)
+        assert (await proj())["tiles"][0]["land"] == (not t0["land"])
+        await pg.screenshot(path=str(OUT / "ui_tile_flags.png"), full_page=True)
+        print("ship + airship ok")
         print("\n".join(errs) or "no console errors")
         await b.close()
 

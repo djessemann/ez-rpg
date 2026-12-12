@@ -50,7 +50,7 @@ test("save game: pick a log; it's written and the script goes on", () => {
   e.press("a", 2, 40);
   assert.match(box(e), /Good luck!/);
   const s = e.sram();
-  assert.deepEqual([...s.slice(0x80, 0x83)], [0x45, 0x5a, 1], "log 2 is at $7880");
+  assert.deepEqual([...s.slice(0x80, 0x83)], [0x45, 0x5a, 2], "log 2 is at $7880");
   assert.equal(s[0], 0, "log 1 is still empty");
   // B: nothing is saved and the script goes on
   const f = new Emu(romOf(saveP()));

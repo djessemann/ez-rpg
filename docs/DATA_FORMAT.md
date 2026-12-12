@@ -27,7 +27,7 @@ of them together.
 | offset | size | meaning |
 |---|---|---|
 | 0 | 4 | `"EZRP"` |
-| 4 | 1 | format version (12) |
+| 4 | 1 | format version (13) |
 | 5 | 1 | map count |
 | 6 | 1 | start map |
 | 7 | 1 | start x |
@@ -62,6 +62,10 @@ of them together.
 | 186 | 1 | title picture: map + 1 (0 = black) |
 | 187 | 1 | title name: 0 show the game's name, 1 hide it |
 | 188 | 4 | (unused, 0) |
+| 192 | 4 | the ship: map + 1 (0 = none), its event number on that map, x, y |
+| 196 | 4 | the airship: the same |
+
+The header is 200 bytes.
 
 ## Background tiles (pattern table 0)
 
@@ -116,9 +120,32 @@ closing them rebuilds OAM. During `run14` menus (`spr_hide`) and battles
 ## Tile table
 
 `count`, then per map tile 5 bytes: pieces TL, TR, BL, BR, and props
-(bits 0-1 palette, bit 7 solid; bits 5-6 reserved for ship and airship
-crossing). The engine checks tile props against `move_block[move_mode]`;
-on foot (mode 0) that's bit 7. Max 64 map tiles.
+(bits 0-1 palette, bit 5 the ship can sail here, bit 6 the airship can
+land here, bit 7 solid). `passable` takes the props, flips them with
+`move_flip[move_mode]` and blocks if any `move_block[move_mode]` bit is
+left: on foot (mode 0) bit 7 blocks; in the ship (mode 1) a missing bit 5
+blocks; flying (mode 2) nothing blocks, and nobody stands in the way.
+Max 64 map tiles.
+
+## Ship and airship
+
+`move_mode`: 0 on foot, 1 in the ship, 2 in the airship. Each vehicle is
+one extra event on its map, after the map's own events (trigger 2: it never
+runs a script). `veh_x`/`veh_y` (2 each, ship then airship) hold where it
+waits; `load_map` sets `veh_ev` (its event number here, `$FF` if it isn't
+on this map) from header 192-199, and `veh_fix` (after `eval_events`) moves
+the event to `veh_x`/`veh_y`. Its page condition (a switch) still decides
+if it's there; `veh_slot` keeps its sprite slot + 1 for drawing.
+
+- On foot, stepping onto a shown vehicle (`veh_at`) sets `boarding`; at the
+  end of the step `move_mode` is set and the vehicle event hides. The
+  leader is drawn with the vehicle's look; followers hide.
+- In the ship, a step that the ship can't take but feet can (walkable, nobody
+  there) gets off first (`veh_off`): the ship stays where it was.
+- Flying, A lands (`veh_land`) if the tile has bit 6 and feet could stand
+  there; otherwise the bump sound. Step-on events don't run while flying.
+- A warp or "after losing" leaves the vehicle where it is (`veh_leave`):
+  vehicles never change maps.
 
 ## Map table
 
@@ -174,7 +201,7 @@ any map, are stored once and pointed to many times.
 | 1 | value the switch must have (0 off, 1 on) |
 | 2 | condition variable (0-15), `$FF` = none |
 | 3 | the variable must be at least this |
-| 4 | trigger: 0 talk (press A facing it), 1 touch (step on it) |
+| 4 | trigger: 0 talk (press A facing it), 1 touch (step on it), 2 vehicle (never starts) |
 | 5 | sprite slot (3-7), `$FF` = invisible |
 | 6-8 | far ptr: script |
 | 9 | condition item (the party has it, anyone carrying it), `$FF` = none |
@@ -400,14 +427,16 @@ saves. There are 3 logs of 128 bytes at `$7800`, `$7880`, `$7900`:
 
 | offset | size | meaning |
 |---|---|---|
-| 0 | 3 | `"EZ"`, 1 (save format) |
-| 3 | 1 | checksum: `$A5` plus bytes 4-110, added up with carry (see `sv_sum`) |
+| 0 | 3 | `"EZ"`, 2 (save format; logs of other formats are empty) |
+| 3 | 1 | checksum: `$A5` plus bytes 4-115, added up with carry (see `sv_sum`) |
 | 4 | 1 | map |
 | 5 | 3 | x, y, facing |
 | 8 | 47 | the party: HP, max HP, MP, max MP (16-bit, as 3 lo then 3 hi bytes each), strength, agility, defense, level, XP lo, XP hi, class (3 each), then gold (2) |
 | 55 | 24 | the items (`inv`) |
 | 79 | 16 | the switches |
 | 95 | 16 | the counters |
+| 111 | 1 | `move_mode` (on foot, ship, airship) |
+| 112 | 4 | `veh_x` (2), `veh_y` (2): where the vehicles wait |
 
 The copy order is the table `sv_lo`/`sv_hi`/`sv_len` in `saves.asm`; the
 party block is the engine's RAM from `pm_hpl` to `gold`, in that order. A

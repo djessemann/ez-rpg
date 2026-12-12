@@ -3,7 +3,7 @@
 import { h, select, seg, num, split, alertBox, confirmBox, promptBox } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS, mapLooks, zoneBlocks, ZONE_RATES } from "../core/export.js";
-import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel, newZone, noBattles, newChest } from "../core/project.js";
+import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel, newZone, noBattles, newChest, placeVehicle } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 import { songOptions, sfxOptions } from "./music.js";
 import { playEffect } from "./preview.js";
@@ -39,7 +39,7 @@ export function renderMapTab(root, app) {
   if (v.map === p.titleMap) side.append(h("p", { class: "hint" }, "This map is the title screen's picture (set in the game tab). Only its top-left screen shows, without people. The dashed boxes show where the game's name, the menu and the list of saved games will cover it."));
 
   side.append(h("div", { class: "row", style: "margin-top:10px" },
-    seg([["paint", "paint"], ["event", "people + events"], ["battles", "battles"], ["start", "start"]], v.tool, (t) => { v.tool = t; rerender(); })));
+    seg([["paint", "paint"], ["event", "people + events"], ["battles", "battles"], ["start", "start"], ["vehicles", "ship + airship"]], v.tool, (t) => { v.tool = t; rerender(); })));
 
   // ---- size, music ----
   side.append(sizeRow(app, map, v, commit),
@@ -202,6 +202,10 @@ export function renderMapTab(root, app) {
     } else if (v.tool === "start") {
       p.start = { ...p.start, map: v.map, x: c.x, y: c.y };
       commit();
+    } else if (v.tool === "vehicles") {
+      const err = placeVehicle(p, v.vehicle ?? "ship", v.map, c.x, c.y);
+      if (err) return alertBox(err);
+      commit();
     }
   };
   cv.addEventListener("pointerup", end);
@@ -214,6 +218,7 @@ export function renderMapTab(root, app) {
   if (v.tool === "paint") side.append(tilePicker(p, v, rerender));
   else if (v.tool === "event") side.append(eventPanel(p, map, v, commit, rerender));
   else if (v.tool === "battles") side.append(battlesPanel(app, map, commit));
+  else if (v.tool === "vehicles") side.append(vehiclePanel(p, map, v, commit, rerender));
   else side.append(h("p", { class: "hint" },
     "Tap the map to choose where the hero starts. Facing: ",
     seg([["down", "down"], ["up", "up"], ["left", "left"], ["right", "right"]], p.start.dir, (d) => { p.start.dir = d; commit(); })));
@@ -246,7 +251,15 @@ function drawMapCell(ctx, p, map, v, tiles, x, y) {
     }
     if (v.tool === "event" && v.event === i) { ctx.strokeStyle = "#fff"; ctx.strokeRect(X + 0.5, Y + 0.5, 15, 15); }
   });
-  if (p.start.map === p.maps.indexOf(map) && p.start.x === x && p.start.y === y) {
+  const mi = p.maps.indexOf(map);
+  for (const kind of ["ship", "airship"]) {
+    const veh = p.vehicles?.[kind];
+    if (!veh || veh.map !== mi || veh.x !== x || veh.y !== y) continue;
+    const ch = p.chars[veh.char];
+    if (ch) drawSprite(ctx, ch.frames.down[0], p.palettes.spr[ch.pal], X, Y);
+    if (v.tool === "vehicles" && (v.vehicle ?? "ship") === kind) { ctx.strokeStyle = "#fff"; ctx.strokeRect(X + 0.5, Y + 0.5, 15, 15); }
+  }
+  if (p.start.map === mi && p.start.x === x && p.start.y === y) {
     const hero = p.chars[memberChar(p, 0)];
     drawSprite(ctx, hero.frames[p.start.dir][0], p.palettes.spr[hero.pal], X, Y);
   }
@@ -368,7 +381,54 @@ function tilePicker(p, v, rerender) {
       return c;
     })),
     h("p", { class: "hint" }, `painting with: `, h("b", {}, p.tiles[v.tile].name), p.tiles[v.tile].solid ? " (solid, can't walk through)" : " (walkable)",
+      p.tiles[v.tile].ship ? ", ship can sail" : "", p.tiles[v.tile].land ? ", airship can land" : "",
       ". Edit tiles in the art tab."));
+}
+
+// ---------- ship + airship ----------
+
+function vehiclePanel(p, map, v, commit, rerender) {
+  const kind = v.vehicle ?? "ship", veh = p.vehicles[kind];
+  const box = h("div", { class: "box" },
+    seg([["ship", "ship"], ["airship", "airship"]], kind, (k) => { v.vehicle = k; rerender(); }));
+  if (!veh) box.append(h("p", { class: "hint" }, `No ${kind} yet. Tap the map to put it there.`));
+  else {
+    const here = veh.map === v.map;
+    box.append(
+      h("div", { class: "row", style: "margin-top:8px" },
+        h("span", { class: "grow" }, here ? `on this map at ${veh.x}, ${veh.y}` : `on "${p.maps[veh.map].name}" at ${veh.x}, ${veh.y}`),
+        !here && h("button", { class: "btn sm", onClick: () => { v.map = veh.map; v.event = null; rerender(); } }, "go there"),
+        h("button", { class: "btn sm", onClick: async () => {
+          if (!(await confirmBox(`Take the ${kind} out of the game?`, "remove"))) return;
+          p.vehicles[kind] = null; commit();
+        } }, "remove")),
+      h("p", { class: "hint" }, "Tap the map to move it."),
+      h("h2", {}, "looks like"),
+      h("div", { class: "row" },
+        select(p.chars.slice(1).map((c, i) => [i + 1, c.name]), veh.char ?? "", (val) => {
+          const old = veh.char;
+          veh.char = +val;
+          if (mapLooks(p.maps[veh.map], p).length > LIMITS.looksPerMap) {
+            veh.char = old;
+            alertBox(`A map can use ${LIMITS.looksPerMap} different looks, and that map already uses ${LIMITS.looksPerMap}. Pick one it already uses.`);
+            return rerender();
+          }
+          commit();
+        }, { "aria-label": `${kind} look` }),
+        p.chars[veh.char] && Object.assign(artCanvas(p.chars[veh.char].frames.down[0], p.palettes.spr[p.chars[veh.char].pal], "px", 0x0f), { style: "width:32px;height:32px" })),
+      h("h2", {}, "there"),
+      h("div", { class: "row" },
+        select([["always", "from the start"], ["sw", "once a switch is on"]], veh.sw == null ? "always" : "sw", (val) => {
+          veh.sw = val === "always" ? null : 0;
+          if (veh.sw != null) ensureSwitch(p, 0);
+          commit();
+        }, { "aria-label": `${kind} appears` }),
+        veh.sw != null && switchSelect(p, veh.sw, (n) => { veh.sw = n; commit(); })));
+  }
+  box.append(h("p", { class: "hint" }, kind === "ship"
+    ? "Walk onto the ship to board it. It sails over tiles marked \"ship can sail\" (art tab, tiles). Step onto walkable land to get off; the ship waits there. It always stays on its map."
+    : "Walk onto the airship to board it. It flies over everything. Press A to land, on tiles marked \"airship can land\" (art tab, tiles). It always stays on its map."));
+  return box;
 }
 
 // ---------- events ----------
@@ -382,13 +442,16 @@ function eventPanel(p, map, v, commit, rerender) {
       map.events.push({ x: v.cell.x, y: v.cell.y, pages: [page] });
       v.event = map.events.length - 1; v.page = 0; commit();
     };
-    const full = map.events.length >= LIMITS.events;
+    const mi = p.maps.indexOf(map);
+    const veh = Object.entries(p.vehicles ?? {}).find(([, o]) => o && o.map === mi && o.x === v.cell.x && o.y === v.cell.y);
+    if (veh) return h("p", { class: "hint" }, `The ${veh[0]} is at ${v.cell.x}, ${v.cell.y}. To put someone here, move it first (ship + airship).`);
+    const full = map.events.length + Object.values(p.vehicles ?? {}).filter((o) => o && o.map === mi).length >= LIMITS.events;
     box.append(
       h("div", {}, `empty spot ${v.cell.x}, ${v.cell.y}`),
       full && h("p", { class: "hint" }, `This map has ${LIMITS.events} people and events, the most it can have.`),
       h("div", { class: "row", style: "margin-top:8px" + (full ? ";display:none" : "") },
         h("button", { class: "btn sm", onClick: () => {
-          const used = mapLooks(map);
+          const used = mapLooks(map, p);
           const char = used[0] ?? (p.chars.length > 1 ? 1 : null);
           add({ trigger: "talk", char, script: [{ op: "text", text: "Hello!" }] });
         } }, "+ person"),
@@ -465,7 +528,7 @@ function eventPanel(p, map, v, commit, rerender) {
       select([["", "nothing (invisible)"], ...p.chars.slice(1).map((c, i) => [i + 1, c.name])], pg.char ?? "", (val) => {
         const old = pg.char;
         pg.char = val === "" ? null : +val;
-        if (mapLooks(map).length > LIMITS.looksPerMap) {
+        if (mapLooks(map, p).length > LIMITS.looksPerMap) {
           pg.char = old;
           alertBox(`A map can use ${LIMITS.looksPerMap} different looks. People can share a look, like a row of guards.`);
           return rerender();
@@ -473,7 +536,7 @@ function eventPanel(p, map, v, commit, rerender) {
         commit();
       }),
       pg.char != null && p.chars[pg.char] && Object.assign(artCanvas(p.chars[pg.char].frames.down[0], p.palettes.spr[p.chars[pg.char].pal], "px", 0x0f), { style: "width:32px;height:32px" })),
-    h("p", { class: "hint" }, `looks used on this map: ${mapLooks(map).length} of ${LIMITS.looksPerMap}`),
+    h("p", { class: "hint" }, `looks used on this map: ${mapLooks(map, p).length} of ${LIMITS.looksPerMap}`),
     pg.char != null && pg.trigger === "touch" ? h("p", { class: "hint" }, "People block the way, so you can't step on them. Use \"you talk to it\" for people.") : "");
 
   // commands
