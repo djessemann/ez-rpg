@@ -69,6 +69,7 @@ H_LOSE     = HDR+185    ; after losing: 0 back to the last save, 1 wake up at
                         ; the save spot with half the gold
 H_TPIC     = HDR+186    ; title picture: map + 1 (its top-left screen), 0 none
 H_TNAME    = HDR+187    ; 1: don't show the game's name on the title screen
+H_COMMON   = HDR+188    ; far ptr to the common events table (3 bytes each)
 H_VEH      = HDR+192    ; vehicles: ship, airship, 4 bytes each: map + 1
                         ; (0 = none), its event number on that map, start x, y
 
@@ -114,7 +115,9 @@ OP_THEEND = 19
 OP_GAMEOVER = 20
 OP_SONG   = 21
 OP_FANFARE = 22
-OP_COUNT  = 24
+OP_COMMON = 24
+OP_COUNT  = 25
+SC_DEEP   = 4           ; common events can run common events this deep
 PAGE_SIZE = 10          ; switch, value, variable, at least, trigger, slot, script ptr, item
 
 ; text control codes
@@ -312,6 +315,10 @@ veh_y:     .res 2       ;   (saved: veh_x and veh_y must stay together)
 veh_ev:    .res 2       ; their event number on this map, $FF = not on it
 veh_slot:  .res 2       ; their look's sprite slot here, $FF = not there yet
 boarding:  .res 1       ; walking onto a vehicle: its move_mode, else 0
+sc_depth:  .res 1       ; how many common events deep the script is
+sc_stb:    .res SC_DEEP ; where to go back to after each: bank, lo, hi
+sc_stl:    .res SC_DEEP
+sc_sth:    .res SC_DEEP
 
 .segment "CODE"
 
@@ -2990,6 +2997,8 @@ try_talk:
 ; X = event index
 start_event:
   stx cur_ev
+  lda #0
+  sta sc_depth
   lda ev_sb,x
   sta sc_bank
   lda ev_slo,x
@@ -3029,7 +3038,24 @@ run_script:
   pha
   rts
 
+; a step that gives up (no room, not enough gold...) ends the whole thing,
+; even from inside a common event
+sc_stop:
+  lda #0
+  sta sc_depth
 op_end:
+  ldx sc_depth          ; the end of a common event: back to the caller
+  beq @all
+  dex
+  stx sc_depth
+  lda sc_stb,x
+  sta sc_bank
+  lda sc_stl,x
+  sta sc_ptr
+  lda sc_sth,x
+  sta sc_ptr+1
+  jmp run_script
+@all:
   jsr close_box
   lda fade_lv           ; a script never leaves the screen dark
   beq :+
@@ -3037,6 +3063,44 @@ op_end:
   jsr fade_to
 :
   jmp eval_events
+
+; run common event N, then go on with this script
+op_common:
+  jsr sc_fetch
+  ldx sc_depth
+  cpx #SC_DEEP
+  bcs @r                ; too deep (the exporter doesn't allow it): skip
+  sta tmp0
+  asl a
+  adc tmp0              ; N * 3 (N < 32)
+  sta tmp0
+  lda sc_bank
+  sta sc_stb,x
+  lda sc_ptr
+  sta sc_stl,x
+  lda sc_ptr+1
+  sta sc_sth,x
+  inx
+  stx sc_depth
+  lda #0
+  jsr bankswitch
+  lda H_COMMON+1
+  sta ptr
+  lda H_COMMON+2
+  sta ptr+1
+  lda H_COMMON
+  jsr bankswitch
+  ldy tmp0
+  lda (ptr),y
+  sta sc_bank
+  iny
+  lda (ptr),y
+  sta sc_ptr
+  iny
+  lda (ptr),y
+  sta sc_ptr+1
+@r:
+  jmp run_script
 
 op_text:
   jsr sc_fetch
@@ -3966,7 +4030,7 @@ op_table: .word op_end-1, op_text-1, op_warp-1, op_swon-1, op_swoff-1
           .word op_wait-1, op_fade-1, op_move-1, op_battle-1
           .word op_give-1, op_take-1, op_gold-1, op_shop-1, op_inn-1
           .word op_save-1, op_theend-1, op_gameover-1
-          .word op_song-1, op_fanfare-1, op_sfx-1
+          .word op_song-1, op_fanfare-1, op_sfx-1, op_common-1
 dir_dx:   .byte 0, 0, $FF, 1      ; down, up, left, right
 dir_dy:   .byte 1, $FF, 0, 0
 bitmask:  .byte $01,$02,$04,$08,$10,$20,$40,$80

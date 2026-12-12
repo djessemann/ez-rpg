@@ -238,7 +238,7 @@ const off = () => ({ mode: "off", zone: 0, grid: new Array(256).fill(-1) });
 const SONGS = ["title", "village", "field", "battle", "victory", "levelup", "inn"];
 const project = {
   format: "ez-rpg",
-  version: 15,
+  version: 16,
   vehicles: { ship: null, airship: null },
   title: "my rpg",
   afterLosing: "gold",

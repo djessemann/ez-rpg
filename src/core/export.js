@@ -19,6 +19,8 @@ export const LIMITS = {
   tiles: 64,          // map tiles (16x16) per project
   pieces: 128,        // unique 8x8 pieces across all map tiles
   chars: 32,          // character looks
+  commons: 32,        // common events
+  commonDepth: 4,     // common events inside common events (engine SC_DEEP)
   classes: 8,
   name: 8,            // party member and enemy names
   title: 24,          // the game's name on the title screen
@@ -59,7 +61,7 @@ export const LIMITS = {
 
 export const DIRS = ["down", "up", "left", "right"];
 const OP = { end: 0, text: 1, warp: 2, swon: 3, swoff: 4, vset: 5, vadd: 6, vsub: 7, ask: 8, wait: 9, fade: 10, move: 11, battle: 12,
-  give: 13, take: 14, gold: 15, shop: 16, inn: 17, save: 18, theend: 19, gameover: 20, song: 21, fanfare: 22, sfx: 23 };
+  give: 13, take: 14, gold: 15, shop: 16, inn: 17, save: 18, theend: 19, gameover: 20, song: 21, fanfare: 22, sfx: 23, common: 24 };
 const BANKS = 15;
 const CODE_BANK = 14;            // the engine's second bank: menu code, then the item table
 // item kinds -> the byte the engine reads
@@ -589,6 +591,17 @@ export function buildRom(project, engine) {
   itBlob.pin = CODE_BANK;
   blobs.push(itBlob);
   header.refs.push({ offset: 130, target: itBlob });
+
+  // common events: step lists any script can run (header 188)
+  const commons = p.commons ?? [];
+  if (commons.length > LIMITS.commons) fail(`There are ${commons.length} common events; the limit is ${LIMITS.commons}.`);
+  checkCommons(commons, fail);
+  if (commons.length) {
+    const scripts = commons.map((ce) => compileScript(ce.script ?? [], p, `The common event "${ce.name}"`, blobs, fail));
+    const ceTable = blob("common events", new Array(commons.length * 3).fill(0), scripts.map((t, i) => ({ offset: i * 3, target: t })));
+    blobs.push(ceTable);
+    header.refs.push({ offset: 188, target: ceTable });
+  }
   h[133] = items.length;
   const gold = clampN(p.gold ?? 0, 0, LIMITS.gold);
   h[134] = gold & 255; h[135] = gold >> 8;
@@ -757,6 +770,24 @@ export function buildRom(project, engine) {
 const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+v || 0)));
 const asciiName = (s) => [...String(s).slice(0, LIMITS.name)].map((ch) => { const c = ch.charCodeAt(0); return c >= 0x20 && c < 0x7f ? c : 0x20; });
 
+// Common events can run each other, but never themselves (that would never
+// end), and only LIMITS.commonDepth deep.
+function checkCommons(commons, fail) {
+  const depth = [], busy = new Set();
+  const d = (i) => {
+    if (busy.has(i)) fail(`The common event "${commons[i].name}" runs itself, straight or through other common events. That would never end.`);
+    if (depth[i] != null) return depth[i];
+    busy.add(i);
+    let m = 0;
+    for (const c of commons[i].script ?? []) if (c.op === "common" && commons[c.ev]) m = Math.max(m, d(c.ev));
+    busy.delete(i);
+    return (depth[i] = m + 1);
+  };
+  commons.forEach((ce, i) => {
+    if (d(i) > LIMITS.commonDepth) fail(`The common event "${ce.name}" runs common events inside common events ${d(i)} deep; the limit is ${LIMITS.commonDepth}.`);
+  });
+}
+
 function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
   const bytes = [];
   const refs = [];
@@ -829,6 +860,9 @@ function compileScript(cmds, p, where, blobs, fail, evCount = 0) {
       bytes.push(OP.theend);
       refs.push({ offset: bytes.length, target: t });
       bytes.push(0, 0, 0);
+    } else if (c.op === "common") {
+      if (!p.commons?.[c.ev]) fail(`${where}: "run common event" uses one that doesn't exist.`);
+      bytes.push(OP.common, c.ev);
     } else if (c.op === "inn") {
       const n = clampN(c.price, 0, LIMITS.gold);
       bytes.push(OP.inn, n & 255, n >> 8);

@@ -128,6 +128,16 @@ the **art** tab.
     give gold instead. It starts with the chest sound. It uses the
     characters named "chest" and "open chest" as its looks.
 - If something's already there, tap it to edit it.
+- **common events** (at the top, next to *on this map*): lists of steps
+  that many people can share, like an inn, a healer or a long speech.
+  **+ new** makes one; give it steps the same way as an event. Then add the
+  step **run common event** to anyone who should do it. Change the common
+  event once and everyone who runs it changes. **edit it** on that step
+  jumps to it. A common event can run another one (up to 4 deep), but never
+  itself. A step that gives up (not enough gold, no room for an item)
+  stops everything, not just the common event. Its "move person" can only
+  move the hero or whoever ran it. You can't delete one that's still run
+  somewhere; the message says where.
 
 **battles** — Where enemies attack at random while you walk. Pick one:
 
@@ -734,7 +744,8 @@ list is full. The two picture budgets are shown live while you draw:
 | strength, agility, defense, attack | 255 |
 | XP and gold one enemy gives | 9999 |
 | different character looks on one map | 5 (the party doesn't count) |
-| people + events per map | 32 |
+| people + events per map | 32 (the ship and airship count) |
+| common events | 32, running each other up to 4 deep |
 | pages per event | 8 |
 | switches | 128 |
 | counters | 16 |

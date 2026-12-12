@@ -61,7 +61,8 @@ of them together.
 | 185 | 1 | after losing: 0 GAME OVER and back to the last save, 1 wake up at the save spot with half the gold |
 | 186 | 1 | title picture: map + 1 (0 = black) |
 | 187 | 1 | title name: 0 show the game's name, 1 hide it |
-| 188 | 4 | (unused, 0) |
+| 188 | 3 | far ptr: the common events table (3-byte far ptr to each one's script), 0 if there are none |
+| 191 | 1 | (unused, 0) |
 | 192 | 4 | the ship: map + 1 (0 = none), its event number on that map, x, y |
 | 196 | 4 | the airship: the same |
 
@@ -236,6 +237,7 @@ block movement; invisible ones don't.
 | `$15` | 2 | play song: song number (`$FF` = quiet), over and over until the next map |
 | `$16` | 2 | play fanfare: song number. Plays it once, waits for it to end (`wait_music`), then the song asked for before it (`mus_loop`) starts again |
 | `$17` | 2 | play sound effect: effect number (see "Sound effects"). Doesn't wait |
+| `$18` | 2 | run common event: its number. Runs that script, then comes back to the next step. Up to 4 deep (`sc_depth`, return points in `sc_stb`/`sc_stl`/`sc_sth`); the exporter refuses deeper chains and common events that run themselves |
 | `$11` | 3 | inn: price (16-bit). "A night is N gold. Will you stay?" Yes and enough gold: pay, fade out, everyone to full HP and MP (even if down), fade in, go on. No, B, or too little gold ("You need more gold."): the script ends |
 
 Fading darkens every color one brightness row per step (`$x0-$xC` minus
@@ -247,6 +249,11 @@ Event positions are read when a map loads, not when pages are checked, so
 people a script moved stay put until the map loads again.
 
 The engine runs steps through `op_table`, one entry per opcode.
+
+The end of a common event (`$00`) goes back to the script that ran it. A
+step that gives up (give item with no room, take item nobody has, not
+enough gold, saying no to the inn) jumps to `sc_stop`, which ends the whole
+script, common events and all.
 
 **Switches and variables:** 128 switches (16 bytes of RAM, `switches`) and
 16 variables of one byte each (`vars`, 0-255). The editor calls variables

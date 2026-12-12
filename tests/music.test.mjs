@@ -8,7 +8,7 @@ import { trackerWrites } from "./tracker/run.mjs";
 import { buildRom } from "../src/core/export.js";
 import { readSong, musicBank, songLength, songFile } from "../src/core/music.js";
 import { STARTER } from "../src/core/starter.js";
-import { clone, normalize, addSong, removeSong, blankMap } from "../src/core/project.js";
+import { clone, normalize, addSong, removeSong, blankMap, VERSION } from "../src/core/project.js";
 
 // a made-up song in nes-tracker's save format: 3 patterns played
 // [0, 1, 0, 2, 1]; notes on every channel, some held across patterns
@@ -166,7 +166,7 @@ test("songs: add up to 16, delete keeps maps and slots right; old projects; expo
   const old = bare();
   delete old.songs; delete old.music; for (const m of old.maps) delete m.song; old.version = 13;
   normalize(old);
-  assert.deepEqual([old.songs, old.music, old.maps[0].song, old.version], [[], {}, null, 15]);
+  assert.deepEqual([old.songs, old.music, old.maps[0].song, old.version], [[], {}, null, VERSION]);
   assert.equal(blankMap(old, "x").song, null);
 });
 

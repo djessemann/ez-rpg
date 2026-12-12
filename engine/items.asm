@@ -271,7 +271,7 @@ op_give:
   jsr bb_item
   jsr bb_dot
   jsr say_buf
-  jmp op_end
+  jmp sc_stop
 
 ; take item (item): from whoever has it first. If no one does, the script
 ; stops there (so "take item" can check for a key).
@@ -279,7 +279,7 @@ op_take:
   jsr sc_fetch
   jsr inv_find
   bcc :+
-  jmp op_end
+  jmp sc_stop
 :
   jsr inv_drop
   jmp run_script
@@ -324,7 +324,7 @@ op_gold:
   lda gold+1
   sbc bn_h
   bcs :+
-  jmp op_end
+  jmp sc_stop
 :
   sta gold+1
   stx gold
@@ -369,7 +369,7 @@ op_inn:
   jsr run14_go
   lda in_ok
   bne :+
-  jmp op_end
+  jmp sc_stop
 :
   jmp run_script
 

@@ -29,6 +29,7 @@ same setup as Dragon Quest 2-4 and Final Fantasy, and leaves room for saves.
   chars:  [{ name, pal 0-3, frames: { down|up|left|right: [px, px] } }],  // #0 = hero
   switches: ["name", ...],
   start: { map, x, y, dir },
+  commons: [{ name, script: [steps] }],          // common events (up to 32)
   vehicles: { ship: null | { map, x, y, char, sw: null | switch }, airship: same },
   maps: [{ name, cells: [240 tile ids], events: [
     { x, y, pages: [{ cond?: { sw, on }, trigger: "talk"|"touch", char: id|null,

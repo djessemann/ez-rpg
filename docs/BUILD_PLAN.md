@@ -572,8 +572,9 @@ Steps, in order:
    onto land to get off; the airship flies over everything and lands with A
    where allowed. Saves remember it. The sample game has ship and airship
    looks.
-2. **Common events** (up to 32): named lists of steps, run from anywhere
-   with a "run common event" step.
+2. **Common events** (up to 32): done. Named lists of steps (map tab,
+   people + events, "common events"), run from any script with the step
+   "run common event". They can run each other, 4 deep.
 3. **Playtest debug tools:** walk through walls, jump to any map, flip
    switches, heal, add gold.
 4. **Battle simulator:** "how many fights to reach level N?", win rates for a

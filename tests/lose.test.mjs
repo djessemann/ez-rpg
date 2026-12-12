@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { Emu, engineBytes } from "./emu.mjs";
 import { buildRom } from "../src/core/export.js";
 import { STARTER } from "../src/core/starter.js";
-import { clone, normalize } from "../src/core/project.js";
+import { clone, normalize, VERSION } from "../src/core/project.js";
 
 const row = (e, r, c = 3, n = 26) => String.fromCharCode(...e.nes.ppu.vramMem.slice(0x2000 + r * 32 + c, 0x2000 + r * 32 + c + n)).replace(/[\0\s]+$/, "");
 const box = (e) => [21, 23, 25].map((r) => row(e, r)).join("|");
@@ -110,5 +110,5 @@ test("the setting goes into the ROM; old projects wake up with half the gold", (
   delete old.afterLosing; old.version = 11;
   normalize(old);
   assert.equal(old.afterLosing, "gold");
-  assert.equal(old.version, 15);
+  assert.equal(old.version, VERSION);
 });

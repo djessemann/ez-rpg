@@ -3,7 +3,7 @@
 import { h, select, seg, num, split, alertBox, confirmBox, promptBox } from "./dom.js";
 import { drawArt, drawSprite, artCanvas } from "../core/nes.js";
 import { LIMITS, mapLooks, zoneBlocks, ZONE_RATES } from "../core/export.js";
-import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel, newZone, noBattles, newChest, placeVehicle } from "../core/project.js";
+import { blankMap, removeMap, removeEvent, resizeMap, switchName, counterName, memberChar, newGroup, groupLabel, newZone, noBattles, newChest, placeVehicle, newCommon, removeCommon } from "../core/project.js";
 import { undoButtons } from "./undo.js";
 import { songOptions, sfxOptions } from "./music.js";
 import { playEffect } from "./preview.js";
@@ -197,7 +197,7 @@ export function renderMapTab(root, app) {
     if (v.tool === "event") {
       const idx = map.events.findIndex((ev) => ev.x === c.x && ev.y === c.y);
       v.event = idx >= 0 ? idx : null;
-      v.cell = c; v.page = 0;
+      v.cell = c; v.page = 0; v.evMode = "map";
       rerender();
     } else if (v.tool === "start") {
       p.start = { ...p.start, map: v.map, x: c.x, y: c.y };
@@ -216,7 +216,10 @@ export function renderMapTab(root, app) {
   stage.append(h("div", { class: "row", style: "margin-top:8px;justify-content:space-between" },
     zoomBtns, v.tool === "paint" || zoning ? undoButtons(app) : ""));
   if (v.tool === "paint") side.append(tilePicker(p, v, rerender));
-  else if (v.tool === "event") side.append(eventPanel(p, map, v, commit, rerender));
+  else if (v.tool === "event") side.append(
+    h("div", { class: "row", style: "margin-bottom:8px" },
+      seg([["map", "on this map"], ["common", "common events"]], v.evMode ?? "map", (m) => { v.evMode = m; rerender(); })),
+    v.evMode === "common" ? commonPanel(p, v, commit, rerender) : eventPanel(p, map, v, commit, rerender));
   else if (v.tool === "battles") side.append(battlesPanel(app, map, commit));
   else if (v.tool === "vehicles") side.append(vehiclePanel(p, map, v, commit, rerender));
   else side.append(h("p", { class: "hint" },
@@ -540,17 +543,23 @@ function eventPanel(p, map, v, commit, rerender) {
     pg.char != null && pg.trigger === "touch" ? h("p", { class: "hint" }, "People block the way, so you can't step on them. Use \"you talk to it\" for people.") : "");
 
   // commands
-  box.append(h("h2", {}, "then do this"));
-  const script = (pg.script ??= []);
-  script.forEach((c, i) => box.append(commandRow(p, script, c, i, commit, rerender, map, v.event)));
-  if (!script.length) box.append(h("p", { class: "hint" }, "Nothing yet."));
+  box.append(h("h2", {}, "then do this"), ...stepList(p, (pg.script ??= []), commit, rerender, map, v.event, v));
+  return box;
+}
+
+// The steps of a script, and the buttons that add steps. map is null for a
+// common event (it can run anywhere).
+function stepList(p, script, commit, rerender, map, self, v) {
+  const out = [];
+  script.forEach((c, i) => out.push(commandRow(p, script, c, i, commit, rerender, map, self, v)));
+  if (!script.length) out.push(h("p", { class: "hint" }, "Nothing yet."));
   // add a step
   const full = script.length >= LIMITS.steps;
   const add = (label, make) => h("button", { class: "btn sm", disabled: full, onClick: () => {
     const c = make();
     if (c) { script.push(c); commit(); }
   } }, label);
-  box.append(h("div", { class: "row", style: "margin-top:8px" },
+  out.push(h("div", { class: "row", style: "margin-top:8px" },
     add("+ show text", () => ({ op: "text", text: "" })),
     add("+ ask yes/no", () => { ensureSwitch(p, 0); return { op: "ask", text: "", sw: 0 }; }),
     add("+ set switch", () => { ensureSwitch(p, 0); return { op: "switch", sw: 0, on: true }; }),
@@ -573,16 +582,52 @@ function eventPanel(p, map, v, commit, rerender) {
       return { op: "fanfare", song: 0 };
     }),
     add("+ play sound effect", () => ({ op: "sfx", sfx: 3 })),
+    add("+ run common event", () => {
+      if (!p.commons.length) { alertBox("Make a common event first: \"common events\" at the top of people + events."); return null; }
+      return { op: "common", ev: 0 };
+    }),
     add("+ start battle", () => {
       if (!p.enemies.length) { alertBox("Make an enemy in the enemies tab first."); return null; }
       if (!p.groups.length) newGroup(p, [0]);     // the first battle: a group of the first enemy
       return { op: "battle", group: 0 };
     })),
-    full ? h("p", { class: "hint" }, `A page can have ${LIMITS.steps} steps.`) : "");
+    full ? h("p", { class: "hint" }, `${map ? "A page" : "A common event"} can have ${LIMITS.steps} steps.`) : "");
+  return out;
+}
+
+// ---------- common events ----------
+
+function commonPanel(p, v, commit, rerender) {
+  const box = h("div", { class: "box" });
+  const cs = p.commons;
+  v.common = Math.min(v.common ?? 0, cs.length - 1);
+  const ce = cs[v.common];
+  box.append(h("div", { class: "row" },
+    cs.length ? select(cs.map((c, i) => [i, c.name]), v.common, (val) => { v.common = +val; rerender(); }, { class: "grow", "aria-label": "common event" }) : h("span", { class: "grow" }, "none yet"),
+    h("button", { class: "btn sm", disabled: cs.length >= LIMITS.commons, onClick: async () => {
+      const name = await promptBox("Name the common event (for example \"inn\" or \"healer\")", `common ${cs.length + 1}`, "add");
+      if (!name) return;
+      const err = newCommon(p);
+      if (err) return alertBox(err);
+      cs.at(-1).name = name.trim().slice(0, 24) || cs.at(-1).name;
+      v.common = cs.length - 1; commit();
+    } }, "+ new"),
+    ce && h("button", { class: "btn sm", onClick: async () => {
+      const name = await promptBox("New name for this common event", ce.name, "rename");
+      if (name) { ce.name = name.trim().slice(0, 24) || ce.name; commit(); }
+    } }, "rename"),
+    ce && h("button", { class: "btn sm", onClick: async () => {
+      if (!(await confirmBox(`Delete "${ce.name}"?`, "delete"))) return;
+      const err = removeCommon(p, v.common);
+      if (err) return alertBox(err);
+      v.common = Math.max(0, v.common - 1); commit();
+    } }, "delete")));
+  box.append(h("p", { class: "hint" }, "A common event is a list of steps that many people and events can share, like an inn or a healer. Make it once here, then add the step \"run common event\" to anyone who should do it. Change it here and it changes for all of them."));
+  if (ce) box.append(h("h2", {}, "steps"), ...stepList(p, (ce.script ??= []), commit, rerender, null, null, v));
   return box;
 }
 
-function commandRow(p, script, c, i, commit, rerender, map, self) {
+function commandRow(p, script, c, i, commit, rerender, map, self, v) {
   const tools = h("div", { class: "row", style: "margin-left:auto" },
     h("button", { class: "btn sm", disabled: i === 0, onClick: () => { [script[i - 1], script[i]] = [script[i], script[i - 1]]; commit(); } }, "up"),
     h("button", { class: "btn sm", disabled: i === script.length - 1, onClick: () => { [script[i + 1], script[i]] = [script[i], script[i + 1]]; commit(); } }, "down"),
@@ -694,8 +739,8 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
   }
   if (c.op === "move") {
     const ARROW = { up: "\u2191", down: "\u2193", left: "\u2190", right: "\u2192" };
-    const whoOpts = [["self", "this person"], ["hero", "the hero"],
-      ...map.events.map((ev, k) => [k, `person at ${ev.x}, ${ev.y}`]).filter(([k]) => k !== self)];
+    const whoOpts = [["self", map ? "this person" : "whoever runs it"], ["hero", "the hero"],
+      ...(map?.events ?? []).map((ev, k) => [k, `person at ${ev.x}, ${ev.y}`]).filter(([k]) => k !== self)];
     const path = (c.path ??= []);
     const step = (d) => { if (path.length < LIMITS.path) { path.push(d); commit(); } };
     return h("div", { class: "cmd" }, head("move person"),
@@ -707,6 +752,13 @@ function commandRow(p, script, c, i, commit, rerender, map, self) {
         h("button", { class: "btn sm", disabled: !path.length, onClick: () => { path.length = 0; commit(); } }, "clear")),
       h("p", { class: "hint" }, path.length ? `path: ${path.map((d) => ARROW[d]).join(" ")} (${path.length} of ${LIMITS.path})` : "Tap the arrows to set the path, one tile per tap."),
       h("p", { class: "hint" }, "They walk through anything and stop at the map's edge. People stay where they end up until you leave the map."));
+  }
+  if (c.op === "common") {
+    return h("div", { class: "cmd" }, head("run common event"),
+      h("div", { class: "row" },
+        select(p.commons.map((ce, k) => [k, ce.name]), c.ev, (val) => { c.ev = +val; commit(); }, { "aria-label": "which common event" }),
+        h("button", { class: "btn sm", onClick: () => { v.evMode = "common"; v.common = c.ev; rerender(); } }, "edit it")),
+      h("p", { class: "hint" }, "Does its steps, then goes on with the next step here."));
   }
   if (c.op === "battle") {
     return h("div", { class: "cmd" }, head("start battle"),

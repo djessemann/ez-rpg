@@ -4,6 +4,8 @@ import { STARTER } from "./starter.js";
 import { LIMITS, DIRS, blankEnemyArt } from "./export.js";
 
 export const clone = (x) => JSON.parse(JSON.stringify(x));
+// the project format version normalize() brings old projects up to
+export const VERSION = 16;
 export const EMPTY_ART = "0".repeat(256);
 
 export function newProject() { return clone(STARTER); }
@@ -71,7 +73,37 @@ export function mirrorArt(px) {
 function eachPage(p, fn) {
   p.maps.forEach((m) => m.events.forEach((ev) => ev.pages.forEach((pg) => fn(pg, ev, m))));
 }
-function eachCommand(p, fn) { eachPage(p, (pg) => (pg.script ?? []).forEach((c) => fn(c, pg))); }
+// every step in every script: events' pages, then common events
+function eachCommand(p, fn) {
+  eachPage(p, (pg) => (pg.script ?? []).forEach((c) => fn(c, pg)));
+  for (const ce of p.commons ?? []) (ce.script ?? []).forEach((c) => fn(c, null));
+}
+
+// ---------- common events ----------
+
+export function newCommon(p) {
+  if (p.commons.length >= LIMITS.commons) return `A game can have up to ${LIMITS.commons} common events.`;
+  p.commons.push({ name: `common ${p.commons.length + 1}`, script: [] });
+  return null;
+}
+
+// Where a common event is run from, as a few words, or null if nowhere.
+export function commonUses(p, i) {
+  const where = [];
+  p.maps.forEach((m) => m.events.forEach((ev) => {
+    if (ev.pages.some((pg) => (pg.script ?? []).some((c) => c.op === "common" && c.ev === i))) where.push(`${m.name} ${ev.x},${ev.y}`);
+  }));
+  (p.commons ?? []).forEach((ce, k) => { if (k !== i && (ce.script ?? []).some((c) => c.op === "common" && c.ev === i)) where.push(`"${ce.name}"`); });
+  return where.length ? where.join(", ") : null;
+}
+
+export function removeCommon(p, i) {
+  const used = commonUses(p, i);
+  if (used) return `It's still run from: ${used}. Take those steps out first.`;
+  p.commons.splice(i, 1);
+  eachCommand(p, (c) => { if (c.op === "common" && c.ev > i) c.ev--; });
+  return null;
+}
 
 export function removeTile(p, i) {
   if (p.tiles.length <= 1) return "A project needs at least one tile.";
@@ -367,7 +399,8 @@ export function normalize(p) {
   for (const m of p.maps) m.song ??= null;
   p.vehicles ??= { ship: null, airship: null };       // v15: vehicles; tiles say
   for (const t of p.tiles) { t.ship ??= false; t.land ??= false; }   // who can cross
-  p.version = 15;
+  p.commons ??= [];                                   // v16: common events
+  p.version = VERSION;
   for (const c of p.chars) for (const d of DIRS) {
     c.frames[d] ??= [EMPTY_ART, EMPTY_ART];
     if (c.frames[d].length < 2) c.frames[d][1] = c.frames[d][0];

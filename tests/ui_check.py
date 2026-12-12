@@ -716,6 +716,40 @@ async def main():
         assert (await proj())["tiles"][0]["land"] == (not t0["land"])
         await pg.screenshot(path=str(OUT / "ui_tile_flags.png"), full_page=True)
         print("ship + airship ok")
+        # common events: make "inn" with an inn step, run it from someone in the village
+        await pg.click(".tabs button:has-text('map')")
+        await pg.select_option("select >> nth=0", label="village")
+        await pg.click("button:text-is('people + events')")
+        await pg.click(".side .seg button:text-is('common events')")
+        await pg.click(".side button:text-is('+ new')")
+        await pg.fill(".modal input", "inn")
+        await pg.click(".modal button:text-is('add')")
+        await pg.wait_for_timeout(300)
+        await pg.click(".side button:text-is('+ inn')")
+        await pg.wait_for_timeout(400)
+        ce = (await proj())["commons"]
+        assert ce[0]["name"] == "inn" and ce[0]["script"][0]["op"] == "inn", ce
+        await pg.screenshot(path=str(OUT / "ui_common.png"), full_page=True)
+        await pg.click(".side .seg button:text-is('on this map')")
+        await pg.click("button:text-is('fit')")
+        await pg.wait_for_timeout(300)
+        bb = await pg.locator("canvas.mapcv").bounding_box()
+        cell = bb["width"] / 16
+        await pg.mouse.click(bb["x"] + cell * 4.5, bb["y"] + cell * 6.5)
+        await pg.wait_for_timeout(300)
+        await pg.click(".side button:text-is('+ run common event')")
+        await pg.wait_for_timeout(400)
+        ev = [e for e in (await proj())["maps"][0]["events"] if e["x"] == 4 and e["y"] == 6][0]
+        assert ev["pages"][0]["script"][-1] == {"op": "common", "ev": 0}, ev
+        await pg.screenshot(path=str(OUT / "ui_common_step.png"), full_page=True)
+        await pg.click(".side button:text-is('edit it')")
+        await pg.wait_for_timeout(300)
+        assert await pg.locator("select[aria-label='common event']").count() == 1
+        await pg.set_viewport_size({"width": 375, "height": 740})
+        await pg.wait_for_timeout(300)
+        await pg.screenshot(path=str(OUT / "ui_common_phone.png"), full_page=True)
+        await pg.set_viewport_size({"width": 1180, "height": 820})
+        print("common events ok")
         print("\n".join(errs) or "no console errors")
         await b.close()
 
