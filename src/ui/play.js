@@ -1,9 +1,10 @@
 // Play tab: builds the ROM and runs it in an NES emulator right on the page.
 // Test tools change the running game's memory (see core/debug.js).
-import { h, split, seg, confirmBox } from "./dom.js";
+import { h, split, seg, select, num, confirmBox } from "./dom.js";
 import { push, clear, soundRate, soundOn, setSoundOn } from "./sound.js";
 import { buildRom, LIMITS } from "../core/export.js";
-import { parseLabels, maxStats } from "../core/debug.js";
+import { parseLabels, maxStats, healAll, addGold, setSwitch, switchOn, setFlag, GHOST, NO_BATTLES, goTo } from "../core/debug.js";
+import { switchName } from "../core/project.js";
 import { NES, Controller } from "../../vendor/jsnes/index.js";
 
 let enginePromise = null;
@@ -90,13 +91,7 @@ export function renderPlayTab(root, app) {
       seg([[true, "on"], [false, "off"]], soundOn(), (on) => { setSoundOn(on); app.render(); })),
     h("p", { class: "hint" }, "Keyboard: arrows to walk, X = A (talk, next), Z = B, Enter = start (menu)."),
     h("h2", {}, "test tools"),
-    h("div", { class: "row" },
-      h("button", { class: "btn sm", onClick: () => {
-        if (!running) return;
-        loadLabels().then((lbl) => { if (running) { maxStats(app.project, running.nes.cpu.mem, lbl); note.textContent = `Everyone is level ${LIMITS.level} with full HP and MP.`; } })
-          .catch((e) => { note.textContent = e.message; });
-      } }, "max stats")),
-    note,
+    ...testTools(app.project, note),
     h("p", { class: "hint" }, "Only for testing here; the exported game is not changed. Restart puts everything back."),
     h("p", { class: "hint" }, "Saved games stay in this browser, so restart works like switching the game off and on."));
 
@@ -106,6 +101,66 @@ export function renderPlayTab(root, app) {
     catch (e) { msg.replaceChildren(h("div", { class: "err" }, "Can't build the game yet: ", e.message)); return; }
     start(screen, rom);
   }).catch((e) => msg.replaceChildren(h("div", { class: "err" }, e.message)));
+}
+
+// Run fn(mem, labels) on the running game, if there is one.
+function poke(note, fn) {
+  if (!running) return;
+  loadLabels().then((lbl) => { if (running) fn(running.nes.cpu.mem, lbl); })
+    .catch((e) => { note.textContent = e.message; });
+}
+
+let refreshTools = null;      // shows the game's switches; called twice a second
+function testTools(p, note) {
+  const say = (t) => { note.textContent = t; };
+  // walk through walls / no battles: on-off buttons the engine checks
+  const toggle = (label, flag, on, off) => {
+    const b = h("button", { class: "btn sm", "aria-pressed": "false", onClick: () => poke(note, (mem, lbl) => {
+      const now = b.getAttribute("aria-pressed") !== "true";
+      setFlag(mem, lbl, flag, now);
+      b.classList.toggle("on", now);
+      b.setAttribute("aria-pressed", String(now));
+      say(now ? on : off);
+    }) }, label);
+    return b;
+  };
+  // go to: a map and a spot (the middle of the map to start with)
+  const go = { map: p.start.map, x: p.start.x, y: p.start.y };
+  const xy = h("span", { class: "row" });
+  const drawXY = () => {
+    const m = p.maps[go.map];
+    go.x = Math.min(go.x, m.w - 1); go.y = Math.min(go.y, m.h - 1);
+    xy.replaceChildren("x", num(go.x, 0, m.w - 1, (n) => { go.x = n; }), "y", num(go.y, 0, m.h - 1, (n) => { go.y = n; }));
+  };
+  drawXY();
+  // switches: tap to flip; they follow the game while it runs
+  const swBtns = p.switches.map((_, n) => h("button", { class: "btn sm", "aria-pressed": "false", onClick: () => poke(note, (mem, lbl) => {
+    const now = !switchOn(mem, lbl, n);
+    setSwitch(mem, lbl, n, now);
+    showSwitches(mem, lbl);
+    say(`"${switchName(p, n)}" is ${now ? "on" : "off"}.`);
+  }) }, switchName(p, n)));
+  const showSwitches = (mem, lbl) => swBtns.forEach((b, n) => {
+    const on = switchOn(mem, lbl, n);
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  refreshTools = swBtns.length ? showSwitches : null;
+  return [
+    h("div", { class: "row" },
+      h("button", { class: "btn sm", onClick: () => poke(note, (mem, lbl) => { maxStats(p, mem, lbl); say(`Everyone is level ${LIMITS.level} with full HP and MP.`); }) }, "max stats"),
+      h("button", { class: "btn sm", onClick: () => poke(note, (mem, lbl) => { healAll(mem, lbl); say("Everyone has full HP and MP."); }) }, "heal"),
+      h("button", { class: "btn sm", onClick: () => poke(note, (mem, lbl) => say(`The party has ${addGold(mem, lbl, 1000)} gold.`)) }, "+ 1000 gold")),
+    h("div", { class: "row", style: "margin-top:8px" },
+      toggle("walk through walls", GHOST, "Walking through anything: walls, water, people.", "Walls stop you again."),
+      toggle("no random battles", NO_BATTLES, "No random battles while you walk.", "Random battles are back.")),
+    h("div", { class: "row", style: "margin-top:8px" },
+      select(p.maps.map((m, i) => [i, m.name]), go.map, (val) => { go.map = +val; drawXY(); }, { "aria-label": "go to map" }),
+      xy,
+      h("button", { class: "btn sm", onClick: () => poke(note, (mem, lbl) => { goTo(mem, lbl, go.map, go.x, go.y); say(`Off to ${p.maps[go.map].name} at ${go.x}, ${go.y} (as soon as the hero is free to walk).`); }) }, "go")),
+    p.switches.length ? h("div", { class: "row", style: "margin-top:8px" }, h("span", { class: "hint" }, "switches:"), ...swBtns) : "",
+    note,
+  ];
 }
 
 function padBtn(label, button) {
@@ -135,8 +190,11 @@ function start(canvas, rom) {
   for (const b of rom) s += String.fromCharCode(b);
   nes.loadROM(s);
   loadSaves(nes.cpu.mem);
+  let labels = null;
+  loadLabels().then((l) => { labels = l; }).catch(() => {});
   const run = { nes, raf: 0, last: performance.now(), acc: 0, saved: null, n: 0 };
-  run.kd = (e) => { if (KEYS[e.code] != null) { e.preventDefault(); nes.buttonDown(1, KEYS[e.code]); } };
+  const typing = (e) => e.target?.closest?.("input, select, textarea");
+  run.kd = (e) => { if (KEYS[e.code] != null && !typing(e)) { e.preventDefault(); nes.buttonDown(1, KEYS[e.code]); } };
   run.ku = (e) => { if (KEYS[e.code] != null) nes.buttonUp(1, KEYS[e.code]); };
   window.addEventListener("keydown", run.kd);
   window.addEventListener("keyup", run.ku);
@@ -146,7 +204,7 @@ function start(canvas, rom) {
     let n = 0;
     while (run.acc >= 1000 / 60 && n < 4) { nes.frame(); run.acc -= 1000 / 60; n++; }
     snd?.send();
-    if ((run.n += n) >= 30) { run.n = 0; keepSaves(run); }
+    if ((run.n += n) >= 30) { run.n = 0; keepSaves(run); if (refreshTools && labels) refreshTools(nes.cpu.mem, labels); }
     if (n) ctx.putImageData(img, 0, 0);
     run.raf = requestAnimationFrame(tick);
   };

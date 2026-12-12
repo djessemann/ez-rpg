@@ -250,6 +250,12 @@ people a script moved stay put until the map loads again.
 
 The engine runs steps through `op_table`, one entry per opcode.
 
+**Playtest tools** (the web app pokes RAM; a real game leaves it 0):
+`dbg_flags` bit 0 makes `passable` say yes inside the map, bit 1 stops
+`encounter`, bit 7 asks for `eval_events` (a switch was flipped). `dbg_map`
+(map + 1, then `dbg_x`, `dbg_y`) asks for a warp. Both requests are taken in
+`update_player` when the hero stands still and nothing else runs.
+
 The end of a common event (`$00`) goes back to the script that ran it. A
 step that gives up (give item with no room, take item nobody has, not
 enough gold, saying no to the inn) jumps to `sc_stop`, which ends the whole

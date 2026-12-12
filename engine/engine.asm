@@ -315,6 +315,12 @@ veh_y:     .res 2       ;   (saved: veh_x and veh_y must stay together)
 veh_ev:    .res 2       ; their event number on this map, $FF = not on it
 veh_slot:  .res 2       ; their look's sprite slot here, $FF = not there yet
 boarding:  .res 1       ; walking onto a vehicle: its move_mode, else 0
+dbg_flags: .res 1       ; playtest tools only (0 in a real game): bit 0 walk
+                        ; through anything, bit 1 no random battles, bit 7
+                        ; check the pages again (a switch was flipped)
+dbg_map:   .res 1       ; playtest "go to": map + 1 (0 = nothing asked), x, y
+dbg_x:     .res 1
+dbg_y:     .res 1
 sc_depth:  .res 1       ; how many common events deep the script is
 sc_stb:    .res SC_DEEP ; where to go back to after each: bank, lo, hi
 sc_stl:    .res SC_DEEP
@@ -2695,6 +2701,26 @@ update_player:
 @r:
   rts
 @idle:
+  lda dbg_map           ; the playtest asked to jump somewhere
+  beq :+
+  sec
+  sbc #1
+  sta w_map
+  lda dbg_x
+  sta w_x
+  lda dbg_y
+  sta w_y
+  lda #0
+  sta dbg_map
+  jsr do_warp
+  jmp eval_events
+:
+  lda dbg_flags
+  bpl :+
+  and #$7F
+  sta dbg_flags
+  jmp eval_events
+:
   lda pad_new
   and #$80
   beq :+
@@ -2785,6 +2811,9 @@ passable:
   lda tmp1
   cmp map_h
   bcs @no
+  lda dbg_flags         ; playtest: walk through anything
+  lsr a
+  bcs @yes
   ldx tmp0
   ldy tmp1
   jsr get_cell

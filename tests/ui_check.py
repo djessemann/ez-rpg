@@ -750,6 +750,34 @@ async def main():
         await pg.screenshot(path=str(OUT / "ui_common_phone.png"), full_page=True)
         await pg.set_viewport_size({"width": 1180, "height": 820})
         print("common events ok")
+        # test tools in the play tab
+        await pg.click(".tabs button:has-text('play')")
+        await pg.wait_for_timeout(1500)
+        await pg.keyboard.down("KeyX")                  # NEW GAME
+        await pg.wait_for_timeout(120)
+        await pg.keyboard.up("KeyX")
+        await pg.wait_for_timeout(1200)
+        await pg.select_option("select[aria-label='go to map']", label="house")
+        await pg.click(".side button:text-is('go')")
+        await pg.wait_for_selector("text=Off to house")
+        await pg.wait_for_timeout(600)
+        await pg.click("button:text-is('walk through walls')")
+        await pg.wait_for_selector("text=Walking through anything")
+        assert await pg.get_attribute("button:text-is('walk through walls')", "aria-pressed") == "true"
+        await pg.click("button:text-is('heal')")
+        await pg.wait_for_selector("text=Everyone has full HP")
+        await pg.click("button:text-is('+ 1000 gold')")
+        await pg.wait_for_selector("text=gold.")
+        sw = (await proj())["switches"][0]
+        await pg.click(f".side button:text-is('{sw}')")
+        await pg.wait_for_timeout(1000)                 # the switches follow the game
+        assert await pg.get_attribute(f".side button:text-is('{sw}')", "aria-pressed") == "true"
+        await pg.screenshot(path=str(OUT / "ui_play_tools.png"), full_page=True)
+        await pg.set_viewport_size({"width": 375, "height": 740})
+        await pg.wait_for_timeout(300)
+        await pg.screenshot(path=str(OUT / "ui_play_tools_phone.png"), full_page=True)
+        await pg.set_viewport_size({"width": 1180, "height": 820})
+        print("test tools ok")
         print("\n".join(errs) or "no console errors")
         await b.close()
 

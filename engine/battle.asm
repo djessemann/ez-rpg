@@ -246,8 +246,12 @@ zn_base:
 ; The leader finished a step onto px, py with no event there: in a zone,
 ; maybe a fight (the zone's chance per step), against one of its groups.
 encounter:
-  lda zn_kind
+  lda dbg_flags         ; playtest: no random battles
+  and #2
   bne :+
+  lda zn_kind
+  bne :++
+:
   rts
 :
   cmp #1

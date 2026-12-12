@@ -575,8 +575,9 @@ Steps, in order:
 2. **Common events** (up to 32): done. Named lists of steps (map tab,
    people + events, "common events"), run from any script with the step
    "run common event". They can run each other, 4 deep.
-3. **Playtest debug tools:** walk through walls, jump to any map, flip
-   switches, heal, add gold.
+3. **Playtest debug tools:** done (play tab, test tools): walk through
+   walls, no random battles, go to any map and spot, flip switches (and
+   watch them), heal, add gold.
 4. **Battle simulator:** "how many fights to reach level N?", win rates for a
    zone.
 5. **Starter asset library:** ready-made tiles, characters, enemies and songs

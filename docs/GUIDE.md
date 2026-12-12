@@ -527,7 +527,20 @@ once if you don't hear anything: browsers wait for a tap).
 - **max stats**: everyone jumps to level 30 with their class's level 30
   stats and every spell they'd know by then, with full HP and MP. Members
   who were down get back up. Handy for testing a far-off area or a boss
-  without grinding. **restart** puts everything back.
+  without grinding.
+- **heal**: everyone back to full HP and MP, even someone who's down.
+- **+ 1000 gold**: for testing shops and inns.
+- **walk through walls**: walk through anything (walls, water, people),
+  but not off the map. Tap again to turn it off.
+- **no random battles**: walk anywhere without being stopped.
+- **go**: pick a map and a spot (x, y), then **go**. The hero jumps there as
+  soon as they're free to walk (not in the middle of talking, a menu or a
+  battle).
+- **switches**: every switch in your game, lit when it's on. Tap one to flip
+  it; people and events change right away. They also light up as the game
+  turns them on, so you can watch your story's switches as you play.
+
+**restart** puts everything back.
 
 If something in your project is broken, the play tab shows a message instead
 of the game. It tells you what to fix.
