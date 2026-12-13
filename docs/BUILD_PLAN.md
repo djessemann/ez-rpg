@@ -590,6 +590,24 @@ Steps, in order:
 
 ---
 
+## Ideas for a future update
+
+Not planned yet. Picked from after phase 8; choose one to start phase 9.
+
+1. **Status effects and better spells:** sleep, poison, stopping spells,
+   and stat ups and downs that last a few turns. Enemies can have more
+   than one spell. (The first pick: the biggest gap from real Dragon Quest
+   battles.)
+2. **A fuller sample game:** rebuild the starter project to show off
+   everything (ship, airship, library art, common events, a boss and an
+   ending), so it works as a playable tutorial.
+3. **Easier first steps:** a short guided tour in the editor for someone
+   opening it for the first time.
+4. **Fixes from real use:** whatever gets in the way while building games
+   on the iPad.
+
+---
+
 ## Risks and how we handle them
 
 - **ROM space.** A full DQ1-sized game is close to the 240KB limit. See
